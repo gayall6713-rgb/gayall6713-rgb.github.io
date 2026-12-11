@@ -163,6 +163,7 @@ tbody tr:has(.t-red) td a,tbody tr:has(.t-red) td .link{color:#c62828}
     <button data-v="acct">세금계산서</button>
     <button data-v="book">전표·장부</button>
     <button data-v="cards">카드매출</button>
+    <button data-v="report">보고서</button>
   </nav>
   <div class="hdr-right">
     <button id="syncBtn" onclick="syncClick()" title="구글 드라이브 업무관리 DB 저장 상태">☁️ 연결 중…</button>
@@ -612,7 +613,7 @@ function del(col, id, after){
 
 /* ===== 화면 전환 ===== */
 let view = 'home';
-const sub = {stock:'stock', acct:'inv', book:'vouchers', clients:'list'};
+const sub = {stock:'stock', acct:'inv', book:'vouchers', clients:'list', report:'dash'};
 const F = {q:'', kind:'', month:'', status:'', year: String(new Date().getFullYear())};
 function go(v, s){ view=v; if(s) sub[v]=s; F.q=''; F.kind=''; F.status=''; F.month=''; closeM(); render(); window.scrollTo(0,0); }
 function setF(k, el){
@@ -624,7 +625,7 @@ document.querySelectorAll('#nav button').forEach(b => b.onclick = () => go(b.dat
 function render(){
   document.querySelectorAll('#nav button').forEach(b => b.classList.toggle('on', b.dataset.v===view));
   if(view==='cards' && document.getElementById('csFrame')) return;   // 카드매출 화면은 그대로 둠
-  $('#main').innerHTML = ({home:vHome, clients:vClients, sites:vSites, stock:vStock, acct:vAcct, book:vBook, cards:vCards})[view]();
+  $('#main').innerHTML = ({home:vHome, clients:vClients, sites:vSites, stock:vStock, acct:vAcct, book:vBook, cards:vCards, report:vReport})[view]();
 }
 
 /* ===== 표 ===== */
@@ -1625,6 +1626,283 @@ function vClients(){
   return `<h2 class="title">거래처 관리</h2>${t}` + ({list:vClientList, look:cLook, ledger:cLedger, stmt:cStmt})[sub.clients]();
 }
 
+/* =====================================================================
+   보고서 — 회계장부의 현황 보고서·찾기·요약·법인카드·운송료·재무제표
+   ===================================================================== */
+const RQ = {year: String(new Date().getFullYear()), from:'', to:'', src:'', acct:'', client:'', site:'', kw:'', open:'', card:'', cst:'', cacct:'', fsite:'', fmonth:''};
+const editVoucher = id => edit('vouchers', id);
+const NONOP_OUT = ['카드대금','가지급금','보증금','계좌간 이체','차입금 상환'];
+const NONOP_IN = ['가수금(대표)','계좌간 이체','차입금'];
+const isCardV = v => v.wallet==='법인카드' || v.src==='법인카드';
+const cardAmt = v => (v.type==='입금' ? -1 : 1) * N(v.amount);
+const bankV = () => db.vouchers.filter(v => !isCardV(v));
+const cardV = () => db.vouchers.filter(isCardV);
+const months12 = y => Array.from({length:12}, (_,i) => `${y}-${String(i+1).padStart(2,'0')}`);
+function rSet(k, el){ RQ[k] = el.value; render(); }
+function rpTxt(k, ph, w){ return `<input type="text" value="${esc(RQ[k])}" placeholder="${ph}" style="${w?'width:'+w+'px':''}" onchange="rSet('${k}',this)">`; }
+function rpYear(){ const ys = [...new Set([String(new Date().getFullYear()), ...db.vouchers.map(v => (v.date||'').slice(0,4))].filter(Boolean))].sort().reverse();
+  return `<label>기준 연도<select onchange="rSet('year',this)">${ys.map(y => `<option${y===RQ.year?' selected':''}>${y}</option>`).join('')}</select></label>`; }
+function walletBal(name){ const w = db.wallets.find(x => x.name===name); return N(w && w.open) + sumBy(db.vouchers.filter(v => v.wallet===name), v => v.type==='입금' ? N(v.amount) : -N(v.amount)); }
+function arApRows(){
+  const by = {};
+  db.invoices.forEach(i => { const k = (i.client||i.cname)+'|'+i.kind; const r = by[k] || (by[k] = {name:cNm(i), kind:i.kind, client:i.client, billed:0, paid:0});
+    r.billed += invTotal(i); r.paid += N(i.paid); });
+  return Object.values(by).map(r => Object.assign(r, {bal: r.billed - r.paid}));
+}
+
+function vReport(){
+  const t = tabs('report', [['dash','📈 현황 보고서'],['find','🔍 찾기'],['month','📅 월별 요약'],['acct','📒 계정별 요약'],['card','💳 법인카드'],['rules','🏷️ 카드 분류 규칙'],['freight','🚚 운송료'],['fs','🧾 재무제표']]);
+  const body = ({dash:rDash, find:rFind, month:rMonth, acct:rAcct, card:rCard, rules:rRules, freight:rFreight, fs:rFs})[sub.report]();
+  return `<h2 class="title">보고서</h2>${t}${body}`;
+}
+
+/* ----- 현황 보고서 ----- */
+function rDash(){
+  const y = RQ.year, B = bankV(), C = cardV();
+  const wallets = db.wallets.filter(w => w.kind!=='카드');
+  const balNow = sumBy(wallets, w => walletBal(w.name));
+  const inY = v => (v.date||'').startsWith(y);
+  const opIn = B.filter(v => v.type==='입금' && inY(v) && !NONOP_IN.includes(v.account));
+  const opOut = B.filter(v => v.type==='출금' && inY(v) && !NONOP_OUT.includes(v.account));
+  const cardY = C.filter(inY);
+  const ar = sumBy(db.invoices.filter(i => i.kind==='매출' && invBal(i)>0), invBal), ap = sumBy(db.invoices.filter(i => i.kind==='매입' && invBal(i)>0), invBal);
+  const vr = vatRows(y), vat = sumBy(vr, r => r.est);
+  let run = sumBy(wallets, w => N(w.open)) + sumBy(B.filter(v => (v.date||'') < y+'-01-01'), v => v.type==='입금'?N(v.amount):-N(v.amount));
+  const rows = months12(y).map((m, i) => {
+    const vs = B.filter(v => (v.date||'').startsWith(m)), inn = sumBy(vs.filter(v => v.type==='입금'),'amount'), out = sumBy(vs.filter(v => v.type==='출금'),'amount');
+    run += inn - out;
+    const oi = sumBy(opIn.filter(v => v.date.startsWith(m)),'amount'), oo = sumBy(opOut.filter(v => v.date.startsWith(m)),'amount') + sumBy(cardY.filter(v => v.date.startsWith(m)), cardAmt);
+    return {m:(i+1)+'월', inn, out, bal: (inn||out||m<=today().slice(0,7)) ? run : null, oi, oo, op: oi - oo};
+  });
+  const cardByAcct = {}; cardY.forEach(v => cardByAcct[v.account] = (cardByAcct[v.account]||0) + cardAmt(v));
+  const cardTot = sumBy(cardY, cardAmt);
+  const top = arApRows().filter(r => r.bal > 0).sort((a,b) => b.bal - a.bal).slice(0, 15);
+  return `<div class="bar">${rpYear()}<span class="grow"></span><button class="btn" onclick="window.print()">🖨️ 인쇄</button></div>
+  <div class="printhead"><h2>회계 현황 보고서 — ${y}년</h2><p>${esc(db.company.name||'')}</p></div>
+  <div class="cards">${card('현재 잔액 (통장+현금+사이트)', won(balNow))}${card(y+' 공사대금 입금', won(sumBy(opIn.filter(v => v.account==='공사대금'),'amount')),'green')}
+    ${card(y+' 영업지출 (카드 포함)', won(sumBy(opOut,'amount') + cardTot),'orange')}${card('총 미수금', won(ar), ar?'red':'')}${card('총 미지급금', won(ap), ap?'orange':'')}${card('예상 납부 부가세', wonc(vat))}</div>
+  <div class="panel"><h3>■ 월별 자금·손익 현황</h3>${tbl([{l:'월',f:r => r.m},{l:'입금',n:1,f:r => r.inn?won(r.inn):'-'},{l:'출금',n:1,f:r => r.out?won(r.out):'-'},{l:'월말 잔액',n:1,f:r => r.bal===null?'-':won(r.bal)},
+    {l:'영업수입',n:1,f:r => r.oi?won(r.oi):'-'},{l:'영업지출',n:1,f:r => r.oo?won(r.oo):'-'},{l:'영업손익',n:1,f:r => r.oi||r.oo?wonc(r.op):'-'}], rows, '',
+    ['합계',won(sumBy(rows,'inn')),won(sumBy(rows,'out')),won(run),won(sumBy(rows,'oi')),won(sumBy(rows,'oo')),wonc(sumBy(rows,'op'))])}
+    <p class="hint">영업수입 = 공사대금·기타수입 입금 (가수금·차입금·계좌간 이체 제외). 영업지출 = 통장 출금(카드대금·가지급금·보증금·계좌간 이체 제외) + 법인카드 사용액.</p></div>
+  <div class="two">
+    <div class="panel"><h3>■ 부가세 분기별 현황</h3>${tbl([{l:'분기',f:r => r.name},{l:'매출세액',n:1,f:r => won(r.sv)},{l:'매입세액',n:1,f:r => won(r.bv)},{l:'카드 공제세액',n:1,f:r => won(r.cv)},{l:'예상 납부세액',n:1,f:r => wonc(r.est)}], vr, '',
+      ['합계',won(sumBy(vr,'sv')),won(sumBy(vr,'bv')),won(sumBy(vr,'cv')),wonc(vat)])}</div>
+    <div class="panel"><h3>■ 법인카드 사용 현황 (계정별)</h3>${tbl([{l:'계정과목',f:r => esc(r[0])},{l:'사용액',n:1,f:r => won(r[1])},{l:'비중',n:1,f:r => cardTot ? (r[1]/cardTot*100).toFixed(1)+'%' : ''}],
+      Object.entries(cardByAcct).sort((a,b) => b[1]-a[1]), '카드 사용이 없어요.', ['합계',won(cardTot),''])}</div></div>
+  <div class="panel"><h3>■ 미수금·미지급금 거래처 (잔액 큰 순)</h3>${tbl([{l:'거래처',f:r => `<a class="link" onclick="lookClient('${r.client}')">${esc(r.name)}</a>`},{l:'구분',f:r => r.kind==='매출'?'매출처':'매입처'},
+    {l:'발행액',n:1,f:r => won(r.billed)},{l:'입금·지급액',n:1,f:r => won(r.paid)},{l:'잔액',n:1,f:r => `<span class="neg">${won(r.bal)}</span>`},{l:'상태',f:r => r.kind==='매출'?'<span class="tag t-red">미수</span>':'<span class="tag t-orange">미지급</span>'}], top, '남은 잔액이 없어요.')}</div>`;
+}
+
+/* ----- 찾기 ----- */
+function rFind(){
+  const has = (s, q) => !q || String(s||'').replace(/\s/g,'').toLowerCase().includes(q.replace(/\s/g,'').toLowerCase());
+  const accts = [...new Set(db.vouchers.map(v => v.account).filter(Boolean))].sort();
+  let rows = [];
+  if(RQ.src!=='invoice') db.vouchers.forEach(v => { const card = isCardV(v); if(RQ.src==='bank' && card || RQ.src==='card' && !card) return;
+    rows.push({k:'v', id:v.id, date:v.date, src: card ? '법인카드' : (v.wallet||'통장'), acct:v.account, client:cNm(v), site:sNm(v), desc:[v.desc, v.memo].filter(Boolean).join(' / '),
+      inn: v.type==='입금' ? N(v.amount) : 0, out: v.type==='출금' ? N(v.amount) : 0}); });
+  if(!RQ.src || RQ.src==='invoice') db.invoices.forEach(i => rows.push({k:'i', id:i.id, date:i.date, src:i.doc||'세금계산서', acct:i.kind, client:cNm(i), site:sNm(i), desc:[i.desc, i.memo, i.approval].filter(Boolean).join(' / '),
+      inn: i.kind==='매출' ? invTotal(i) : 0, out: i.kind==='매입' ? invTotal(i) : 0}));
+  rows = rows.filter(r => (!RQ.from || r.date >= RQ.from) && (!RQ.to || r.date <= RQ.to) && (!RQ.acct || r.acct===RQ.acct) && has(r.client, RQ.client) && has(r.site, RQ.site) && has(r.desc + ' ' + r.client, RQ.kw))
+    .sort((a,b) => (b.date||'').localeCompare(a.date||''));
+  const any = RQ.from||RQ.to||RQ.src||RQ.acct||RQ.client||RQ.site||RQ.kw;
+  return `<div class="qrow" style="margin-bottom:8px">
+    <label>시작일<input type="date" value="${esc(RQ.from)}" onchange="rSet('from',this)"></label><label>종료일<input type="date" value="${esc(RQ.to)}" onchange="rSet('to',this)"></label>
+    <label>어디서<select onchange="rSet('src',this)">${[['','전체'],['bank','통장·현금'],['card','법인카드'],['invoice','세금계산서·영수증']].map(([v,l]) => `<option value="${v}"${RQ.src===v?' selected':''}>${l}</option>`).join('')}</select></label>
+    <label>계정과목<select onchange="rSet('acct',this)"><option value="">전체</option>${accts.map(a => `<option${RQ.acct===a?' selected':''}>${esc(a)}</option>`).join('')}</select></label>
+    <label>거래처${rpTxt('client','거래처')}</label><label class="grow2">현장명${rpTxt('site','현장명')}</label><label class="grow2">키워드(적요·비고)${rpTxt('kw','적요, 비고, 승인번호')}</label>
+    ${any?`<button class="btn" onclick="Object.assign(RQ,{from:'',to:'',src:'',acct:'',client:'',site:'',kw:''});render()">조건 지우기</button>`:''}</div>
+  <div style="background:#fff;border-left:4px solid #c62828;padding:6px 12px;margin:6px 0 10px;font-weight:700;color:#c62828">🔍 일치 ${rows.length}건 &nbsp;|&nbsp; 수입(입금·매출) ${won(sumBy(rows,'inn'))} &nbsp;|&nbsp; 지출(출금·매입) ${won(sumBy(rows,'out'))}</div>
+  ${any ? tbl([{l:'날짜',f:r => esc(r.date)},{l:'어디서',f:r => esc(r.src)},{l:'계정·구분',f:r => esc(r.acct)},{l:'거래처',f:r => esc(r.client)},{l:'현장',f:r => esc(r.site)},{l:'적요·품목',f:r => esc(r.desc)},
+    {l:'수입',n:1,f:r => r.inn?won(r.inn):''},{l:'지출',n:1,f:r => r.out?won(r.out):''},
+    {l:'',a:1,f:r => `<button class="btn sm" onclick="${r.k==='v' ? `editVoucher('${r.id}')` : `edit('invoices','${r.id}')`}">수정</button>`}], rows.slice(0, 500), '조건에 맞는 자료가 없어요.',
+    ['합계','','','','','',won(sumBy(rows,'inn')),won(sumBy(rows,'out')),'']) : '<div class="empty">위의 조건을 하나 이상 넣으면 통장·카드·세금계산서를 한꺼번에 찾아 줘요.</div>'}`;
+}
+
+/* ----- 월별 요약 ----- */
+function rMonth(){
+  const y = RQ.year, B = bankV(), C = cardV();
+  const rows = months12(y).map((m, i) => {
+    const vs = B.filter(v => (v.date||'').startsWith(m));
+    const inc = sumBy(vs.filter(v => v.type==='입금' && !NONOP_IN.includes(v.account)),'amount');
+    const exp = sumBy(vs.filter(v => v.type==='출금' && !NONOP_OUT.includes(v.account)),'amount') + sumBy(C.filter(v => (v.date||'').startsWith(m)), cardAmt);
+    const iv = db.invoices.filter(x => (x.date||'').startsWith(m)), S = iv.filter(x => x.kind==='매출'), P = iv.filter(x => x.kind==='매입');
+    return {m:(i+1)+'월', inc, exp, net: inc-exp, ss:sumBy(S,'supply'), sv:sumBy(S,'vat'), bs:sumBy(P,'supply'), bv:sumBy(P,'vat')};
+  });
+  let cum = 0; rows.forEach(r => { cum += r.net; r.cum = cum; });
+  return `<div class="bar">${rpYear()}<span class="grow"></span><button class="btn" onclick="window.print()">🖨️ 인쇄</button></div>
+  ${tbl([{l:'월',f:r => r.m},{l:'수입',n:1,f:r => won(r.inc)},{l:'지출',n:1,f:r => won(r.exp)},{l:'순이익',n:1,f:r => `<b>${wonc(r.net)}</b>`},{l:'누적 순이익',n:1,f:r => wonc(r.cum)},
+    {l:'매출 공급가액',n:1,f:r => won(r.ss)},{l:'매출세액',n:1,f:r => won(r.sv)},{l:'매입 공급가액',n:1,f:r => won(r.bs)},{l:'매입세액',n:1,f:r => won(r.bv)}], rows, '',
+    ['합계',won(sumBy(rows,'inc')),won(sumBy(rows,'exp')),wonc(sumBy(rows,'net')),'',won(sumBy(rows,'ss')),won(sumBy(rows,'sv')),won(sumBy(rows,'bs')),won(sumBy(rows,'bv'))])}
+  <p class="hint">수입·지출은 통장 기준이에요 (가수금·차입금·계좌간 이체·카드대금·가지급금·보증금 제외, 법인카드 사용액 포함).</p>`;
+}
+
+/* ----- 계정별 요약 ----- */
+function rAcct(){
+  const y = RQ.year, inY = v => (v.date||'').startsWith(y), by = {};
+  db.vouchers.filter(inY).forEach(v => { const r = by[v.account||'(없음)'] || (by[v.account||'(없음)'] = {a:v.account||'(없음)', inn:0, out:0, card:0, n:0});
+    r.n++; if(isCardV(v)) r.card += cardAmt(v); else if(v.type==='입금') r.inn += N(v.amount); else r.out += N(v.amount); });
+  const rows = Object.values(by).sort((a,b) => (b.out+b.card+b.inn) - (a.out+a.card+a.inn));
+  const det = RQ.open ? db.vouchers.filter(v => inY(v) && (v.account||'(없음)')===RQ.open).sort(byDateDesc) : [];
+  return `<div class="bar">${rpYear()}<span class="hint" style="margin:0">계정과목을 누르면 아래에 자세한 내역이 펼쳐져요.</span></div>
+  ${tbl([{l:'계정과목',f:r => `<a class="link" onclick="RQ.open=RQ.open==='${esc(r.a)}'?'':'${esc(r.a)}';render()">${RQ.open===r.a?'▼':'▶'} ${esc(r.a)}</a>`},{l:'건수',n:1,f:r => r.n},
+    {l:'통장 입금',n:1,f:r => r.inn?won(r.inn):''},{l:'통장 출금',n:1,f:r => r.out?won(r.out):''},{l:'법인카드',n:1,f:r => r.card?won(r.card):''},{l:'합계 (출금+카드)',n:1,f:r => won(r.out + r.card)}], rows, '자료가 없어요.',
+    ['합계',sumBy(rows,'n'),won(sumBy(rows,'inn')),won(sumBy(rows,'out')),won(sumBy(rows,'card')),won(sumBy(rows,r => r.out+r.card))])}
+  ${RQ.open ? `<h3 style="margin:18px 0 6px">■ ${esc(RQ.open)} 상세 (${det.length}건)</h3>${tbl([{l:'날짜',f:v => esc(v.date)},{l:'통장·카드',f:v => esc(v.wallet||'')},{l:'거래처·가맹점',f:v => esc(cNm(v) || v.desc)},{l:'현장',f:v => esc(sNm(v))},{l:'적요',f:v => esc(v.desc||'')},
+    {l:'입금',n:1,f:v => v.type==='입금'?won(v.amount):''},{l:'출금',n:1,f:v => v.type==='출금'?won(v.amount):''},{l:'',a:1,f:v => `<button class="btn sm" onclick="editVoucher('${v.id}')">수정</button>`}], det, '')}` : ''}`;
+}
+
+/* ----- 법인카드 ----- */
+function cardSetAcct(id, el){
+  const v = find('vouchers', id); if(!v) return;
+  v.account = el.value; const d = (db.deductions||[]).find(x => x.account===v.account); if(d) v.deduct = d.deduct;
+  save(); render(); toast('계정과목을 바꿨어요');
+}
+function rCard(){
+  const C = cardV().filter(v => (v.date||'').startsWith(RQ.year));
+  const byA = {}, byC = {};
+  C.forEach(v => { const a = byA[v.account] || (byA[v.account] = {a:v.account, amt:0, vat:0, n:0}); a.amt += cardAmt(v); a.n++; if(v.deduct==='공제') a.vat += (v.type==='입금'?-1:1)*Math.abs(N(v.vat));
+    const c = byC[v.card||'-'] || (byC[v.card||'-'] = {c:v.card||'-', amt:0, n:0}); c.amt += cardAmt(v); c.n++; });
+  const tot = sumBy(C, cardAmt), accts = [...new Set([...(db.deductions||[]).map(d => d.account), ...C.map(v => v.account)])].filter(Boolean);
+  const has = (s, q) => !q || String(s||'').replace(/\s/g,'').toLowerCase().includes(q.replace(/\s/g,'').toLowerCase());
+  const list = C.filter(v => (!RQ.cacct || v.account===RQ.cacct) && (!RQ.card || v.card===RQ.card) && (!RQ.cst || (v.status||'정상')===RQ.cst) && has(v.desc + ' ' + (v.biz||'') + ' ' + (v.memo||''), RQ.kw)).sort(byDateDesc);
+  return `<div class="bar">${rpYear()}<span class="grow"></span><button class="btn" onclick="window.print()">🖨️ 인쇄</button></div>
+  <div class="cards">${card('순승인액', won(tot))}${card('공제 세액', won(sumBy(Object.values(byA),'vat')),'green')}${card('건수', C.length+'건')}${card('계정 미지정', won(sumBy(C.filter(v => /미지정|확인 필요/.test(v.account||'')), cardAmt)), 'red')}</div>
+  <div class="two"><div class="panel"><h3>■ 계정과목별</h3>${tbl([{l:'계정과목',f:r => `<a class="link" onclick="RQ.cacct=RQ.cacct==='${esc(r.a)}'?'':'${esc(r.a)}';render()">${esc(r.a)}</a>`},{l:'건수',n:1,f:r => r.n},{l:'순승인액',n:1,f:r => won(r.amt)},{l:'공제세액',n:1,f:r => won(r.vat)},{l:'비중',n:1,f:r => tot?(r.amt/tot*100).toFixed(1)+'%':''}],
+    Object.values(byA).sort((a,b) => b.amt-a.amt), '', ['합계',C.length,won(tot),won(sumBy(Object.values(byA),'vat')),''])}</div>
+  <div class="panel"><h3>■ 카드번호별</h3>${tbl([{l:'카드',f:r => `<a class="link" onclick="RQ.card=RQ.card==='${esc(r.c)}'?'':'${esc(r.c)}';render()">${esc(r.c)}</a>`},{l:'건수',n:1,f:r => r.n},{l:'순승인액',n:1,f:r => won(r.amt)}], Object.values(byC).sort((a,b) => b.amt-a.amt), '', ['합계',C.length,won(tot)])}</div></div>
+  <h3 style="margin:8px 0 6px">■ 법인카드 사용내역 ${RQ.cacct?'— '+esc(RQ.cacct):''}${RQ.card?' — '+esc(RQ.card):''}</h3>
+  <div class="qrow" style="margin-bottom:8px"><label>계정과목<select onchange="rSet('cacct',this)"><option value="">전체</option>${accts.map(a => `<option${RQ.cacct===a?' selected':''}>${esc(a)}</option>`).join('')}</select></label>
+    <label>카드<select onchange="rSet('card',this)"><option value="">전체</option>${Object.keys(byC).map(c => `<option${RQ.card===c?' selected':''}>${esc(c)}</option>`).join('')}</select></label>
+    <label>승인상태<select onchange="rSet('cst',this)">${[['','전체'],['정상','정상'],['취소','취소']].map(([v,l]) => `<option value="${v}"${RQ.cst===v?' selected':''}>${l}</option>`).join('')}</select></label>
+    <label class="grow2">가맹점·업종·비고${rpTxt('kw','가맹점 이름 등')}</label></div>
+  ${tbl([{l:'승인일자',f:v => esc(v.date)},{l:'계정과목',f:v => `<select style="padding:3px 6px;font-size:13px" onchange="cardSetAcct('${v.id}',this)">${[...new Set([v.account, ...accts])].map(a => `<option${a===v.account?' selected':''}>${esc(a)}</option>`).join('')}</select>`},
+    {l:'가맹점명',f:v => esc(v.desc||'')},{l:'현장',f:v => esc(sNm(v))},{l:'공급가액',n:1,f:v => wonp(v.supply)},{l:'세액',n:1,f:v => wonp(v.vat)},{l:'합계',n:1,f:v => wonp(cardAmt(v))},{l:'공제',f:v => esc(v.deduct||'')},
+    {l:'업종',f:v => esc(v.biz||'')},{l:'카드',f:v => esc(v.card||'')},{l:'비고',f:v => esc(v.memo||'')},{l:'상태',f:v => v.status==='취소'?'<span class="tag t-red">취소</span>':''}], list.slice(0, 500), '사용내역이 없어요.',
+    ['합계','','','','','',won(sumBy(list, cardAmt)),'','','','',''])}
+  <p class="hint">계정과목 칸에서 바로 고를 수 있어요. 바꾸면 그 계정의 공제·불공제가 함께 바뀌어요. 같은 가맹점이 자주 나오면 [카드 분류 규칙]에 키워드를 넣어 두세요.</p>`;
+}
+
+/* ----- 카드 분류 규칙 ----- */
+function ruleSet(i, k, el){ const r = db.cardRules[i]; if(!r) return; r[k] = k==='rank' ? N(el.value) : el.value; save(); }
+function ruleAdd(){ db.cardRules.push({rank:(Math.max(0, ...db.cardRules.map(r => N(r.rank)))+1), kw:'', account:'', memo:''}); save(); render(); }
+function ruleDel(i){ if(!confirm('이 규칙을 지울까요?')) return; db.cardRules.splice(i,1); save(); render(); }
+function dedSet(i, k, el){ const d = db.deductions[i]; if(!d) return; d[k] = el.value; save(); }
+function dedAdd(){ db.deductions.push({account:'', deduct:'공제'}); save(); render(); }
+function rRules(){
+  const R = db.cardRules.map((r,i) => Object.assign({i}, r)).sort((a,b) => N(a.rank)-N(b.rank));
+  const box = 'width:100%;padding:5px 7px;font-size:14px;background:#fff8d6;border:1px solid #e6d58a;border-radius:4px';
+  return `<p class="hint">국민카드 승인내역이 자동입력될 때, 가맹점명·업종에 키워드가 들어 있으면 그 계정과목으로 넣어요. 순위가 작은 규칙이 먼저 적용돼요.</p>
+  <div class="two" style="grid-template-columns:3fr 2fr">
+  <div class="panel"><h3>■ 자동 분류 규칙 (${R.length}개) <button class="btn sm pri" style="margin-left:8px" onclick="ruleAdd()">➕ 규칙 추가</button></h3>
+  ${tbl([{l:'순위',f:r => `<input style="${box};width:60px" value="${N(r.rank)}" onchange="ruleSet(${r.i},'rank',this)">`},{l:'키워드 (가맹점명·업종에 포함)',f:r => `<input style="${box}" value="${esc(r.kw||'')}" onchange="ruleSet(${r.i},'kw',this)">`},
+    {l:'계정과목',f:r => `<input style="${box}" list="dedList" value="${esc(r.account||'')}" onchange="ruleSet(${r.i},'account',this)">`},{l:'메모',f:r => `<input style="${box}" value="${esc(r.memo||'')}" onchange="ruleSet(${r.i},'memo',this)">`},
+    {l:'',a:1,f:r => `<button class="btn sm red" onclick="ruleDel(${r.i})">삭제</button>`}], R, '규칙이 없어요.')}</div>
+  <div class="panel"><h3>■ 계정과목별 부가세 공제 <button class="btn sm pri" style="margin-left:8px" onclick="dedAdd()">➕ 추가</button></h3>
+  <datalist id="dedList">${db.deductions.map(d => `<option value="${esc(d.account)}">`).join('')}</datalist>
+  ${tbl([{l:'계정과목',f:d => `<input style="${box}" value="${esc(d.account||'')}" onchange="dedSet(${d.i},'account',this)">`},
+    {l:'부가세 공제',f:d => `<select style="${box}" onchange="dedSet(${d.i},'deduct',this)">${['공제','불공제'].map(x => `<option${x===d.deduct?' selected':''}>${x}</option>`).join('')}</select>`}], db.deductions.map((d,i) => Object.assign({i}, d)), '')}
+  <p class="hint">공제/불공제를 바꾸면 앞으로 들어오는 카드 건에 적용돼요.</p></div></div>`;
+}
+
+/* ----- 운송료 ----- */
+function rFreight(){
+  const F2 = db.freight || [];
+  const rows = F2.filter(f => (!RQ.fsite || f.site===RQ.fsite) && (!RQ.fmonth || String(f.date||'').startsWith(RQ.fmonth))).sort((a,b) => String(b.date).localeCompare(String(a.date)));
+  const isPay = f => /운송료/.test(f.account||''), pay = rows.filter(isPay);
+  const sites = [...new Set(F2.map(f => f.site).filter(Boolean))];
+  return `<div class="qrow" style="margin-bottom:10px"><label>사이트<select onchange="rSet('fsite',this)"><option value="">전체</option>${sites.map(s => `<option${RQ.fsite===s?' selected':''}>${esc(s)}</option>`).join('')}</select></label>
+    <label>월<input type="month" value="${esc(RQ.fmonth)}" onchange="rSet('fmonth',this)"></label><span class="hint" style="margin:0">화물 사이트 엑셀은 '회계자료 넣는 곳' 폴더에 넣으면 자동으로 들어와요.</span></div>
+  <div class="cards">${card('운송료 지급 합계', won(sumBy(pay,'out')))}${card('산재보험료 공제 (돌려받음)', won(sumBy(rows.filter(f => /산재/.test(f.account||'')),'in')),'green')}
+    ${card('예치금 충전 (통장과 중복·제외)', won(sumBy(rows.filter(f => /예치/.test(f.account||'')),'in')))}${card('계산서 없는 운송료', won(sumBy(pay.filter(f => !f.payee || /계산서 없음/.test(f.payee)),'out')),'orange')}${card('수수료', won(sumBy(rows,'fee')))}</div>
+  ${tbl([{l:'일시',f:f => esc(f.date)},{l:'사이트',f:f => esc(f.site||'')},{l:'계정과목',f:f => esc(f.account||'')},{l:'입금',n:1,f:f => N(f.in)?won(f.in):''},{l:'출금',n:1,f:f => N(f.out)?won(f.out):''},
+    {l:'수수료',n:1,f:f => N(f.fee)?won(f.fee):''},{l:'적요',f:f => esc(f.desc||'')},{l:'화물번호',f:f => esc(f.cargo||'')},{l:'사업자번호',f:f => esc(f.bizno||'')},{l:'지급처(계산서)',f:f => f.payee && !/계산서 없음/.test(f.payee) ? esc(f.payee) : '<span class="tag t-orange">계산서 없음</span>'}],
+    rows.slice(0, 500), '운송료 자료가 없어요.', ['합계','','',won(sumBy(rows,'in')),won(sumBy(rows,'out')),won(sumBy(rows,'fee')),'','','',''])}`;
+}
+
+/* ----- 재무제표 ----- */
+function fsSet(k, el){ db.company.fs = db.company.fs || {}; db.company.fs[k] = N(el.value); save(); render(); }
+function rFs(){
+  const fs = db.company.fs || {}, cap = N(fs.capital), other = N(fs.other);
+  const start = (db.vouchers.map(v => v.date).filter(Boolean).sort()[0] || today()).slice(0,7) + '-01', end = today();
+  const B = bankV(), C = cardV();
+  const exVat = v => v.evid==='세금계산서' ? N(v.amount)/1.1 : N(v.amount);
+  const cardCost = v => v.deduct==='공제' ? N(v.supply) : cardAmt(v);
+  const costBy = {}; const add = (a, x) => costBy[a] = (costBy[a]||0) + x;
+  B.filter(v => v.type==='출금' && !NONOP_OUT.includes(v.account) && !['가수금(대표)','차입금'].includes(v.account)).forEach(v => add(v.account || '계정과목 확인 필요', exVat(v)));
+  C.forEach(v => add(v.account || '계정과목 확인 필요', cardCost(v)));
+  const S = db.invoices.filter(i => i.kind==='매출'), salesInv = sumBy(S,'supply');
+  const noEvid = B.filter(v => v.type==='입금' && v.account==='공사대금' && !v.evid), noEvidAmt = sumBy(noEvid,'amount'), noEvidSup = Math.round(noEvidAmt/1.1);
+  const sales = salesInv + noEvidSup;
+  const COGS = ['자재비','외주비','운반비'];
+  const ap = sumBy(db.invoices.filter(i => i.kind==='매입' && invBal(i)>0), invBal);
+  const prepaid = -sumBy(arApRows().filter(r => r.kind==='매입' && r.bal<0), 'bal');
+  const prepaidS = -sumBy(arApRows().filter(r => r.kind==='매출' && r.bal<0), 'bal');
+  const cogsItems = COGS.map(a => [a, Math.round(costBy[a]||0)]), adj = ap - prepaid;
+  const cogs = sumBy(cogsItems, x => x[1]) + adj, gross = sales - cogs;
+  const sgaItems = Object.entries(costBy).filter(([a]) => !COGS.includes(a)).map(([a,x]) => [/확인 필요|미지정/.test(a) ? '미분류 지출 (계정 확인 필요)' : a, Math.round(x)]).sort((a,b) => b[1]-a[1]);
+  const sga = sumBy(sgaItems, x => x[1]), opInc = gross - sga;
+  const otherInc = sumBy(B.filter(v => v.type==='입금' && v.account==='기타수입'),'amount'), net = opInc + otherInc;
+  // 재무상태표
+  const cashBal = sumBy(db.wallets.filter(w => w.kind!=='카드'), w => walletBal(w.name));
+  const ar = sumBy(db.invoices.filter(i => i.kind==='매출' && invBal(i)>0), invBal);
+  const netAcct = (a) => sumBy(B.filter(v => v.account===a), v => v.type==='출금' ? N(v.amount) : -N(v.amount));
+  const loanToStaff = netAcct('가지급금'), deposit = netAcct('보증금');
+  const vatIn = sumBy(db.invoices.filter(i => i.kind==='매입'),'vat') + sumBy(C.filter(v => v.deduct==='공제'), v => (v.type==='입금'?-1:1)*Math.abs(N(v.vat)));
+  const cardUnpaid = sumBy(C, cardAmt) - netAcct('카드대금');
+  const vatOut = sumBy(S,'vat') + (noEvidAmt - noEvidSup);
+  const ownerLoan = -netAcct('가수금(대표)'), loan = -netAcct('차입금') - 0;
+  const assets = cashBal + other + ar + prepaid + loanToStaff + vatIn + deposit;
+  const liab = ap + cardUnpaid + vatOut + ownerLoan + loan + prepaidS;
+  const equity = cap + net, diff = assets - liab - equity;
+  const row = (l, v, memo, lvl) => `<tr${lvl===0?' style="background:#e8eef7;font-weight:800"':''}><td style="padding-left:${lvl===2?'28px':'10px'}">${l}</td><td class="r">${v===null?'':wonp(Math.round(v))}</td><td style="color:#555">${memo||''}</td></tr>`;
+  const ym = months12(RQ.year);
+  const mrow = (fn) => ym.map(m => fn(m));
+  const mSales = m => sumBy(S.filter(i => (i.date||'').startsWith(m)),'supply') + Math.round(sumBy(noEvid.filter(v => v.date.startsWith(m)),'amount')/1.1);
+  const mCost = (m, cogsOnly) => sumBy(B.filter(v => v.type==='출금' && v.date.startsWith(m) && !NONOP_OUT.includes(v.account) && !['가수금(대표)','차입금'].includes(v.account) && (cogsOnly ? COGS.includes(v.account) : !COGS.includes(v.account))), exVat)
+    + sumBy(C.filter(v => (v.date||'').startsWith(m) && (cogsOnly ? COGS.includes(v.account) : !COGS.includes(v.account))), cardCost);
+  const MS = mrow(mSales), MC = mrow(m => mCost(m, true)), MG = mrow(m => mCost(m, false));
+  const used = ym.map((m,i) => MS[i]||MC[i]||MG[i]).map(Boolean);
+  const cols = ym.filter((m,i) => used[i]);
+  const pick = arr => arr.filter((x,i) => used[i]);
+  const warn = [];
+  const unk = sumBy(sgaItems.filter(x => /미분류/.test(x[0])), x => x[1]); if(unk) warn.push(`계정과목이 정해지지 않은 지출 ${won(unk)}원이 비용으로 잡혀 있어요. [보고서 → 찾기]에서 계정과목 '계정과목 확인 필요'로 찾아 고쳐 주세요.`);
+  if(noEvid.length) warn.push(`증빙(세금계산서·현금영수증) 없이 들어온 공사대금 ${noEvid.length}건, ${won(noEvidAmt)}원을 매출로 넣었어요(÷1.1). 현금영수증 발급이 빠졌는지 확인해 주세요. 전표의 '증빙' 칸을 채우면 여기서 빠져요.`);
+  if(!B.some(v => v.type==='출금' && /부가/.test([v.desc,v.memo,v.account].join(' ')))) warn.push('통장에 부가세 납부 출금이 보이지 않아요. 이미 낸 부가세가 있으면 [세금계산서 → 부가세 신고·납부]에 실제 납부세액을 넣어 주세요.');
+  warn.push('진행 중인 공사에 이미 쓴 자재비·외주비가 비용으로 다 잡혀 있어, 아직 계산서를 끊지 않은 현장이 있으면 손실이 실제보다 크게 보여요.');
+  warn.push('비품·시설 중 큰 금액(차량·장비 등)은 결산 때 자산으로 바뀌고 감가상각돼요. 세무사 사무실에서 확정해요.');
+  const box = 'width:150px;text-align:right;background:#fff8d6;border:1px solid #e6d58a;border-bottom:2px solid #e0b400;padding:5px 8px';
+  return `<div class="bar"><span class="hint" style="margin:0">기간 ${start} ~ ${end} · 업무관리 자료로 바로 계산 · 세무사 결산 확정 전 숫자예요</span><span class="grow"></span><button class="btn" onclick="window.print()">🖨️ 인쇄</button></div>
+  <div class="printhead"><h2>재무제표 (관리용) — ${start} ~ ${end}</h2><p>${esc(db.company.name||'')}</p></div>
+  <div class="qrow" style="margin-bottom:12px"><label>자본금 (직접 입력)<input style="${box}" value="${cap?won(cap):''}" onchange="fsSet('capital',this)"></label>
+    <label>다른 계좌 잔액 (타 은행·적금 등)<input style="${box}" value="${other?won(other):''}" onchange="fsSet('other',this)"></label></div>
+  <div class="tw"><table><thead><tr><th>과목</th><th class="r">금액(원)</th><th>계산 근거·메모</th></tr></thead><tbody>
+  ${row(`Ⅰ. 손익계산서 (${start} ~ ${end})`, null, '', 0)}
+  ${row('1. 매출액', sales, '', 1)}${row('공사매출 (세금계산서·현금영수증 공급가액)', salesInv, `매출 ${S.length}건`, 2)}${row('계산서 없이 입금된 공사대금 (공급가액 환산)', noEvidSup, `${noEvid.length}건, 입금액 ${won(noEvidAmt)}원 ÷ 1.1`, 2)}
+  ${row('2. 매출원가 (공사원가)', cogs, '', 1)}${cogsItems.map(([a,x]) => row(a, x, '통장·카드 지출에서 부가세 뺀 금액', 2)).join('')}${row('외상·선급 정산 조정', adj, `미지급 +${won(ap)}, 선급 −${won(prepaid)}`, 2)}
+  ${row('3. 매출총이익 (1 − 2)', gross, '', 1)}
+  ${row('4. 판매비와관리비', sga, '', 1)}${sgaItems.map(([a,x]) => row(a, x, '', 2)).join('')}
+  ${row('5. 영업이익 (3 − 4)', opInc, '', 1)}${row('6. 영업외수익', otherInc, '', 1)}${row('기타수입 (이자·환급 등)', otherInc, '', 2)}
+  ${row('7. 법인세 차감 전 순이익 (5 + 6)', net, net<0?'손실':'', 1)}
+  ${row(`Ⅱ. 재무상태표 (${end} 현재)`, null, '', 0)}
+  ${row('자산 합계', assets, '', 1)}${row('보통예금 (통장·현금·사이트 잔액 합계)', cashBal, '', 2)}${row('다른 계좌 잔액 (직접 입력)', other, '', 2)}${row('공사미수금 (받을 돈)', ar, '', 2)}${row('선급금 (미리 준 돈)', prepaid, '', 2)}
+  ${row('가지급금 (대표·직원에게 미리 준 돈)', loanToStaff, '', 2)}${row('부가세 대급금 (공제받을 매입세액)', vatIn, '', 2)}${row('임차보증금', deposit, '', 2)}
+  ${row('부채 합계', liab, '', 1)}${row('미지급금 (매입 외상)', ap, '', 2)}${row('미지급 카드대금 (카드 사용 − 결제)', cardUnpaid, '', 2)}${row('부가세 예수금 (낼 매출세액)', vatOut, '', 2)}
+  ${row('가수금 (대표님께 갚을 돈)', ownerLoan, '', 2)}${row('선수금 (미리 받은 돈)', prepaidS, '', 2)}${row('차입금 (대출)', loan, '', 2)}
+  ${row('자본 합계', equity, '', 1)}${row('자본금 (직접 입력)', cap, '', 2)}${row('이익잉여금 (이번 기간 순이익)', net, '', 2)}
+  ${row('맞지 않는 금액 (자산 − 부채 − 자본)', diff, '0이 아니면 자본금·다른 계좌·미수금 대조를 확인', 1)}${row('참고: 부가세 예상 순납부액 (예수금 − 대급금)', vatOut - vatIn, '', 2)}
+  </tbody></table></div>
+  <div class="panel" style="margin-top:16px"><h3>■ Ⅲ. 확인이 필요한 것</h3><ol style="line-height:1.8;margin:6px 0 0 18px;padding:0">${warn.map(w => `<li>${w}</li>`).join('')}</ol></div>
+  <div class="panel"><h3>■ Ⅳ. 월별 추이 (${RQ.year}년, 부가세 제외, 외상·선급 조정 전)</h3>
+  <div class="bar" style="margin:4px 0">${rpYear()}</div>
+  <div class="tw"><table><thead><tr><th>과목</th>${cols.map(m => `<th class="r">${Number(m.slice(5))}월</th>`).join('')}<th class="r">합계</th></tr></thead><tbody>
+  ${[['매출액', pick(MS)], ['매출원가 (자재·외주·운반)', pick(MC)], ['판매비와관리비', pick(MG)], ['영업이익', pick(MS).map((x,i) => x - pick(MC)[i] - pick(MG)[i])]].map(([l, arr]) =>
+    `<tr><td><b>${l}</b></td>${arr.map(x => `<td class="r">${wonp(Math.round(x))}</td>`).join('')}<td class="r"><b>${wonp(Math.round(arr.reduce((a,b) => a+b, 0)))}</b></td></tr>`).join('')}
+  </tbody></table></div></div>
+  <p class="hint">계산 방식은 회계장부 재무제표와 같아요 (통장 지출 중 세금계산서가 있는 것은 부가세를 빼고, 법인카드 공제분은 공급가액으로). 자료가 바뀌면 바로 다시 계산돼요.</p>`;
+}
+
 /* ===== 카드매출 (카드매출 관리 프로그램을 안에 넣음, 자료는 업무관리 DB '업무_카드매출') ===== */
 function csReload(){ const f = document.getElementById('csFrame'); if(f) try{ f.contentWindow.location.reload(); }catch(e){} }
 function csGet(){ return {sales: db.cardSales || [], imports: (db.company && db.company.csImports) || [], settings: (db.company && db.company.csSettings) || {payDays:3, lastBackup:''}}; }
@@ -1966,7 +2244,7 @@ function printStmt(id){
 }
 
 ensureDefaults();
-(() => { const h = location.hash.slice(1); if(['home','clients','sites','stock','acct','book','cards'].includes(h)) view = h; })();
+(() => { const h = location.hash.slice(1); if(['home','clients','sites','stock','acct','book','cards','report'].includes(h)) view = h; })();
 render();
 cloudInit();
 syncUI();
