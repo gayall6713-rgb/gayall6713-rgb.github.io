@@ -1,0 +1,1396 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>월드네트웍스 업무관리</title>
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<style>
+:root{--bg:#f3f5f8;--card:#fff;--line:#e2e6ec;--text:#1c2433;--muted:#6b7483;--pri:#1f5fbf;--pri2:#e9f1fd;--navy:#17305a;--red:#c62828;--red2:#fdecec;--green:#2e7d32;--green2:#e8f5e9;--orange:#b45309;--orange2:#fff4e5}
+*{box-sizing:border-box}
+body{margin:0;font-family:"Malgun Gothic","맑은 고딕","Apple SD Gothic Neo",system-ui,sans-serif;background:var(--bg);color:var(--text);font-size:16px}
+header{background:var(--navy);color:#fff;padding:10px 24px;display:flex;align-items:center;gap:12px;flex-wrap:wrap;position:sticky;top:0;z-index:10}
+header h1{font-size:19px;margin:0 12px 0 0;font-weight:700;white-space:nowrap}
+nav{display:flex;gap:4px;flex-wrap:wrap}
+nav button{background:transparent;color:#c9d5ea;border:0;padding:11px 18px;font-size:17px;border-radius:8px;cursor:pointer;font-family:inherit}
+nav button:hover{background:#24427a;color:#fff}
+nav button.on{background:#fff;color:var(--navy);font-weight:700}
+.hdr-right{margin-left:auto;display:flex;gap:6px;flex-wrap:wrap}
+.hdr-right button{background:#2b4a82;color:#fff;border:0;padding:9px 13px;border-radius:7px;cursor:pointer;font-size:14px;font-family:inherit}
+.hdr-right button:hover{background:#365a9a}
+main{padding:22px 24px 60px;max-width:1320px;margin:0 auto}
+h2.title{font-size:24px;margin:0 0 16px}
+.bar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:14px}
+.bar .grow{flex:1}
+input,select,textarea{font-family:inherit;font-size:16px;padding:9px 11px;border:1px solid #cbd2dc;border-radius:8px;background:#fff;color:var(--text)}
+input:focus,select:focus,textarea:focus{outline:2px solid #9cc0f5;border-color:var(--pri)}
+.search{min-width:240px}
+.btn{font-family:inherit;font-size:15px;padding:9px 15px;border:1px solid #cbd2dc;background:#fff;border-radius:8px;cursor:pointer;color:var(--text);white-space:nowrap}
+.btn:hover{background:#f1f4f8}
+.btn.pri{background:var(--pri);border-color:var(--pri);color:#fff;font-weight:700}
+.btn.pri:hover{background:#174f9f}
+.btn.big{font-size:17px;padding:12px 22px}
+.btn.sm{font-size:13px;padding:5px 9px}
+.btn.red{color:var(--red);border-color:#f0c4c4}
+.btn.red:hover{background:var(--red2)}
+.btn.green{color:var(--green);border-color:#bfe0c1}
+.tabs{display:flex;gap:6px;margin-bottom:16px;border-bottom:2px solid var(--line);flex-wrap:wrap}
+.tabs button{font-family:inherit;font-size:16px;padding:10px 18px;border:0;background:none;cursor:pointer;color:var(--muted);border-bottom:3px solid transparent;margin-bottom:-2px}
+.tabs button.on{color:var(--pri);border-bottom-color:var(--pri);font-weight:700}
+.bigs{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin-bottom:20px}
+.bigbtn{font-family:inherit;background:#fff;border:2px solid var(--line);border-radius:16px;padding:26px 12px;font-size:21px;font-weight:700;cursor:pointer;color:var(--navy);display:flex;flex-direction:column;align-items:center;gap:10px;transition:.15s}
+.bigbtn:hover{border-color:var(--pri);background:var(--pri2);transform:translateY(-2px)}
+.bigbtn .ic{font-size:40px}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px;margin-bottom:20px}
+.card{background:#fff;border:1px solid var(--line);border-radius:12px;padding:16px 18px}
+.card .l{color:var(--muted);font-size:14px;margin-bottom:6px}
+.card .v{font-size:24px;font-weight:700}
+.card.red .v{color:var(--red)} .card.green .v{color:var(--green)} .card.orange .v{color:var(--orange)}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:16px}
+.panel{background:#fff;border:1px solid var(--line);border-radius:12px;padding:16px 18px;margin-bottom:16px}
+.panel h3{margin:0 0 12px;font-size:18px}
+.tw{overflow-x:auto;background:#fff;border:1px solid var(--line);border-radius:12px}
+.panel .tw{border:0;border-radius:0}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th{background:#f6f8fb;text-align:left;padding:11px 12px;font-weight:700;color:#3a4456;border-bottom:1px solid var(--line);white-space:nowrap}
+td{padding:10px 12px;border-bottom:1px solid #eef1f5;vertical-align:middle}
+tr:last-child td{border-bottom:0}
+tbody tr:hover{background:#fafcff}
+tfoot td{background:#f6f8fb;font-weight:700;border-top:2px solid var(--line)}
+.r{text-align:right;white-space:nowrap}
+.acts{white-space:nowrap;text-align:right}
+.acts .btn{margin-left:4px}
+.link{color:var(--pri);cursor:pointer;font-weight:700;text-decoration:none}
+.link:hover{text-decoration:underline}
+.tag{display:inline-block;padding:3px 9px;border-radius:20px;font-size:13px;font-weight:700;white-space:nowrap}
+.t-blue{background:var(--pri2);color:var(--pri)} .t-red{background:var(--red2);color:var(--red)} .t-green{background:var(--green2);color:var(--green)} .t-gray{background:#eef0f3;color:#555} .t-orange{background:var(--orange2);color:var(--orange)}
+.neg{color:var(--red);font-weight:700}
+.empty{padding:34px;text-align:center;color:var(--muted);background:#fff;border:1px dashed #cfd6e0;border-radius:12px}
+.hint{color:var(--muted);font-size:14px;margin:8px 0}
+#modal{position:fixed;inset:0;background:rgba(15,25,45,.45);display:none;align-items:flex-start;justify-content:center;z-index:50;overflow-y:auto;padding:40px 12px}
+#modal.on{display:flex}
+.mbox{background:#fff;border-radius:16px;width:720px;max-width:100%;box-shadow:0 20px 60px rgba(0,0,0,.25)}
+.mbox.wide{width:1100px}
+.mhead{display:flex;align-items:center;padding:18px 22px;border-bottom:1px solid var(--line)}
+.mhead h2{margin:0;font-size:21px;flex:1}
+.x{border:0;background:none;font-size:22px;cursor:pointer;color:var(--muted)}
+.mbody{padding:20px 22px}
+.mfoot{padding:14px 22px;border-top:1px solid var(--line);display:flex;gap:8px;justify-content:flex-end}
+.form{display:grid;grid-template-columns:1fr 1fr;gap:14px 16px}
+.form label{display:flex;flex-direction:column;gap:6px;font-size:14px;font-weight:700;color:#3a4456}
+.form label.w{grid-column:span 2}
+.form .req::after{content:" *";color:var(--red)}
+.form textarea{min-height:70px;resize:vertical}
+.totalbox{margin-top:14px;padding:14px 16px;background:var(--pri2);border-radius:10px;font-size:18px;font-weight:700;color:var(--navy);text-align:right}
+.info{display:grid;grid-template-columns:repeat(3,1fr);gap:10px 18px;margin-bottom:16px;font-size:15px}
+.info div span{display:block;color:var(--muted);font-size:13px}
+.olines input,.olines select{padding:7px 8px;font-size:15px;width:100%}
+.olines td{padding:6px}
+#toast{position:fixed;bottom:26px;left:50%;transform:translateX(-50%);background:#1c2433;color:#fff;padding:13px 22px;border-radius:10px;font-size:16px;opacity:0;transition:.25s;pointer-events:none;z-index:99}
+#toast.on{opacity:1}
+footer{color:var(--muted);font-size:13px;text-align:center;padding:10px}
+@media(max-width:900px){.bigs{grid-template-columns:1fr 1fr}.two{grid-template-columns:1fr}.form{grid-template-columns:1fr}.form label.w{grid-column:span 1}.info{grid-template-columns:1fr 1fr}}
+.qrow{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end}
+.qrow label{display:flex;flex-direction:column;gap:5px;font-size:13px;font-weight:700;color:#3a4456}
+.qrow label.grow2{flex:1;min-width:200px}
+.side{display:grid;grid-template-columns:360px 1fr;gap:16px}
+.printhead{display:none}
+@media print{header,.bar,.tabs,.acts,footer,.noprint,#cloudBanner{display:none!important}.printhead{display:block}main{padding:0}}
+@media(max-width:900px){.side{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<header>
+  <h1>🏢 (주)월드네트웍스 업무관리</h1>
+  <nav id="nav">
+    <button data-v="home">홈</button>
+    <button data-v="clients">거래처</button>
+    <button data-v="sites">현장·공사</button>
+    <button data-v="stock">자재·발주</button>
+    <button data-v="acct">세금계산서</button>
+    <button data-v="book">전표·장부</button>
+  </nav>
+  <div class="hdr-right">
+    <button id="cloudBtn" onclick="cloudClick()" title="구글 드라이브 폴더에 자동 백업">☁️ 자동 백업: 꺼짐</button>
+    <button onclick="exportXlsx()" title="모든 자료를 엑셀 파일 하나로 저장">📊 엑셀 내보내기</button>
+    <button onclick="backup()" title="모든 자료를 백업 파일로 저장">💾 백업 저장</button>
+    <button onclick="document.getElementById('restoreFile').click()">📂 백업 불러오기</button>
+    <input type="file" id="restoreFile" accept=".json" style="display:none" onchange="restore(this)">
+  </div>
+</header>
+<main id="main"></main>
+<div id="cloudBanner" style="display:none;background:#fff4e5;border-bottom:1px solid #f3d19c;padding:12px 24px;text-align:center;font-size:16px">
+  ☁️ 구글 드라이브 자동 백업이 잠시 멈춰 있어요. 보안 때문에 프로그램을 열 때마다 한 번 허용해야 해요.
+  <button class="btn pri" style="margin-left:10px" onclick="cloudResume()">자동 백업 다시 켜기</button>
+</div>
+<footer>자료는 이 PC의 크롬에 저장되고, <b>☁️ 자동 백업</b>을 켜 두면 자료를 바꿀 때마다 구글 드라이브 폴더에도 백업 파일이 저장돼요.</footer>
+<div id="modal"></div>
+<div id="toast"></div>
+
+<script>
+/* ===== 저장 ===== */
+const KEY = 'worldnetworks_erp_v1';
+const emptyDB = () => ({clients:[],sites:[],billings:[],items:[],moves:[],orders:[],invoices:[],receipts:[],vouchers:[],statements:[],rules:[],accounts:[],wallets:[],company:{}});
+const dbEmpty = () => ['clients','sites','invoices','items','vouchers'].every(k => !(db[k]||[]).length);
+let db = load();
+function load(){
+  try{ const d = JSON.parse(localStorage.getItem(KEY)); if(d) return Object.assign(emptyDB(), d); }catch(e){}
+  return emptyDB();
+}
+function save(){
+  try{ localStorage.setItem(KEY, JSON.stringify(db)); }
+  catch(e){ toast('저장하지 못했어요: '+e.message); }
+  scheduleCloud();
+}
+
+/* ===== 구글 드라이브 자동 백업 (구글 드라이브 PC 프로그램 폴더에 파일 저장) ===== */
+const LATEST = '월드네트웍스_자동백업_최신.json';
+let cloudDir = null, cloudOn = false, cloudLast = '', cloudTimer = null;
+function idb(){ return new Promise((ok,no) => { const r = indexedDB.open('wn_erp_handles',1); r.onupgradeneeded = () => r.result.createObjectStore('h'); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); }); }
+async function hGet(){ try{ const d=await idb(); return await new Promise(ok => { const q=d.transaction('h').objectStore('h').get('dir'); q.onsuccess=()=>ok(q.result||null); q.onerror=()=>ok(null); }); }catch(e){ return null; } }
+async function hSet(v){ const d=await idb(); return new Promise(ok => { const t=d.transaction('h','readwrite'); v ? t.objectStore('h').put(v,'dir') : t.objectStore('h').delete('dir'); t.oncomplete=()=>ok(); }); }
+function cloudUI(){
+  const b = $('#cloudBtn');
+  if(cloudOn){ b.textContent = '☁️ 자동 백업: 켜짐' + (cloudLast ? ' ('+cloudLast+')' : ''); b.style.background = '#2e7d32'; }
+  else if(cloudDir){ b.textContent = '☁️ 자동 백업: 멈춤'; b.style.background = '#b45309'; }
+  else { b.textContent = '☁️ 자동 백업: 꺼짐'; b.style.background = ''; }
+  $('#cloudBanner').style.display = (cloudDir && !cloudOn) ? 'block' : 'none';
+}
+async function cloudInit(){
+  if(!window.showDirectoryPicker){ cloudUI(); return; }
+  cloudDir = await hGet();
+  if(cloudDir){ try{ cloudOn = (await cloudDir.queryPermission({mode:'readwrite'})) === 'granted'; }catch(e){ cloudOn = false; } }
+  cloudUI();
+}
+function cloudClick(){
+  if(!window.showDirectoryPicker){ toast('이 기능은 크롬이나 엣지에서만 돼요'); return; }
+  if(cloudDir && !cloudOn){ cloudResume(); return; }
+  modal('☁️ 구글 드라이브 자동 백업', `
+    <p style="font-size:17px;line-height:1.7">자료를 저장할 때마다 고른 폴더에 백업 파일이 자동으로 저장돼요.<br>
+    <b>구글 드라이브 PC 프로그램</b>이 깔려 있으면, 그 폴더에 저장된 파일이 구글 드라이브에 자동으로 올라가요.</p>
+    <ol style="font-size:16px;line-height:1.9">
+      <li>아래 <b>[폴더 고르기]</b>를 눌러요.</li>
+      <li>왼쪽에서 <b>Google Drive (G:)</b> → <b>내 드라이브</b>로 들어가서, 백업용 폴더(예: <b>업무관리_백업</b>)를 만들거나 골라요.</li>
+      <li><b>[폴더 선택]</b>을 누르고, 크롬이 묻는 창에서 <b>[파일 수정 허용]</b>을 눌러요.</li>
+    </ol>
+    <p class="hint">폴더에는 <b>${LATEST}</b>(항상 최신)과 날짜별 백업 파일(하루 1개)이 생겨요.</p>
+    ${cloudDir ? `<p class="hint">지금 연결된 폴더: <b>${esc(cloudDir.name)}</b></p>` : ''}
+    <div class="bar" style="margin-top:14px"><button class="btn pri big" onclick="cloudPick()">📁 폴더 고르기</button>
+    ${cloudDir ? `<button class="btn big" onclick="cloudNow()">지금 바로 백업</button><button class="btn big red" onclick="cloudOff()">자동 백업 끄기</button>` : ''}</div>
+  `, null);
+}
+async function cloudPick(){
+  let dir;
+  try{ dir = await window.showDirectoryPicker({id:'wn-backup', mode:'readwrite'}); }catch(e){ return; }
+  cloudDir = dir; await hSet(dir); cloudOn = true; closeM();
+  const isEmpty = dbEmpty();
+  if(isEmpty){
+    try{
+      const f = await (await dir.getFileHandle(LATEST)).getFile();
+      const d = JSON.parse(await f.text());
+      if(confirm('이 폴더에 예전 백업이 있어요. 불러올까요? (다른 PC에서 쓰던 자료를 이어서 쓸 때)')){ db = Object.assign(emptyDB(), d); ensureDefaults(); localStorage.setItem(KEY, JSON.stringify(db)); render(); }
+    }catch(e){}
+  }
+  await cloudWrite(); toast('자동 백업을 켰어요 ☁️');
+}
+async function cloudResume(){
+  if(!cloudDir) return cloudClick();
+  try{ cloudOn = (await cloudDir.requestPermission({mode:'readwrite'})) === 'granted'; }catch(e){ cloudOn = false; }
+  cloudUI();
+  if(cloudOn){ await cloudWrite(); toast('자동 백업을 다시 켰어요 ☁️'); }
+  else toast('허용하지 않아서 자동 백업이 꺼져 있어요');
+}
+async function cloudOff(){ cloudDir = null; cloudOn = false; await hSet(null); closeM(); cloudUI(); toast('자동 백업을 껐어요'); }
+async function cloudNow(){ closeM(); if(!cloudOn) return cloudResume(); await cloudWrite(); toast('구글 드라이브 폴더에 백업했어요'); }
+function scheduleCloud(){ if(!cloudOn) return; clearTimeout(cloudTimer); cloudTimer = setTimeout(cloudWrite, 1500); }
+async function cloudWrite(){
+  if(!cloudDir || !cloudOn) return;
+  const text = JSON.stringify(db, null, 1);
+  try{
+    for(const name of [LATEST, `월드네트웍스_백업_${today()}.json`]){
+      const w = await (await cloudDir.getFileHandle(name, {create:true})).createWritable();
+      await w.write(text); await w.close();
+    }
+    const n = new Date(); cloudLast = String(n.getHours()).padStart(2,'0')+':'+String(n.getMinutes()).padStart(2,'0');
+  }catch(e){ cloudOn = false; toast('구글 드라이브 폴더에 백업하지 못했어요. [자동 백업 다시 켜기]를 눌러 주세요'); }
+  cloudUI();
+}
+
+/* ===== 도구 ===== */
+const $ = s => document.querySelector(s);
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2,7);
+const N = v => Number(String(v ?? '').replace(/,/g,'')) || 0;
+const won = v => N(v).toLocaleString('ko-KR');
+const wonc = v => { const n=N(v); return n<0 ? `<span class="neg">${won(n)}</span>` : won(n); };
+function today(){ const d=new Date(); d.setMinutes(d.getMinutes()-d.getTimezoneOffset()); return d.toISOString().slice(0,10); }
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const byName = (a,b) => (a.name||'').localeCompare(b.name||'','ko');
+const byDateDesc = (a,b) => (b.date||'').localeCompare(a.date||'');
+const find = (col,id) => db[col].find(x => x.id === id);
+const cName = id => { const c=find('clients',id); return c ? c.name : ''; };
+const sName = id => { const s=find('sites',id); return s ? s.name : ''; };
+const iName = id => { const i=find('items',id); return i ? i.name + (i.spec?' '+i.spec:'') : ''; };
+const sumBy = (arr,f) => arr.reduce((a,x) => a + N(typeof f==='function' ? f(x) : x[f]), 0);
+function toast(msg){ const t=$('#toast'); t.textContent=msg; t.classList.add('on'); clearTimeout(t._h); t._h=setTimeout(()=>t.classList.remove('on'),2200); }
+function matchQ(q, ...vals){ if(!q) return true; q=q.toLowerCase(); return vals.some(v => String(v??'').toLowerCase().includes(q)); }
+function fmtNum(el){ const neg=el.value.trim().startsWith('-'); const d=el.value.replace(/[^\d]/g,''); el.value = d ? (neg?'-':'') + Number(d).toLocaleString('ko-KR') : (neg?'-':''); }
+function fmtBiz(el){ const d=el.value.replace(/\D/g,'').slice(0,10); el.value = d.length>5 ? d.slice(0,3)+'-'+d.slice(3,5)+'-'+d.slice(5) : d.length>3 ? d.slice(0,3)+'-'+d.slice(3) : d; }
+
+/* ===== 계산 ===== */
+const invTotal = i => N(i.supply) + N(i.vat);
+const invBal = i => invTotal(i) - N(i.paid);
+function invStatus(i){ const b=invBal(i); if(b<=0) return '<span class="tag t-green">완납</span>'; if(N(i.paid)>0) return '<span class="tag t-orange">일부</span>'; return '<span class="tag t-red">미결</span>'; }
+function stockOf(id){ return db.moves.reduce((a,m) => m.item===id ? a + (m.type==='입고' ? N(m.qty) : -N(m.qty)) : a, 0); }
+function clientBal(cid,kind){ return sumBy(db.invoices.filter(i => i.client===cid && i.kind===kind), invBal); }
+function siteStats(sid){
+  const b = db.billings.filter(x => x.site===sid);
+  const billed = sumBy(b,'amount'), recv = sumBy(b,'received');
+  const purch = sumBy(db.invoices.filter(i => i.site===sid && i.kind==='매입'), 'supply');
+  const mat = sumBy(db.moves.filter(m => m.site===sid && m.type==='출고'), m => { const it=find('items',m.item); return N(m.qty)*N(it && it.price); });
+  const cash = sumBy(db.receipts.filter(r => r.site===sid && (r.kind||'').startsWith('지출')), 'amount');
+  const cost = purch + mat + cash;
+  return {billed, recv, unpaid: billed-recv, purch, mat, cash, cost, profit: billed-cost};
+}
+
+/* ===== 입력 양식 정의 ===== */
+const clientOpts = () => db.clients.slice().sort(byName).map(c => [c.id, c.name]);
+const siteOpts = () => db.sites.slice().sort(byName).map(s => [s.id, s.name]);
+const itemOpts = () => db.items.slice().sort(byName).map(i => [i.id, i.name + (i.spec?' ('+i.spec+')':'')]);
+const SCHEMA = {
+  clients:{title:'거래처', fields:[
+    {k:'name',l:'상호',req:1},
+    {k:'kind',l:'구분',t:'select',o:['매출처(발주처)','매입처(협력·자재)','매출·매입 모두'],def:'매출처(발주처)'},
+    {k:'bizno',l:'사업자번호',t:'biz'},{k:'ceo',l:'대표자'},
+    {k:'tel',l:'연락처'},{k:'email',l:'이메일'},
+    {k:'addr',l:'주소',w:1},{k:'memo',l:'메모',t:'area',w:1}]},
+  sites:{title:'현장', fields:[
+    {k:'name',l:'현장명',req:1},{k:'client',l:'발주처',t:'select',o:clientOpts},
+    {k:'amount',l:'계약금액 (공급가)',t:'num'},{k:'status',l:'상태',t:'select',o:['진행','대기','준공','하자보수'],def:'진행'},
+    {k:'start',l:'착공일',t:'date'},{k:'end',l:'준공(예정)일',t:'date'},
+    {k:'manager',l:'담당자'},{k:'addr',l:'현장 주소'},
+    {k:'memo',l:'메모',t:'area',w:1}]},
+  billings:{title:'기성 청구', fields:[
+    {k:'site',l:'현장',t:'select',o:siteOpts,req:1},{k:'round',l:'회차 (예: 1차)'},
+    {k:'date',l:'청구일',t:'date',def:today},{k:'amount',l:'청구액 (공급가)',t:'num',req:1},
+    {k:'received',l:'수금액',t:'num'},{k:'rdate',l:'수금일',t:'date'},
+    {k:'memo',l:'메모',w:1}]},
+  items:{title:'자재 품목', fields:[
+    {k:'name',l:'품명',req:1},{k:'spec',l:'규격'},
+    {k:'unit',l:'단위',def:'EA'},{k:'price',l:'단가',t:'num'},
+    {k:'safe',l:'안전재고 (이보다 적으면 부족 표시)',t:'num'},{k:'memo',l:'메모'}]},
+  moves:{title:'입출고', fields:[
+    {k:'date',l:'날짜',t:'date',def:today,req:1},{k:'type',l:'구분',t:'select',o:['입고','출고'],def:'입고',req:1},
+    {k:'item',l:'품목',t:'select',o:itemOpts,req:1},{k:'qty',l:'수량',t:'num',req:1},
+    {k:'site',l:'현장 (출고할 때)',t:'select',o:siteOpts},{k:'client',l:'거래처 (입고할 때)',t:'select',o:clientOpts},
+    {k:'memo',l:'메모',w:1}]},
+  invoices:{title:'세금계산서', fields:[
+    {k:'kind',l:'구분',t:'select',o:['매출','매입'],def:'매출',req:1},{k:'date',l:'작성일자',t:'date',def:today,req:1},
+    {k:'client',l:'거래처',t:'select',o:clientOpts,req:1},{k:'site',l:'현장',t:'select',o:siteOpts},
+    {k:'desc',l:'품목·내용',w:1},
+    {k:'supply',l:'공급가액',t:'num',req:1},{k:'vat',l:'세액 (공급가의 10% 자동, 고칠 수 있음)',t:'num'},
+    {k:'paid',l:'결제액 (받은 돈 / 준 돈)',t:'num'},{k:'pdate',l:'결제일',t:'date'},
+    {k:'memo',l:'메모',w:1}],
+    extra:'<div class="totalbox" id="invTotal">합계 0원</div>'},
+  receipts:{title:'현금영수증', fields:[
+    {k:'kind',l:'구분',t:'select',o:['지출(매입)','수입(매출)'],def:'지출(매입)',req:1},{k:'date',l:'날짜',t:'date',def:today,req:1},
+    {k:'party',l:'상호 (가맹점·거래처)',req:1},{k:'site',l:'현장',t:'select',o:siteOpts},
+    {k:'amount',l:'금액 (부가세 포함)',t:'num',req:1},{k:'purpose',l:'용도 (예: 실리콘 구입, 식대)'},
+    {k:'memo',l:'메모',w:1}]}
+};
+const ORDER_FIELDS = [
+  {k:'client',l:'발주처 (자재업체)',t:'select',o:clientOpts,req:1},{k:'date',l:'발주일',t:'date',def:today,req:1},
+  {k:'site',l:'현장',t:'select',o:siteOpts},{k:'due',l:'납기일',t:'date'},
+  {k:'status',l:'상태',t:'select',o:['작성','발주완료','입고완료'],def:'작성'},{k:'memo',l:'메모 (배송지·특이사항)'}];
+
+function fieldHtml(f, v){
+  if(v === undefined || v === null || v === '') v = typeof f.def==='function' ? f.def() : (f.def ?? '');
+  const id = 'f_'+f.k, cls = f.req ? 'req' : '';
+  let inp;
+  if(f.t==='select'){
+    const opts = typeof f.o==='function' ? f.o() : f.o.map(x => [x,x]);
+    inp = `<select id="${id}"><option value="">— 선택 —</option>${opts.map(([a,b]) => `<option value="${esc(a)}"${String(a)===String(v)?' selected':''}>${esc(b)}</option>`).join('')}</select>`;
+  } else if(f.t==='area'){
+    inp = `<textarea id="${id}">${esc(v)}</textarea>`;
+  } else if(f.t==='num'){
+    inp = `<input id="${id}" inputmode="numeric" value="${v===''?'':won(v)}" oninput="fmtNum(this)" style="text-align:right">`;
+  } else if(f.t==='date'){
+    inp = `<input id="${id}" type="date" value="${esc(v)}">`;
+  } else if(f.t==='biz'){
+    inp = `<input id="${id}" value="${esc(v)}" oninput="fmtBiz(this)" placeholder="000-00-00000">`;
+  } else {
+    inp = `<input id="${id}" value="${esc(v)}">`;
+  }
+  return `<label class="${f.w?'w':''}"><span class="${cls}">${f.l}</span>${inp}</label>`;
+}
+function readForm(fields){
+  const o = {};
+  for(const f of fields){
+    const el = document.getElementById('f_'+f.k); let v = el.value.trim();
+    if(f.req && v===''){ toast(`'${f.l.replace(/\s*\(.*\)/,'')}'을(를) 입력해 주세요`); el.focus(); return null; }
+    o[f.k] = f.t==='num' ? (v===''?'':N(v)) : v;
+  }
+  return o;
+}
+
+/* ===== 창(모달) ===== */
+function modal(title, body, onSave, wide){
+  $('#modal').innerHTML = `<div class="mbox ${wide?'wide':''}"><div class="mhead"><h2>${title}</h2><button class="x" onclick="closeM()">✕</button></div>
+    <div class="mbody">${body}</div>
+    <div class="mfoot">${onSave?'<button class="btn pri big" id="mSave">저장</button>':''}<button class="btn big" onclick="closeM()">닫기</button></div></div>`;
+  $('#modal').classList.add('on');
+  if(onSave) $('#mSave').onclick = onSave;
+  $('#modal').scrollTop = 0;
+}
+function closeM(){ $('#modal').classList.remove('on'); $('#modal').innerHTML=''; }
+document.addEventListener('keydown', e => { if(e.key==='Escape' && $('#modal').classList.contains('on')) closeM(); });
+
+function edit(col, id, defaults, after){
+  const S = SCHEMA[col];
+  const rec = id ? find(col,id) : Object.assign({}, defaults||{});
+  if(col==='moves' && !db.items.length){ toast('먼저 [품목 관리]에서 자재 품목을 추가해 주세요'); go('stock','items'); return; }
+  modal((id?'✏️ 수정 — ':'➕ 새 ')+S.title, `<div class="form">${S.fields.map(f => fieldHtml(f, rec[f.k])).join('')}</div>${S.extra||''}`, () => {
+    const o = readForm(S.fields); if(!o) return;
+    let saved = rec; if(id) Object.assign(rec, o); else { saved = Object.assign({id:uid(), ts:Date.now()}, o); db[col].push(saved); }
+    if(S.afterSave) S.afterSave(saved, !id);
+    save(); closeM(); (after||render)(); toast('저장했어요');
+  });
+  if(col==='invoices') bindInvoiceCalc(!id);
+}
+function bindInvoiceCalc(isNew){
+  const sp=$('#f_supply'), vt=$('#f_vat'), tot=$('#invTotal');
+  let manual = !isNew && vt.value!=='';
+  const upd = () => { tot.textContent = '합계 ' + won(N(sp.value)+N(vt.value)) + '원'; };
+  sp.addEventListener('input', () => { if(!manual) vt.value = won(Math.round(N(sp.value)*0.1)); upd(); });
+  vt.addEventListener('input', () => { manual = vt.value!==''; upd(); });
+  upd();
+}
+function del(col, id, after){
+  if(!confirm('정말 삭제할까요? 삭제하면 되돌릴 수 없어요.')) return;
+  db[col] = db[col].filter(x => x.id !== id); save(); (after||render)(); toast('삭제했어요');
+}
+
+/* ===== 화면 전환 ===== */
+let view = 'home';
+const sub = {stock:'stock', acct:'inv', book:'vouchers', clients:'list'};
+const F = {q:'', kind:'', month:'', status:'', year: String(new Date().getFullYear())};
+function go(v, s){ view=v; if(s) sub[v]=s; F.q=''; F.kind=''; F.status=''; F.month=''; closeM(); render(); window.scrollTo(0,0); }
+function setF(k, el){
+  F[k] = el.value; const id = el.id, pos = el.selectionStart;
+  render();
+  const e = document.getElementById(id); if(e){ e.focus(); try{ e.setSelectionRange(pos,pos); }catch(_){} }
+}
+document.querySelectorAll('#nav button').forEach(b => b.onclick = () => go(b.dataset.v));
+function render(){
+  document.querySelectorAll('#nav button').forEach(b => b.classList.toggle('on', b.dataset.v===view));
+  $('#main').innerHTML = ({home:vHome, clients:vClients, sites:vSites, stock:vStock, acct:vAcct, book:vBook})[view]();
+}
+
+/* ===== 표 ===== */
+function tbl(cols, rows, emptyMsg, foot){
+  if(!rows.length) return `<div class="empty">${emptyMsg||'아직 없어요.'}</div>`;
+  return `<div class="tw"><table><thead><tr>${cols.map(c => `<th class="${c.n?'r':''}">${c.l}</th>`).join('')}</tr></thead>
+  <tbody>${rows.map(r => `<tr>${cols.map(c => `<td class="${c.n?'r':''}${c.a?' acts':''}">${c.f(r)}</td>`).join('')}</tr>`).join('')}</tbody>
+  ${foot?`<tfoot><tr>${foot.map((x,i) => `<td class="${cols[i]&&cols[i].n?'r':''}">${x}</td>`).join('')}</tr></tfoot>`:''}</table></div>`;
+}
+const card = (l, v, cls) => `<div class="card ${cls||''}"><div class="l">${l}</div><div class="v">${v}</div></div>`;
+const tabs = (v, list) => `<div class="tabs">${list.map(([k,l]) => `<button class="${sub[v]===k?'on':''}" onclick="go('${v}','${k}')">${l}</button>`).join('')}</div>`;
+const searchBox = ph => `<input class="search" id="q_${view}" placeholder="🔍 ${ph}" value="${esc(F.q)}" oninput="setF('q',this)">`;
+
+/* ===== 홈 ===== */
+function vHome(){
+  const ym = today().slice(0,7);
+  const mInv = db.invoices.filter(i => (i.date||'').startsWith(ym));
+  const sales = sumBy(mInv.filter(i => i.kind==='매출'), 'supply');
+  const buys = sumBy(mInv.filter(i => i.kind==='매입'), 'supply');
+  const ar = sumBy(db.invoices.filter(i => i.kind==='매출'), invBal);
+  const ap = sumBy(db.invoices.filter(i => i.kind==='매입'), invBal);
+  const active = db.sites.filter(s => s.status==='진행').length;
+  const low = db.items.filter(it => N(it.safe)>0 && stockOf(it.id) < N(it.safe));
+  const topAr = db.clients.map(c => ({c, b:clientBal(c.id,'매출')})).filter(x => x.b>0).sort((a,b) => b.b-a.b).slice(0,6);
+  const recent = db.invoices.slice().sort(byDateDesc).slice(0,6);
+  const isEmpty = dbEmpty();
+  return `
+  <div class="bigs">
+    <button class="bigbtn" onclick="edit('invoices')"><span class="ic">🧾</span>세금계산서 입력</button>
+    <button class="bigbtn" onclick="go('book','vouchers')"><span class="ic">✍️</span>전표 입력</button>
+    <button class="bigbtn" onclick="go('book','import')"><span class="ic">🏦</span>통장·카드 불러오기</button>
+    <button class="bigbtn" onclick="go('acct','ar')"><span class="ic">💰</span>미수금 확인</button>
+    <button class="bigbtn" onclick="go('sites')"><span class="ic">🏗️</span>현장 현황</button>
+    <button class="bigbtn" onclick="editOrder()"><span class="ic">📦</span>자재 발주</button>
+  </div>
+  <div class="cards">
+    ${card(`${Number(ym.slice(5))}월 매출 (공급가)`, won(sales)+'원', 'green')}
+    ${card(`${Number(ym.slice(5))}월 매입 (공급가)`, won(buys)+'원')}
+    ${card('받을 돈 (미수금)', won(ar)+'원', ar>0?'red':'')}
+    ${card('줄 돈 (미지급금)', won(ap)+'원', ap>0?'orange':'')}
+    ${card('진행 중인 현장', active+'곳')}
+    ${card('재고 부족 품목', low.length+'개', low.length?'red':'')}
+  </div>
+  ${isEmpty ? `<div class="panel"><h3>👋 처음 오셨네요</h3>
+    <p>위의 큰 버튼으로 바로 시작하거나, 예시 자료를 넣어서 화면을 먼저 둘러볼 수 있어요. 예시 자료는 나중에 하나씩 지우면 돼요.</p>
+    <button class="btn pri big" onclick="loadSample()">예시 자료 넣어 보기</button>
+    <button class="btn big" onclick="go('clients')">거래처부터 등록하기</button></div>` : ''}
+  <div class="two">
+    <section class="panel"><h3>💰 받을 돈이 많은 거래처</h3>
+      ${tbl([{l:'거래처',f:x => `<a class="link" onclick="clientDetail('${x.c.id}')">${esc(x.c.name)}</a>`},{l:'미수금',n:1,f:x => `<span class="neg">${won(x.b)}</span>`}], topAr, '받을 돈이 없어요 👍')}
+    </section>
+    <section class="panel"><h3>🧾 최근 세금계산서</h3>
+      ${tbl([{l:'날짜',f:i => i.date},{l:'구분',f:i => kindTag(i.kind)},{l:'거래처',f:i => esc(cName(i.client))},{l:'합계',n:1,f:i => won(invTotal(i))},{l:'상태',f:invStatus}], recent, '아직 세금계산서가 없어요')}
+    </section>
+  </div>
+  ${low.length ? `<section class="panel"><h3>⚠️ 재고가 부족한 자재</h3>
+    ${tbl([{l:'품명',f:i => esc(i.name)},{l:'규격',f:i => esc(i.spec)},{l:'현재고',n:1,f:i => `<span class="neg">${won(stockOf(i.id))}</span>`},{l:'안전재고',n:1,f:i => won(i.safe)},{l:'',a:1,f:() => `<button class="btn sm pri" onclick="editOrder()">발주하기</button>`}], low)}
+  </section>` : ''}`;
+}
+const kindTag = k => k==='매출' ? '<span class="tag t-blue">매출</span>' : '<span class="tag t-gray">매입</span>';
+
+/* ===== 거래처 ===== */
+function vClientList(){
+  const rows = db.clients.filter(c => matchQ(F.q, c.name, c.bizno, c.ceo, c.tel) && (!F.kind || c.kind===F.kind)).sort(byName);
+  return `
+  <div class="bar">${searchBox('상호, 사업자번호, 대표자, 연락처')}
+    <select id="k_cl" onchange="setF('kind',this)"><option value="">전체 구분</option>${['매출처(발주처)','매입처(협력·자재)','매출·매입 모두'].map(k => `<option${F.kind===k?' selected':''}>${k}</option>`).join('')}</select>
+    <span class="grow"></span><button class="btn pri big" onclick="edit('clients')">➕ 새 거래처</button></div>
+  ${tbl([
+    {l:'상호',f:c => `<a class="link" onclick="clientDetail('${c.id}')">${esc(c.name)}</a>`},
+    {l:'구분',f:c => esc(c.kind)},{l:'사업자번호',f:c => esc(c.bizno)},{l:'대표자',f:c => esc(c.ceo)},{l:'연락처',f:c => esc(c.tel)},
+    {l:'미수금',n:1,f:c => { const b=clientBal(c.id,'매출'); return b>0?`<span class="neg">${won(b)}</span>`:won(b); }},
+    {l:'미지급금',n:1,f:c => won(clientBal(c.id,'매입'))},
+    {l:'',a:1,f:c => `<button class="btn sm" onclick="edit('clients','${c.id}')">수정</button><button class="btn sm red" onclick="delClient('${c.id}')">삭제</button>`}
+  ], rows, '거래처가 없어요. 오른쪽 위 [➕ 새 거래처]를 눌러 등록하세요.')}`;
+}
+function delClient(id){
+  const n = db.invoices.filter(i => i.client===id).length + db.sites.filter(s => s.client===id).length;
+  if(n && !confirm(`이 거래처를 쓰는 세금계산서·현장이 ${n}건 있어요. 그래도 삭제할까요? (그 기록의 거래처 이름은 빈칸이 돼요)`)) return;
+  if(n){ db.clients = db.clients.filter(x => x.id!==id); save(); render(); toast('삭제했어요'); } else del('clients', id);
+}
+function clientDetail(id){
+  const c = find('clients',id); if(!c) return;
+  const inv = db.invoices.filter(i => i.client===id).sort(byDateDesc);
+  const sites = db.sites.filter(s => s.client===id);
+  const after = () => clientDetail(id);
+  window._after = after;
+  modal('🏢 '+esc(c.name), `
+    <div class="info">
+      <div><span>구분</span>${esc(c.kind)||'-'}</div><div><span>사업자번호</span>${esc(c.bizno)||'-'}</div><div><span>대표자</span>${esc(c.ceo)||'-'}</div>
+      <div><span>연락처</span>${esc(c.tel)||'-'}</div><div><span>이메일</span>${esc(c.email)||'-'}</div><div><span>주소</span>${esc(c.addr)||'-'}</div>
+    </div>
+    ${c.memo?`<p class="hint">📝 ${esc(c.memo)}</p>`:''}
+    <div class="cards">
+      ${card('매출 합계 (공급가)', won(sumBy(inv.filter(i => i.kind==='매출'),'supply')))}
+      ${card('매입 합계 (공급가)', won(sumBy(inv.filter(i => i.kind==='매입'),'supply')))}
+      ${card('받을 돈', won(clientBal(id,'매출')), 'red')}${card('줄 돈', won(clientBal(id,'매입')), 'orange')}
+    </div>
+    <div class="bar"><b style="font-size:18px">거래 내역 (세금계산서)</b><span class="grow"></span>
+      <button class="btn pri" onclick="edit('invoices',null,{client:'${id}'},window._after)">➕ 세금계산서 추가</button>
+      <button class="btn" onclick="edit('clients','${id}',null,window._after)">✏️ 거래처 정보 수정</button>
+      <button class="btn" onclick="L.client='${id}';go('clients','ledger')">📒 거래처 원장</button></div>
+    ${invTable(inv, after)}
+    ${sites.length ? `<h3 style="margin:20px 0 10px">이 발주처의 현장</h3>${tbl([{l:'현장명',f:s => `<a class="link" onclick="siteDetail('${s.id}')">${esc(s.name)}</a>`},{l:'상태',f:s => statusTag(s.status)},{l:'계약금액',n:1,f:s => won(s.amount)}], sites)}` : ''}
+  `, null, true);
+}
+
+/* ===== 현장 ===== */
+const statusTag = s => ({진행:'<span class="tag t-blue">진행</span>', 대기:'<span class="tag t-gray">대기</span>', 준공:'<span class="tag t-green">준공</span>', 하자보수:'<span class="tag t-orange">하자보수</span>'})[s] || esc(s);
+function vSites(){
+  const rows = db.sites.filter(s => matchQ(F.q, s.name, cName(s.client), s.manager, s.addr) && (!F.status || s.status===F.status))
+    .sort((a,b) => (a.status==='진행'?0:1)-(b.status==='진행'?0:1) || byName(a,b));
+  const st = rows.map(s => ({s, x:siteStats(s.id)}));
+  return `<h2 class="title">현장·공사 관리</h2>
+  <div class="bar">${searchBox('현장명, 발주처, 담당자')}
+    <select id="st_s" onchange="setF('status',this)"><option value="">전체 상태</option>${['진행','대기','준공','하자보수'].map(k => `<option${F.status===k?' selected':''}>${k}</option>`).join('')}</select>
+    <span class="grow"></span><button class="btn pri big" onclick="edit('sites')">➕ 새 현장</button></div>
+  ${tbl([
+    {l:'현장명',f:r => `<a class="link" onclick="siteDetail('${r.s.id}')">${esc(r.s.name)}</a>`},
+    {l:'발주처',f:r => esc(cName(r.s.client))},{l:'상태',f:r => statusTag(r.s.status)},
+    {l:'계약금액',n:1,f:r => won(r.s.amount)},
+    {l:'기성 청구',n:1,f:r => won(r.x.billed) + (N(r.s.amount)?` <small style="color:#888">(${Math.round(r.x.billed/N(r.s.amount)*100)}%)</small>`:'')},
+    {l:'수금',n:1,f:r => won(r.x.recv)},{l:'기성 미수',n:1,f:r => r.x.unpaid>0?`<span class="neg">${won(r.x.unpaid)}</span>`:won(r.x.unpaid)},
+    {l:'원가',n:1,f:r => won(r.x.cost)},{l:'손익',n:1,f:r => wonc(r.x.profit)},
+    {l:'',a:1,f:r => `<button class="btn sm" onclick="siteDetail('${r.s.id}')">열기</button><button class="btn sm red" onclick="delSite('${r.s.id}')">삭제</button>`}
+  ], st, '현장이 없어요. [➕ 새 현장]을 눌러 등록하세요.',
+  st.length ? ['합계','','',won(sumBy(rows,'amount')),won(sumBy(st,r => r.x.billed)),won(sumBy(st,r => r.x.recv)),won(sumBy(st,r => r.x.unpaid)),won(sumBy(st,r => r.x.cost)),wonc(sumBy(st,r => r.x.profit)),''] : null)}
+  <p class="hint">손익 = 기성 청구액 − 원가(현장을 지정한 매입 세금계산서 + 현금영수증 지출 + 자재 출고 금액). 같은 자재를 매입 계산서와 자재 출고 양쪽에 현장으로 넣으면 원가가 두 번 잡히니 한쪽만 쓰세요.</p>`;
+}
+function delSite(id){
+  const n = db.billings.filter(b => b.site===id).length;
+  if(!confirm(n ? `이 현장의 기성 청구 ${n}건도 함께 삭제돼요. 삭제할까요?` : '이 현장을 삭제할까요?')) return;
+  db.sites = db.sites.filter(s => s.id!==id); db.billings = db.billings.filter(b => b.site!==id); save(); render(); toast('삭제했어요');
+}
+function siteDetail(id){
+  const s = find('sites',id); if(!s) return;
+  const x = siteStats(id);
+  const bills = db.billings.filter(b => b.site===id).sort((a,b) => (a.date||'').localeCompare(b.date||''));
+  const purch = db.invoices.filter(i => i.site===id).sort(byDateDesc);
+  const outs = db.moves.filter(m => m.site===id && m.type==='출고').sort(byDateDesc);
+  window._after = () => siteDetail(id);
+  modal('🏗️ '+esc(s.name), `
+    <div class="info">
+      <div><span>발주처</span>${esc(cName(s.client))||'-'}</div><div><span>상태</span>${statusTag(s.status)}</div><div><span>담당자</span>${esc(s.manager)||'-'}</div>
+      <div><span>공사 기간</span>${esc(s.start)||'?'} ~ ${esc(s.end)||'?'}</div><div><span>현장 주소</span>${esc(s.addr)||'-'}</div><div><span>계약금액</span>${won(s.amount)}원</div>
+    </div>
+    ${s.memo?`<p class="hint">📝 ${esc(s.memo)}</p>`:''}
+    <div class="cards">
+      ${card('기성 청구', won(x.billed))}${card('수금', won(x.recv),'green')}${card('기성 미수', won(x.unpaid), x.unpaid>0?'red':'')}
+      ${card('원가', won(x.cost))}${card('손익', won(x.profit), x.profit<0?'red':'green')}
+    </div>
+    <div class="bar"><b style="font-size:18px">기성 청구·수금</b><span class="grow"></span>
+      <button class="btn pri" onclick="edit('billings',null,{site:'${id}'},window._after)">➕ 기성 청구 추가</button>
+      <button class="btn" onclick="edit('sites','${id}',null,window._after)">✏️ 현장 정보 수정</button></div>
+    ${tbl([
+      {l:'회차',f:b => esc(b.round)},{l:'청구일',f:b => esc(b.date)},{l:'청구액',n:1,f:b => won(b.amount)},
+      {l:'수금액',n:1,f:b => won(b.received)},{l:'수금일',f:b => esc(b.rdate)},
+      {l:'미수',n:1,f:b => { const u=N(b.amount)-N(b.received); return u>0?`<span class="neg">${won(u)}</span>`:won(u); }},
+      {l:'',a:1,f:b => `<button class="btn sm" onclick="edit('billings','${b.id}',null,window._after)">수정</button><button class="btn sm red" onclick="del('billings','${b.id}',window._after)">삭제</button>`}
+    ], bills, '기성 청구 기록이 없어요', bills.length?['합계','',won(x.billed),won(x.recv),'',won(x.unpaid),'']:null)}
+    <h3 style="margin:20px 0 10px">이 현장의 세금계산서</h3>${invTable(purch, window._after)}
+    ${outs.length ? `<h3 style="margin:20px 0 10px">이 현장으로 출고한 자재</h3>${tbl([{l:'날짜',f:m => m.date},{l:'품목',f:m => esc(iName(m.item))},{l:'수량',n:1,f:m => won(m.qty)},{l:'금액(단가×수량)',n:1,f:m => { const it=find('items',m.item); return won(N(m.qty)*N(it&&it.price)); }}], outs)}` : ''}
+  `, null, true);
+}
+
+/* ===== 세금계산서 표 (공용) ===== */
+function invTable(rows, after){
+  window._invAfter = after || null;
+  const a = after ? 'window._invAfter' : 'null';
+  return tbl([
+    {l:'작성일',f:i => esc(i.date)},{l:'구분',f:i => kindTag(i.kind)},
+    {l:'거래처',f:i => `<a class="link" onclick="clientDetail('${i.client}')">${esc(cName(i.client))}</a>`},
+    {l:'현장',f:i => esc(sName(i.site))},{l:'내용',f:i => esc(i.desc)},
+    {l:'공급가액',n:1,f:i => won(i.supply)},{l:'세액',n:1,f:i => won(i.vat)},{l:'합계',n:1,f:i => won(invTotal(i))},
+    {l:'잔액',n:1,f:i => invBal(i)>0?`<span class="neg">${won(invBal(i))}</span>`:'0'},{l:'상태',f:invStatus},
+    {l:'',a:1,f:i => `${invBal(i)>0?`<button class="btn sm green" onclick="payFull('${i.id}',${a})">완납</button>`:''}<button class="btn sm" onclick="edit('invoices','${i.id}',null,${a})">수정</button><button class="btn sm red" onclick="del('invoices','${i.id}',${a})">삭제</button>`}
+  ], rows, '세금계산서가 없어요',
+  rows.length ? ['합계','','','','',won(sumBy(rows,'supply')),won(sumBy(rows,'vat')),won(sumBy(rows,invTotal)),won(sumBy(rows,invBal)),'',''] : null);
+}
+function payFull(id, after){
+  const i = find('invoices',id); if(!i) return;
+  if(!confirm(`${cName(i.client)} ${won(invTotal(i))}원을 완납 처리할까요?`)) return;
+  i.paid = invTotal(i); if(!i.pdate) i.pdate = today(); save(); (after||render)(); toast('완납 처리했어요');
+}
+
+/* ===== 자재·발주 ===== */
+function vStock(){
+  const t = tabs('stock', [['stock','📦 현재 재고'],['moves','🔄 입출고 내역'],['orders','📝 발주서'],['items','🏷️ 품목 관리']]);
+  let body = '';
+  if(sub.stock==='stock'){
+    const rows = db.items.filter(i => matchQ(F.q, i.name, i.spec)).sort(byName);
+    body = `<div class="bar">${searchBox('품명, 규격')}<span class="grow"></span>
+      <button class="btn big" onclick="edit('moves',null,{type:'출고'})">➖ 출고</button><button class="btn pri big" onclick="edit('moves',null,{type:'입고'})">➕ 입고</button></div>
+    ${tbl([
+      {l:'품명',f:i => esc(i.name)},{l:'규격',f:i => esc(i.spec)},{l:'단위',f:i => esc(i.unit)},{l:'단가',n:1,f:i => won(i.price)},
+      {l:'현재고',n:1,f:i => { const s=stockOf(i.id); return `<b>${wonc(s)}</b>`; }},
+      {l:'재고 금액',n:1,f:i => won(stockOf(i.id)*N(i.price))},
+      {l:'안전재고',n:1,f:i => N(i.safe)?won(i.safe):'-'},
+      {l:'상태',f:i => N(i.safe)>0 && stockOf(i.id)<N(i.safe) ? '<span class="tag t-red">부족</span>' : '<span class="tag t-green">정상</span>'}
+    ], rows, '자재 품목이 없어요. [🏷️ 품목 관리] 탭에서 먼저 품목을 등록하세요.',
+    rows.length?['합계','','','','',won(sumBy(rows,i => stockOf(i.id)*N(i.price))),'','']:null)}`;
+  } else if(sub.stock==='moves'){
+    const rows = db.moves.filter(m => matchQ(F.q, iName(m.item), sName(m.site), cName(m.client), m.memo) && (!F.kind || m.type===F.kind)).sort(byDateDesc);
+    body = `<div class="bar">${searchBox('품목, 현장, 거래처')}
+      <select id="k_mv" onchange="setF('kind',this)"><option value="">입고·출고 모두</option><option${F.kind==='입고'?' selected':''}>입고</option><option${F.kind==='출고'?' selected':''}>출고</option></select>
+      <span class="grow"></span><button class="btn big" onclick="edit('moves',null,{type:'출고'})">➖ 출고</button><button class="btn pri big" onclick="edit('moves',null,{type:'입고'})">➕ 입고</button></div>
+    ${tbl([
+      {l:'날짜',f:m => esc(m.date)},{l:'구분',f:m => m.type==='입고'?'<span class="tag t-green">입고</span>':'<span class="tag t-orange">출고</span>'},
+      {l:'품목',f:m => esc(iName(m.item))},{l:'수량',n:1,f:m => won(m.qty)},
+      {l:'현장 / 거래처',f:m => esc(m.type==='출고'?sName(m.site):cName(m.client))},{l:'메모',f:m => esc(m.memo)},
+      {l:'',a:1,f:m => `<button class="btn sm" onclick="edit('moves','${m.id}')">수정</button><button class="btn sm red" onclick="del('moves','${m.id}')">삭제</button>`}
+    ], rows, '입출고 기록이 없어요')}`;
+  } else if(sub.stock==='orders'){
+    const rows = db.orders.filter(o => matchQ(F.q, o.no, cName(o.client), sName(o.site))).sort(byDateDesc);
+    body = `<div class="bar">${searchBox('발주번호, 업체, 현장')}<span class="grow"></span><button class="btn pri big" onclick="editOrder()">➕ 새 발주서</button></div>
+    ${tbl([
+      {l:'발주번호',f:o => `<a class="link" onclick="editOrder('${o.id}')">${esc(o.no)}</a>`},{l:'발주일',f:o => esc(o.date)},
+      {l:'업체',f:o => esc(cName(o.client))},{l:'현장',f:o => esc(sName(o.site))},{l:'납기일',f:o => esc(o.due)},
+      {l:'품목 수',n:1,f:o => (o.lines||[]).length},{l:'금액 (공급가)',n:1,f:o => won(orderSum(o))},
+      {l:'상태',f:o => ({작성:'<span class="tag t-gray">작성</span>',발주완료:'<span class="tag t-blue">발주완료</span>',입고완료:'<span class="tag t-green">입고완료</span>'})[o.status]||esc(o.status)},
+      {l:'',a:1,f:o => `<button class="btn sm" onclick="printOrder('${o.id}')">🖨️ 인쇄</button>${o.status!=='입고완료'?`<button class="btn sm green" onclick="receiveOrder('${o.id}')">입고 처리</button>`:''}<button class="btn sm red" onclick="del('orders','${o.id}')">삭제</button>`}
+    ], rows, '발주서가 없어요. [➕ 새 발주서]를 눌러 작성하세요.')}
+    <p class="hint">[입고 처리]를 누르면 발주서의 품목이 재고에 입고로 자동 기록돼요.</p>`;
+  } else {
+    const rows = db.items.filter(i => matchQ(F.q, i.name, i.spec, i.memo)).sort(byName);
+    body = `<div class="bar">${searchBox('품명, 규격')}<span class="grow"></span><button class="btn pri big" onclick="edit('items')">➕ 새 품목</button></div>
+    ${tbl([
+      {l:'품명',f:i => esc(i.name)},{l:'규격',f:i => esc(i.spec)},{l:'단위',f:i => esc(i.unit)},{l:'단가',n:1,f:i => won(i.price)},
+      {l:'안전재고',n:1,f:i => N(i.safe)?won(i.safe):'-'},{l:'메모',f:i => esc(i.memo)},
+      {l:'',a:1,f:i => `<button class="btn sm" onclick="edit('items','${i.id}')">수정</button><button class="btn sm red" onclick="del('items','${i.id}')">삭제</button>`}
+    ], rows, '품목이 없어요. [➕ 새 품목]을 눌러 창호·유리 자재를 등록하세요.')}`;
+  }
+  return `<h2 class="title">자재·재고·발주</h2>${t}${body}`;
+}
+const orderSum = o => sumBy(o.lines||[], l => N(l.qty)*N(l.price));
+let OL = [];
+function editOrder(id){
+  const o = id ? find('orders',id) : {status:'작성'};
+  OL = JSON.parse(JSON.stringify((o.lines && o.lines.length) ? o.lines : [{item:'',name:'',spec:'',unit:'',qty:'',price:''}]));
+  modal(id ? '📝 발주서 — '+esc(o.no) : '📦 새 자재 발주서', `
+    <div class="form">${ORDER_FIELDS.map(f => fieldHtml(f, o[f.k])).join('')}</div>
+    <h3 style="margin:20px 0 8px">발주 품목</h3>
+    <div class="tw olines" id="olines"></div>
+    <div class="bar" style="margin-top:10px"><button class="btn" onclick="OL.push({item:'',name:'',spec:'',unit:'',qty:'',price:''});drawOL()">➕ 품목 줄 추가</button><span class="grow"></span></div>
+    <div class="totalbox" id="osum"></div>
+    <p class="hint">등록된 품목을 고르면 품명·규격·단가가 자동으로 채워져요. 등록 안 된 자재는 품명을 직접 써도 돼요 (이 경우 [입고 처리] 때 재고에는 안 들어가요).</p>
+  `, () => {
+    const h = readForm(ORDER_FIELDS); if(!h) return;
+    const lines = OL.filter(l => (l.name||'').trim() || l.item);
+    if(!lines.length){ toast('발주 품목을 한 줄 이상 넣어 주세요'); return; }
+    lines.forEach(l => { l.qty = N(l.qty); l.price = N(l.price); });
+    if(id) Object.assign(o, h, {lines});
+    else {
+      const d = h.date.replace(/-/g,''); const n = db.orders.filter(x => (x.no||'').includes(d)).length + 1;
+      db.orders.push(Object.assign({id:uid(), no:`PO-${d}-${String(n).padStart(2,'0')}`}, h, {lines}));
+    }
+    save(); closeM(); if(view!=='stock'){ view='stock'; } sub.stock='orders'; render(); toast('발주서를 저장했어요');
+  }, true);
+  drawOL();
+}
+function drawOL(){
+  const opts = itemOpts();
+  $('#olines').innerHTML = `<table><thead><tr><th style="width:24%">등록 품목</th><th>품명</th><th>규격</th><th style="width:70px">단위</th><th style="width:90px" class="r">수량</th><th style="width:120px" class="r">단가</th><th style="width:130px" class="r">금액</th><th></th></tr></thead><tbody>
+  ${OL.map((l,i) => `<tr>
+    <td><select onchange="pickItem(${i},this.value)"><option value="">직접 입력</option>${opts.map(([a,b]) => `<option value="${a}"${a===l.item?' selected':''}>${esc(b)}</option>`).join('')}</select></td>
+    <td><input value="${esc(l.name)}" oninput="OL[${i}].name=this.value"></td>
+    <td><input value="${esc(l.spec)}" oninput="OL[${i}].spec=this.value"></td>
+    <td><input value="${esc(l.unit)}" oninput="OL[${i}].unit=this.value"></td>
+    <td><input inputmode="numeric" style="text-align:right" value="${l.qty===''?'':won(l.qty)}" oninput="fmtNum(this);OL[${i}].qty=this.value;updOL()"></td>
+    <td><input inputmode="numeric" style="text-align:right" value="${l.price===''?'':won(l.price)}" oninput="fmtNum(this);OL[${i}].price=this.value;updOL()"></td>
+    <td class="r" id="oamt${i}">${won(N(l.qty)*N(l.price))}</td>
+    <td><button class="btn sm red" onclick="OL.splice(${i},1);if(!OL.length)OL.push({item:'',name:'',spec:'',unit:'',qty:'',price:''});drawOL()">✕</button></td></tr>`).join('')}
+  </tbody></table>`;
+  updOL();
+}
+function pickItem(i, id){
+  const it = find('items', id); OL[i].item = id;
+  if(it){ OL[i].name = it.name; OL[i].spec = it.spec||''; OL[i].unit = it.unit||''; OL[i].price = N(it.price); }
+  drawOL();
+}
+function updOL(){
+  OL.forEach((l,i) => { const e=document.getElementById('oamt'+i); if(e) e.textContent = won(N(l.qty)*N(l.price)); });
+  const s = sumBy(OL, l => N(l.qty)*N(l.price));
+  $('#osum').innerHTML = `공급가 ${won(s)}원 &nbsp;+&nbsp; 부가세 ${won(Math.round(s*0.1))}원 &nbsp;=&nbsp; 합계 ${won(s+Math.round(s*0.1))}원`;
+}
+function receiveOrder(id){
+  const o = find('orders',id); if(!o) return;
+  const ok = (o.lines||[]).filter(l => l.item && N(l.qty)>0), skip = (o.lines||[]).length - ok.length;
+  if(!confirm(`발주서 ${o.no}의 품목 ${ok.length}개를 오늘 날짜로 입고 처리할까요?` + (skip?`\n(등록 안 된 품목 ${skip}개는 재고에 들어가지 않아요)`:''))) return;
+  ok.forEach(l => db.moves.push({id:uid(), date:today(), type:'입고', item:l.item, qty:N(l.qty), client:o.client, site:'', memo:'발주 '+o.no}));
+  o.status = '입고완료'; save(); render(); toast('입고 처리했어요');
+}
+function printOrder(id){
+  const o = find('orders',id); if(!o) return;
+  const c = find('clients',o.client) || {};
+  const s = orderSum(o), v = Math.round(s*0.1);
+  const w = window.open('', '_blank');
+  if(!w){ toast('팝업이 막혀 있어요. 브라우저에서 팝업을 허용해 주세요'); return; }
+  w.document.write(`<!DOCTYPE html><html lang="ko"><head><meta charset="UTF-8"><title>발주서 ${esc(o.no)}</title>
+  <style>body{font-family:"Malgun Gothic",sans-serif;padding:36px;color:#111}h1{text-align:center;letter-spacing:12px;font-size:30px;margin:0 0 24px}
+  table{border-collapse:collapse;width:100%;font-size:14px}th,td{border:1px solid #333;padding:8px}th{background:#eee}.r{text-align:right}
+  .top{display:flex;justify-content:space-between;margin-bottom:18px;font-size:15px;line-height:1.8}.sum{margin-top:14px;font-size:16px;text-align:right;font-weight:bold}
+  .sign{margin-top:40px;text-align:right;font-size:16px}</style></head><body>
+  <h1>발 주 서</h1>
+  <div class="top"><div><b>수신:</b> ${esc(c.name||'')} 귀하<br><b>연락처:</b> ${esc(c.tel||'')}<br><b>현장:</b> ${esc(sName(o.site))}</div>
+  <div><b>발주번호:</b> ${esc(o.no)}<br><b>발주일:</b> ${esc(o.date)}<br><b>납기일:</b> ${esc(o.due||'협의')}</div></div>
+  <table><thead><tr><th>No</th><th>품명</th><th>규격</th><th>단위</th><th>수량</th><th>단가</th><th>금액</th></tr></thead><tbody>
+  ${(o.lines||[]).map((l,i) => `<tr><td>${i+1}</td><td>${esc(l.name)}</td><td>${esc(l.spec)}</td><td>${esc(l.unit)}</td><td class="r">${won(l.qty)}</td><td class="r">${won(l.price)}</td><td class="r">${won(N(l.qty)*N(l.price))}</td></tr>`).join('')}
+  </tbody></table>
+  <div class="sum">공급가 ${won(s)}원 + 부가세 ${won(v)}원 = 합계 ${won(s+v)}원</div>
+  ${o.memo?`<p><b>비고:</b> ${esc(o.memo)}</p>`:''}
+  <div class="sign">(주)월드네트웍스 &nbsp; (인)</div>
+  <script>window.onload=()=>window.print()<\/script></body></html>`);
+  w.document.close();
+  if(o.status==='작성'){ o.status='발주완료'; save(); render(); }
+}
+
+/* ===== 회계·장부 ===== */
+function vAcct(){
+  const t = tabs('acct', [['inv','🧾 세금계산서'],['cash','💳 현금영수증'],['ar','💰 미수금·미지급금'],['month','📅 월별 합계']]);
+  let body = '';
+  if(sub.acct==='inv'){
+    const rows = db.invoices.filter(i => matchQ(F.q, cName(i.client), sName(i.site), i.desc, i.memo) && (!F.kind || i.kind===F.kind) && (!F.month || (i.date||'').startsWith(F.month))
+      && (!F.status || (F.status==='미결' ? invBal(i)>0 : invBal(i)<=0))).sort(byDateDesc);
+    body = `<div class="bar">${searchBox('거래처, 현장, 내용')}
+      <select id="k_iv" onchange="setF('kind',this)"><option value="">매출·매입 모두</option><option${F.kind==='매출'?' selected':''}>매출</option><option${F.kind==='매입'?' selected':''}>매입</option></select>
+      <select id="s_iv" onchange="setF('status',this)"><option value="">결제 상태 모두</option><option value="미결"${F.status==='미결'?' selected':''}>잔액 있음</option><option value="완납"${F.status==='완납'?' selected':''}>완납</option></select>
+      <input type="month" id="m_iv" value="${esc(F.month)}" onchange="setF('month',this)" title="월 선택">
+      ${F.month?`<button class="btn sm" onclick="F.month='';render()">월 해제</button>`:''}
+      <span class="grow"></span><button class="btn pri big" onclick="edit('invoices')">➕ 세금계산서 입력</button></div>
+    ${invTable(rows)}`;
+  } else if(sub.acct==='cash'){
+    const rows = db.receipts.filter(r => matchQ(F.q, r.party, r.purpose, sName(r.site), r.memo) && (!F.month || (r.date||'').startsWith(F.month))).sort(byDateDesc);
+    body = `<div class="bar">${searchBox('상호, 용도, 현장')}
+      <input type="month" id="m_cs" value="${esc(F.month)}" onchange="setF('month',this)">
+      ${F.month?`<button class="btn sm" onclick="F.month='';render()">월 해제</button>`:''}
+      <span class="grow"></span><button class="btn pri big" onclick="edit('receipts')">➕ 현금영수증 입력</button></div>
+    ${tbl([
+      {l:'날짜',f:r => esc(r.date)},{l:'구분',f:r => (r.kind||'').startsWith('지출')?'<span class="tag t-gray">지출</span>':'<span class="tag t-blue">수입</span>'},
+      {l:'상호',f:r => esc(r.party)},{l:'현장',f:r => esc(sName(r.site))},{l:'용도',f:r => esc(r.purpose)},{l:'금액',n:1,f:r => won(r.amount)},
+      {l:'',a:1,f:r => `<button class="btn sm" onclick="edit('receipts','${r.id}')">수정</button><button class="btn sm red" onclick="del('receipts','${r.id}')">삭제</button>`}
+    ], rows, '현금영수증이 없어요',
+    rows.length?['합계','','','','지출 '+won(sumBy(rows.filter(r => (r.kind||'').startsWith('지출')),'amount'))+' / 수입 '+won(sumBy(rows.filter(r => (r.kind||'').startsWith('수입')),'amount')),'','']:null)}`;
+  } else if(sub.acct==='ar'){
+    const group = kind => db.clients.map(c => {
+      const inv = db.invoices.filter(i => i.client===c.id && i.kind===kind && invBal(i)>0);
+      return {c, inv, bal:sumBy(inv,invBal), oldest:inv.map(i => i.date).sort()[0]||''};
+    }).filter(x => x.inv.length).sort((a,b) => b.bal-a.bal);
+    const ar = group('매출'), ap = group('매입');
+    const cols = [
+      {l:'거래처',f:x => `<a class="link" onclick="clientDetail('${x.c.id}')">${esc(x.c.name)}</a>`},{l:'연락처',f:x => esc(x.c.tel)},
+      {l:'건수',n:1,f:x => x.inv.length},{l:'가장 오래된 계산서',f:x => esc(x.oldest)},{l:'잔액',n:1,f:x => `<span class="neg">${won(x.bal)}</span>`}];
+    const unpaid = db.invoices.filter(i => invBal(i)>0).sort((a,b) => (a.date||'').localeCompare(b.date||''));
+    body = `<div class="cards">${card('받을 돈 합계 (미수금)', won(sumBy(ar,'bal'))+'원','red')}${card('줄 돈 합계 (미지급금)', won(sumBy(ap,'bal'))+'원','orange')}</div>
+    <div class="two"><section class="panel"><h3>💰 받을 돈 (매출 미수금)</h3>${tbl(cols, ar, '받을 돈이 없어요 👍')}</section>
+    <section class="panel"><h3>💸 줄 돈 (매입 미지급금)</h3>${tbl(cols, ap, '줄 돈이 없어요')}</section></div>
+    <h3>잔액이 남은 세금계산서 (오래된 순)</h3>${invTable(unpaid)}`;
+  } else {
+    const years = [...new Set([String(new Date().getFullYear()), ...db.invoices.map(i => (i.date||'').slice(0,4)), ...db.receipts.map(r => (r.date||'').slice(0,4))].filter(Boolean))].sort().reverse();
+    const rows = monthRows(F.year);
+    body = `<div class="bar"><b style="font-size:18px">연도</b>
+      <select id="y_m" onchange="setF('year',this)">${years.map(y => `<option${y===F.year?' selected':''}>${y}</option>`).join('')}</select></div>
+    ${tbl([
+      {l:'월',f:r => r.m+'월'},{l:'매출 공급가',n:1,f:r => won(r.ss)},{l:'매출 세액',n:1,f:r => won(r.sv)},
+      {l:'매입 공급가',n:1,f:r => won(r.bs)},{l:'매입 세액',n:1,f:r => won(r.bv)},
+      {l:'현금 지출',n:1,f:r => won(r.cx)},{l:'현금 수입',n:1,f:r => won(r.ci)},
+      {l:'차액 (매출−매입−현금지출+현금수입)',n:1,f:r => wonc(r.diff)},{l:'납부할 부가세 (참고)',n:1,f:r => wonc(r.sv-r.bv)}
+    ], rows, '', ['합계',...['ss','sv','bs','bv','cx','ci'].map(k => won(sumBy(rows,k))), wonc(sumBy(rows,'diff')), wonc(sumBy(rows,r => r.sv-r.bv))])}
+    <p class="hint">공급가 기준 합계예요. 현금영수증 금액은 부가세 포함 금액 그대로 더했어요. 부가세 칸은 세금계산서만 기준으로 한 참고용 숫자라 실제 신고 금액과 다를 수 있어요.</p>`;
+  }
+  return `<h2 class="title">회계·장부</h2>${t}${body}`;
+}
+function monthRows(year){
+  const rows = [];
+  for(let m=1; m<=12; m++){
+    const ym = `${year}-${String(m).padStart(2,'0')}`;
+    const inv = db.invoices.filter(i => (i.date||'').startsWith(ym)), rc = db.receipts.filter(r => (r.date||'').startsWith(ym));
+    const s = inv.filter(i => i.kind==='매출'), b = inv.filter(i => i.kind==='매입');
+    const r = {m, ss:sumBy(s,'supply'), sv:sumBy(s,'vat'), bs:sumBy(b,'supply'), bv:sumBy(b,'vat'),
+      cx:sumBy(rc.filter(x => (x.kind||'').startsWith('지출')),'amount'), ci:sumBy(rc.filter(x => (x.kind||'').startsWith('수입')),'amount')};
+    r.diff = r.ss - r.bs - r.cx + r.ci; rows.push(r);
+  }
+  return rows;
+}
+
+/* ===== 엑셀·백업 ===== */
+function exportXlsx(){
+  if(!window.XLSX){ toast('엑셀 파일은 인터넷 연결이 필요해요. 세금계산서만 CSV로 저장할게요'); exportCsv(); return; }
+  const wb = XLSX.utils.book_new();
+  const add = (name, rows) => XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rows.length ? rows : [{'자료 없음':''}]), name);
+  add('거래처', db.clients.slice().sort(byName).map(c => ({상호:c.name,구분:c.kind,사업자번호:c.bizno,대표자:c.ceo,연락처:c.tel,이메일:c.email,주소:c.addr,미수금:clientBal(c.id,'매출'),미지급금:clientBal(c.id,'매입'),메모:c.memo})));
+  add('현장', db.sites.map(s => { const x=siteStats(s.id); return {현장명:s.name,발주처:cName(s.client),상태:s.status,계약금액:N(s.amount),착공일:s.start,준공예정일:s.end,담당자:s.manager,기성청구:x.billed,수금:x.recv,기성미수:x.unpaid,원가:x.cost,손익:x.profit}; }));
+  add('기성청구', db.billings.map(b => ({현장:sName(b.site),회차:b.round,청구일:b.date,청구액:N(b.amount),수금액:N(b.received),수금일:b.rdate,미수:N(b.amount)-N(b.received),메모:b.memo})));
+  add('세금계산서', db.invoices.slice().sort(byDateDesc).map(i => ({작성일:i.date,구분:i.kind,거래처:cName(i.client),현장:sName(i.site),내용:i.desc,공급가액:N(i.supply),세액:N(i.vat),합계:invTotal(i),결제액:N(i.paid),결제일:i.pdate,잔액:invBal(i),메모:i.memo})));
+  add('현금영수증', db.receipts.slice().sort(byDateDesc).map(r => ({날짜:r.date,구분:r.kind,상호:r.party,현장:sName(r.site),용도:r.purpose,금액:N(r.amount),메모:r.memo})));
+  add('재고현황', db.items.slice().sort(byName).map(i => ({품명:i.name,규격:i.spec,단위:i.unit,단가:N(i.price),현재고:stockOf(i.id),재고금액:stockOf(i.id)*N(i.price),안전재고:N(i.safe)})));
+  add('입출고', db.moves.slice().sort(byDateDesc).map(m => ({날짜:m.date,구분:m.type,품목:iName(m.item),수량:N(m.qty),현장:sName(m.site),거래처:cName(m.client),메모:m.memo})));
+  add('발주서', db.orders.flatMap(o => (o.lines||[]).map(l => ({발주번호:o.no,발주일:o.date,업체:cName(o.client),현장:sName(o.site),상태:o.status,품명:l.name,규격:l.spec,단위:l.unit,수량:N(l.qty),단가:N(l.price),금액:N(l.qty)*N(l.price)}))));
+  add(`${F.year}년 월별합계`, monthRows(F.year).map(r => ({월:r.m+'월',매출공급가:r.ss,매출세액:r.sv,매입공급가:r.bs,매입세액:r.bv,현금지출:r.cx,현금수입:r.ci,차액:r.diff})));
+  add('전표', db.vouchers.slice().sort(byDateAsc).map(v => ({날짜:v.date,구분:v.type,계정과목:v.account,결제수단:v.wallet,거래처:cName(v.client),현장:sName(v.site),적요:v.desc,입금:v.type==='입금'?N(v.amount):'',출금:v.type==='출금'?N(v.amount):'',메모:v.memo})));
+  add('거래명세표', db.statements.flatMap(t => (t.lines||[]).map(l => ({번호:t.no,날짜:t.date,거래처:cName(t.client),현장:sName(t.site),품명:l.name,규격:l.spec,단위:l.unit,수량:N(l.qty),단가:N(l.price),공급가액:N(l.supply),세액:N(l.vat)}))));
+  XLSX.writeFile(wb, `월드네트웍스_업무관리_${today()}.xlsx`);
+  toast('엑셀 파일을 저장했어요');
+}
+function exportCsv(){
+  const head = ['작성일','구분','거래처','현장','내용','공급가액','세액','합계','결제액','잔액'];
+  const lines = db.invoices.slice().sort(byDateDesc).map(i => [i.date,i.kind,cName(i.client),sName(i.site),i.desc,N(i.supply),N(i.vat),invTotal(i),N(i.paid),invBal(i)]);
+  const csv = [head, ...lines].map(r => r.map(v => `"${String(v??'').replace(/"/g,'""')}"`).join(',')).join('\r\n');
+  download('﻿'+csv, `세금계산서_${today()}.csv`, 'text/csv');
+}
+function download(text, name, type){
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], {type})); a.download = name;
+  document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500);
+}
+function backup(){ download(JSON.stringify(db, null, 1), `월드네트웍스_백업_${today()}.json`, 'application/json'); toast('백업 파일을 저장했어요'); }
+function restore(input){
+  const f = input.files[0]; if(!f) return;
+  const rd = new FileReader();
+  rd.onload = () => {
+    try{
+      const d = JSON.parse(rd.result);
+      if(typeof d!=='object' || !('invoices' in d || 'clients' in d)) throw new Error('이 프로그램의 백업 파일이 아니에요');
+      if(!confirm('지금 자료를 지우고 백업 파일 내용으로 바꿀까요?')) return;
+      db = Object.assign(emptyDB(), d); ensureDefaults(); save(); go('home'); toast('백업을 불러왔어요');
+    }catch(e){ toast('불러오지 못했어요: '+e.message); }
+    input.value = '';
+  };
+  rd.readAsText(f);
+}
+
+/* ===== 예시 자료 ===== */
+function loadSample(){
+  const ym = today().slice(0,7), d = n => `${ym}-${String(n).padStart(2,'0')}`;
+  const c1=uid(), c2=uid(), c3=uid(), s1=uid(), s2=uid(), i1=uid(), i2=uid(), i3=uid();
+  db.clients.push(
+    {id:c1,name:'(예시) 한빛건설',kind:'매출처(발주처)',bizno:'123-45-67890',ceo:'김한빛',tel:'031-000-0001',memo:'예시 자료예요. 지워도 돼요.'},
+    {id:c2,name:'(예시) 대한유리',kind:'매입처(협력·자재)',bizno:'234-56-78901',ceo:'이대한',tel:'031-000-0002'},
+    {id:c3,name:'(예시) 성원알루미늄',kind:'매입처(협력·자재)',bizno:'345-67-89012',ceo:'박성원',tel:'031-000-0003'});
+  db.sites.push(
+    {id:s1,name:'(예시) 시흥 OO아파트 창호교체',client:c1,amount:85000000,status:'진행',start:d(1)},
+    {id:s2,name:'(예시) 안산 OO상가 유리공사',client:c1,amount:23000000,status:'준공'});
+  db.billings.push(
+    {id:uid(),site:s1,round:'1차',date:d(5),amount:30000000,received:30000000,rdate:d(10)},
+    {id:uid(),site:s1,round:'2차',date:d(15),amount:25000000,received:0});
+  db.items.push(
+    {id:i1,name:'복층유리',spec:'24mm',unit:'㎡',price:38000,safe:50},
+    {id:i2,name:'PVC 창틀',spec:'242mm',unit:'EA',price:120000,safe:10},
+    {id:i3,name:'실리콘',spec:'투명',unit:'EA',price:4500,safe:40});
+  db.moves.push(
+    {id:uid(),date:d(2),type:'입고',item:i1,qty:120,client:c2},{id:uid(),date:d(3),type:'출고',item:i1,qty:90,site:s1},
+    {id:uid(),date:d(2),type:'입고',item:i3,qty:60,client:c3},{id:uid(),date:d(4),type:'출고',item:i3,qty:35,site:s1});
+  db.invoices.push(
+    {id:uid(),kind:'매출',date:d(5),client:c1,site:s1,desc:'1차 기성',supply:30000000,vat:3000000,paid:33000000,pdate:d(10)},
+    {id:uid(),kind:'매출',date:d(15),client:c1,site:s1,desc:'2차 기성',supply:25000000,vat:2500000,paid:0},
+    {id:uid(),kind:'매입',date:d(6),client:c2,site:'',desc:'복층유리 120㎡',supply:4560000,vat:456000,paid:0},
+    {id:uid(),kind:'매입',date:d(8),client:c3,site:s1,desc:'창호 프레임',supply:12000000,vat:1200000,paid:6000000,pdate:d(12)});
+  db.receipts.push({id:uid(),kind:'지출(매입)',date:d(9),party:'(예시) OO철물',site:s1,amount:88000,purpose:'현장 소모품'});
+  if(!db.wallets.some(w => w.kind!=='현금')) db.wallets.push({name:'(예시) 기업은행 통장',kind:'통장',open:50000000},{name:'(예시) 법인카드',kind:'카드',open:0});
+  const bk = db.wallets.find(w => w.kind==='통장').name, cd = (db.wallets.find(w => w.kind==='카드')||{}).name || '현금';
+  db.vouchers.push(
+    {id:uid(),ts:1,date:d(10),type:'입금',account:'외상대 수금',wallet:bk,client:c1,site:s1,desc:'(예시) 한빛건설 1차 기성 입금',amount:33000000},
+    {id:uid(),ts:2,date:d(11),type:'출금',account:'외주공사비',wallet:bk,client:'',site:s1,desc:'(예시) 실리콘 시공팀',amount:2500000},
+    {id:uid(),ts:3,date:d(11),type:'출금',account:'복리후생비',wallet:cd,client:'',site:s1,desc:'(예시) 현장 점심 식대',amount:64000},
+    {id:uid(),ts:4,date:d(12),type:'출금',account:'외상대 지급',wallet:bk,client:c3,site:'',desc:'(예시) 성원알루미늄 대금',amount:6000000},
+    {id:uid(),ts:5,date:d(12),type:'출금',account:'차량유지비',wallet:cd,client:'',site:'',desc:'(예시) 주유',amount:85000});
+  save(); render(); toast('예시 자료를 넣었어요');
+}
+
+/* =====================================================================
+   전표·장부 / 거래처 원장 / 거래명세표 / 통장·카드 불러오기
+   ===================================================================== */
+const DEF_ACCOUNTS = [
+  ['입금','공사수입(현금매출)'],['입금','외상대 수금'],['입금','이자수입'],['입금','차입금'],['입금','잡이익'],['입금','기타입금'],
+  ['출금','자재매입'],['출금','외상대 지급'],['출금','외주공사비'],['출금','급여'],['출금','일용직 노임'],['출금','복리후생비'],
+  ['출금','여비교통비'],['출금','차량유지비'],['출금','접대비'],['출금','통신비'],['출금','수도광열비'],['출금','세금과공과'],
+  ['출금','임차료'],['출금','보험료'],['출금','소모품비'],['출금','지급수수료'],['출금','운반비'],['출금','수선비'],
+  ['출금','이자비용'],['출금','차입금 상환'],['출금','카드대금 결제'],['출금','기타출금']];
+function ensureDefaults(){
+  ['vouchers','statements','rules','accounts','wallets'].forEach(k => { if(!Array.isArray(db[k])) db[k] = []; });
+  if(!db.accounts.length) db.accounts = DEF_ACCOUNTS.map(([type,name]) => ({type,name}));
+  if(!db.wallets.length) db.wallets = [{name:'현금',kind:'현금',open:0}];
+  if(!db.company || typeof db.company!=='object') db.company = {};
+  if(!db.company.name) db.company.name = '(주)월드네트웍스';
+}
+const byDateAsc = (a,b) => (a.date||'').localeCompare(b.date||'') || (a.ts||0)-(b.ts||0);
+const signed = v => v.type==='입금' ? N(v.amount) : -N(v.amount);
+const mStart = () => today().slice(0,8)+'01';
+const QV = {date:today(), type:'출금', wallet:''};
+const VF = {month:today().slice(0,7), type:'', account:'', wallet:'', q:''};
+const L = {from:mStart(), to:today(), wallet:'', account:'', client:'', side:'매출', mode:'일', day:today(), month:today().slice(0,7)};
+function setV(o, k, el){
+  o[k] = el.value; const id = el.id, pos = el.selectionStart;
+  render(); const e = document.getElementById(id); if(e){ e.focus(); try{ e.setSelectionRange(pos,pos); }catch(_){} }
+}
+const typeTag = t => t==='입금' ? '<span class="tag t-blue">입금</span>' : '<span class="tag t-orange">출금</span>';
+const periodBar = () => `<label class="qrow" style="gap:6px;align-items:center">기간 <input type="date" id="L_from" value="${L.from}" onchange="setV(L,'from',this)"> ~ <input type="date" id="L_to" value="${L.to}" onchange="setV(L,'to',this)"></label>
+  <button class="btn sm" onclick="L.from=mStart();L.to=today();render()">이번 달</button>
+  <button class="btn sm" onclick="L.from=today().slice(0,4)+'-01-01';L.to=today();render()">올해</button>`;
+
+/* ----- 결제 반영 (외상대 수금/지급 → 오래된 세금계산서부터) ----- */
+function applyPayment(cid, kind, amount, date){
+  let left = N(amount);
+  const list = db.invoices.filter(i => i.client===cid && i.kind===kind && invBal(i)>0).sort(byDateAsc);
+  for(const i of list){ if(left<=0) break; const p = Math.min(left, invBal(i)); i.paid = N(i.paid)+p; i.pdate = date; left -= p; }
+  return left;
+}
+function payHook(v, ask){
+  const kind = v.account==='외상대 수금' ? '매출' : v.account==='외상대 지급' ? '매입' : '';
+  if(!kind || !v.client) return false;
+  const bal = clientBal(v.client, kind); if(bal<=0) return false;
+  if(ask && !confirm(`${cName(v.client)}의 ${kind==='매출'?'미수금':'미지급금'} ${won(bal)}원 중 ${won(v.amount)}원을\n오래된 세금계산서부터 결제 처리할까요?`)) return false;
+  applyPayment(v.client, kind, v.amount, v.date); return true;
+}
+
+/* ----- 자동 분류 규칙 ----- */
+function findRule(desc, type){
+  desc = (desc||'').trim(); if(!desc) return null;
+  const rs = db.rules.filter(r => !type || r.type===type);
+  return rs.find(r => r.kw===desc) || rs.filter(r => r.kw.length>=2 && desc.includes(r.kw)).sort((a,b) => b.kw.length-a.kw.length)[0] || null;
+}
+function learnRule(desc, type, account, client){
+  desc = (desc||'').trim(); if(!desc || (/^기타/.test(account) && !client)) return;
+  const r = db.rules.find(x => x.kw===desc && x.type===type);
+  if(r){ r.account = account; r.client = client||''; } else db.rules.push({kw:desc, type, account, client:client||''});
+}
+function guessClient(desc){
+  const d = (desc||'').replace(/\s/g,'');
+  const c = db.clients.find(c => { const n = (c.name||'').replace(/\(예시\)|\(주\)|㈜|주식회사|\s/g,''); return n.length>=2 && d.includes(n); });
+  return c ? c.id : '';
+}
+
+/* ----- 전표 입력 양식 ----- */
+SCHEMA.vouchers = {title:'전표', fields:[
+  {k:'date',l:'날짜',t:'date',def:today,req:1},{k:'type',l:'구분',t:'select',o:['입금','출금'],def:'출금',req:1},
+  {k:'account',l:'계정과목',t:'select',o:() => db.accounts.map(a => [a.name, `[${a.type}] ${a.name}`]),req:1},
+  {k:'wallet',l:'결제수단 (현금·통장·카드)',t:'select',o:() => db.wallets.map(w => [w.name,w.name]),req:1},
+  {k:'client',l:'거래처',t:'select',o:clientOpts},{k:'site',l:'현장',t:'select',o:siteOpts},
+  {k:'desc',l:'적요',w:1},{k:'amount',l:'금액',t:'num',req:1},{k:'memo',l:'메모'}],
+  afterSave:(v,isNew) => { learnRule(v.desc, v.type, v.account, v.client); if(isNew) payHook(v,true); save(); }};
+
+/* ===== 전표·장부 화면 ===== */
+function vBook(){
+  const t = tabs('book', [['vouchers','✍️ 전표 입력'],['import','🏦 통장·카드 불러오기'],['cashbook','💵 현금출납장'],['ledger','📒 계정별 원장'],['daily','📊 일계표·월계표'],['setup','⚙️ 계정·통장 설정']]);
+  const body = ({vouchers:bVouchers, import:bImport, cashbook:bCashbook, ledger:bLedger, daily:bDaily, setup:bSetup})[sub.book]();
+  return `<h2 class="title">전표·장부</h2>${t}${body}`;
+}
+
+/* ----- 전표 입력 ----- */
+function bVouchers(){
+  if(!QV.wallet || !db.wallets.some(w => w.name===QV.wallet)) QV.wallet = db.wallets[0].name;
+  const accts = db.accounts.filter(a => a.type===QV.type);
+  const rows = db.vouchers.filter(v => (VF.month==='all' || (v.date||'').startsWith(VF.month)) && (!VF.type || v.type===VF.type)
+    && (!VF.account || v.account===VF.account) && (!VF.wallet || v.wallet===VF.wallet)
+    && matchQ(VF.q, v.desc, v.account, cName(v.client), sName(v.site), v.memo)).sort((a,b) => byDateAsc(b,a));
+  const inS = sumBy(rows.filter(v => v.type==='입금'),'amount'), outS = sumBy(rows.filter(v => v.type==='출금'),'amount');
+  return `<div class="panel noprint"><h3>⚡ 빠른 전표 입력 <small style="font-weight:400;color:#888">— 금액 칸에서 Enter를 누르면 바로 추가돼요. 전에 쓴 적요를 넣으면 계정과목이 자동으로 골라져요.</small></h3>
+    <div class="qrow">
+      <label>날짜<input type="date" id="qv_date" value="${QV.date}" onchange="QV.date=this.value"></label>
+      <label>구분<select id="qv_type" onchange="qvType(this.value)"><option${QV.type==='입금'?' selected':''}>입금</option><option${QV.type==='출금'?' selected':''}>출금</option></select></label>
+      <label>계정과목<select id="qv_acct">${accts.map(a => `<option>${esc(a.name)}</option>`).join('')}</select></label>
+      <label>결제수단<select id="qv_wallet" onchange="QV.wallet=this.value">${db.wallets.map(w => `<option${w.name===QV.wallet?' selected':''}>${esc(w.name)}</option>`).join('')}</select></label>
+      <label>거래처<select id="qv_client"><option value="">(없음)</option>${clientOpts().map(([a,b]) => `<option value="${a}">${esc(b)}</option>`).join('')}</select></label>
+      <label>현장<select id="qv_site"><option value="">(없음)</option>${siteOpts().map(([a,b]) => `<option value="${a}">${esc(b)}</option>`).join('')}</select></label>
+      <label class="grow2">적요<input id="qv_desc" placeholder="예: 현장 점심 식대" list="descList" onchange="qvGuess(this.value)"></label>
+      <label>금액<input id="qv_amt" inputmode="numeric" style="text-align:right;width:140px" oninput="fmtNum(this)" onkeydown="if(event.key==='Enter')quickAdd()"></label>
+      <button class="btn pri big" onclick="quickAdd()">➕ 추가</button>
+    </div>
+    <datalist id="descList">${[...new Set(db.rules.map(r => r.kw))].slice(0,300).map(k => `<option value="${esc(k)}">`).join('')}</datalist>
+  </div>
+  <div class="bar">
+    <input type="month" id="vf_m" value="${VF.month==='all'?'':VF.month}" onchange="setV(VF,'month',this)">
+    <button class="btn sm${VF.month==='all'?' pri':''}" onclick="VF.month='all';render()">전체 기간</button>
+    <select id="vf_t" onchange="setV(VF,'type',this)"><option value="">입금·출금</option><option${VF.type==='입금'?' selected':''}>입금</option><option${VF.type==='출금'?' selected':''}>출금</option></select>
+    <select id="vf_a" onchange="setV(VF,'account',this)"><option value="">모든 계정</option>${db.accounts.map(a => `<option${VF.account===a.name?' selected':''}>${esc(a.name)}</option>`).join('')}</select>
+    <select id="vf_w" onchange="setV(VF,'wallet',this)"><option value="">모든 결제수단</option>${db.wallets.map(w => `<option${VF.wallet===w.name?' selected':''}>${esc(w.name)}</option>`).join('')}</select>
+    <input class="search" id="vf_q" placeholder="🔍 적요, 거래처, 현장" value="${esc(VF.q)}" oninput="setV(VF,'q',this)">
+    <span class="grow"></span><button class="btn" onclick="edit('vouchers')">상세 입력</button>
+  </div>
+  ${tbl([
+    {l:'날짜',f:v => esc(v.date)},{l:'구분',f:v => typeTag(v.type)},{l:'계정과목',f:v => esc(v.account)},
+    {l:'거래처',f:v => esc(cName(v.client))},{l:'현장',f:v => esc(sName(v.site))},{l:'적요',f:v => esc(v.desc)},
+    {l:'입금',n:1,f:v => v.type==='입금'?won(v.amount):''},{l:'출금',n:1,f:v => v.type==='출금'?won(v.amount):''},
+    {l:'결제수단',f:v => esc(v.wallet)},
+    {l:'',a:1,f:v => `<button class="btn sm" onclick="edit('vouchers','${v.id}')">수정</button><button class="btn sm red" onclick="del('vouchers','${v.id}')">삭제</button>`}
+  ], rows, '이 기간에 전표가 없어요. 위 빠른 입력 칸에 적어 보세요.', rows.length?['합계','','','','','',won(inS),won(outS),'차액 '+wonc(inS-outS),'']:null)}
+  <p class="hint">'외상대 수금·지급' 계정에 거래처를 넣으면 그 거래처의 세금계산서 미수금·미지급금에서 빠지게 할 수 있어요. 전표를 나중에 지워도 세금계산서 결제 기록은 그대로 남으니, 그때는 세금계산서에서 결제액을 고쳐 주세요.</p>`;
+}
+function qvType(t){
+  const keep = {d:$('#qv_desc').value, a:$('#qv_amt').value, c:$('#qv_client').value, s:$('#qv_site').value};
+  QV.type = t; QV.date = $('#qv_date').value || QV.date; render();
+  $('#qv_desc').value = keep.d; $('#qv_amt').value = keep.a; $('#qv_client').value = keep.c; $('#qv_site').value = keep.s;
+}
+function qvGuess(desc){
+  const r = findRule(desc); if(!r) { const c = guessClient(desc); if(c) $('#qv_client').value = c; return; }
+  if(r.type !== QV.type) qvType(r.type);
+  $('#qv_acct').value = r.account; if(r.client) $('#qv_client').value = r.client;
+}
+function quickAdd(){
+  const amount = N($('#qv_amt').value);
+  if(amount<=0){ toast('금액을 입력해 주세요'); $('#qv_amt').focus(); return; }
+  const v = {id:uid(), ts:Date.now(), date:$('#qv_date').value||today(), type:QV.type, account:$('#qv_acct').value, wallet:$('#qv_wallet').value,
+    client:$('#qv_client').value, site:$('#qv_site').value, desc:$('#qv_desc').value.trim(), amount};
+  if(!v.account){ toast('계정과목을 골라 주세요'); return; }
+  QV.date = v.date; QV.wallet = v.wallet;
+  db.vouchers.push(v); learnRule(v.desc, v.type, v.account, v.client); payHook(v, true);
+  save(); render(); toast('전표를 추가했어요');
+  setTimeout(() => { const e = $('#qv_desc'); if(e) e.focus(); }, 0);
+}
+
+/* ----- 현금출납장 ----- */
+function bCashbook(){
+  if(!L.wallet || !db.wallets.some(w => w.name===L.wallet)) L.wallet = db.wallets[0].name;
+  const w = db.wallets.find(x => x.name===L.wallet);
+  const all = db.vouchers.filter(v => v.wallet===L.wallet).sort(byDateAsc);
+  const open = N(w.open) + sumBy(all.filter(v => v.date < L.from), signed);
+  const rows = all.filter(v => v.date >= L.from && v.date <= L.to);
+  let bal = open; const R = rows.map(v => { bal += signed(v); return {v, bal}; });
+  const inS = sumBy(rows.filter(v => v.type==='입금'),'amount'), outS = sumBy(rows.filter(v => v.type==='출금'),'amount');
+  return `<div class="bar">
+    <select id="cb_w" onchange="setV(L,'wallet',this)" style="font-weight:700">${db.wallets.map(x => `<option${x.name===L.wallet?' selected':''}>${esc(x.name)}</option>`).join('')}</select>
+    ${periodBar()}<span class="grow"></span><button class="btn" onclick="window.print()">🖨️ 인쇄</button></div>
+  <div class="printhead"><h2>현금출납장 — ${esc(L.wallet)}</h2><p>${L.from} ~ ${L.to} · ${esc(db.company.name)}</p></div>
+  <div class="cards">${card('전기 이월', won(open))}${card('입금 합계', won(inS),'green')}${card('출금 합계', won(outS),'orange')}${card('잔액', wonc(bal), bal<0?'red':'')}</div>
+  ${tbl([
+    {l:'날짜',f:r => r.v ? esc(r.v.date) : ''},{l:'계정과목',f:r => r.v ? esc(r.v.account) : '<b>전기 이월</b>'},
+    {l:'거래처',f:r => r.v ? esc(cName(r.v.client)) : ''},{l:'적요',f:r => r.v ? esc(r.v.desc) : ''},
+    {l:'입금',n:1,f:r => r.v && r.v.type==='입금' ? won(r.v.amount) : ''},{l:'출금',n:1,f:r => r.v && r.v.type==='출금' ? won(r.v.amount) : ''},
+    {l:'잔액',n:1,f:r => `<b>${wonc(r.bal)}</b>`}
+  ], [{v:null, bal:open}, ...R], '', ['합계','','','',won(inS),won(outS),wonc(bal)])}
+  ${w.kind==='카드' ? '<p class="hint">카드는 쓴 금액이 출금으로 쌓여서 잔액이 마이너스(갚을 카드값)로 보여요. 카드값을 통장에서 낼 때는 통장에 [카드대금 결제] 출금, 카드에 같은 금액 입금 전표를 넣으면 0원으로 맞춰져요.</p>' : ''}`;
+}
+
+/* ----- 계정별 원장 ----- */
+function bLedger(){
+  const inP = db.vouchers.filter(v => v.date >= L.from && v.date <= L.to);
+  const names = [...new Set([...db.accounts.map(a => a.name), ...inP.map(v => v.account)])];
+  const summ = names.map(n => { const vs = inP.filter(v => v.account===n); return {n, type:(db.accounts.find(a => a.name===n)||{}).type || (vs[0]&&vs[0].type), cnt:vs.length, amt:sumBy(vs,'amount')}; }).filter(x => x.cnt);
+  if(!L.account || !names.includes(L.account)) L.account = summ.length ? summ[0].n : (names[0]||'');
+  window._an = names;
+  const rows = inP.filter(v => v.account===L.account).sort(byDateAsc);
+  let cum = 0; const R = rows.map(v => { cum += N(v.amount); return {v, cum}; });
+  return `<div class="bar">
+    <select id="lg_a" onchange="setV(L,'account',this)" style="font-weight:700">${names.map(n => `<option${n===L.account?' selected':''}>${esc(n)}</option>`).join('')}</select>
+    ${periodBar()}<span class="grow"></span><button class="btn" onclick="window.print()">🖨️ 인쇄</button></div>
+  <div class="printhead"><h2>계정별 원장 — ${esc(L.account)}</h2><p>${L.from} ~ ${L.to} · ${esc(db.company.name)}</p></div>
+  <div class="side">
+    <section class="panel noprint"><h3>기간 내 계정 합계</h3>
+      ${tbl([{l:'계정과목',f:x => `<a class="link" onclick="L.account=window._an[${names.indexOf(x.n)}];render()">${esc(x.n)}</a>`},{l:'구분',f:x => typeTag(x.type)},{l:'건수',n:1,f:x => x.cnt},{l:'금액',n:1,f:x => won(x.amt)}], summ, '이 기간에 전표가 없어요')}
+    </section>
+    <section>${tbl([
+      {l:'날짜',f:r => esc(r.v.date)},{l:'거래처',f:r => esc(cName(r.v.client))},{l:'현장',f:r => esc(sName(r.v.site))},
+      {l:'적요',f:r => esc(r.v.desc)},{l:'결제수단',f:r => esc(r.v.wallet)},{l:'금액',n:1,f:r => won(r.v.amount)},{l:'누계',n:1,f:r => won(r.cum)}
+    ], R, '이 계정에는 이 기간 전표가 없어요', R.length?['합계','','','','',won(cum),'']:null)}</section>
+  </div>`;
+}
+
+/* ----- 일계표·월계표 ----- */
+function bDaily(){
+  const isDay = L.mode==='일';
+  const startKey = isDay ? L.day : L.month+'-01';
+  const rows = db.vouchers.filter(v => isDay ? v.date===L.day : (v.date||'').startsWith(L.month));
+  const group = type => { const m = {}; rows.filter(v => v.type===type).forEach(v => { m[v.account] = (m[v.account]||{n:0,a:0}); m[v.account].n++; m[v.account].a += N(v.amount); }); return Object.entries(m).map(([k,x]) => ({k, n:x.n, a:x.a})).sort((a,b) => b.a-a.a); };
+  const gi = group('입금'), go_ = group('출금');
+  const inS = sumBy(gi,'a'), outS = sumBy(go_,'a');
+  const wl = db.wallets.map(w => { const vs = db.vouchers.filter(v => v.wallet===w.name); const open = N(w.open)+sumBy(vs.filter(v => v.date < startKey), signed); const p = rows.filter(v => v.wallet===w.name); const i = sumBy(p.filter(v => v.type==='입금'),'amount'), o = sumBy(p.filter(v => v.type==='출금'),'amount'); return {w, open, i, o, close:open+i-o}; });
+  const openAll = sumBy(wl,'open');
+  const label = isDay ? L.day : L.month.replace('-','년 ')+'월';
+  const gcols = [{l:'계정과목',f:x => esc(x.k)},{l:'건수',n:1,f:x => x.n},{l:'금액',n:1,f:x => won(x.a)}];
+  return `<div class="bar">
+    <button class="btn${isDay?' pri':''}" onclick="L.mode='일';render()">일계표</button><button class="btn${!isDay?' pri':''}" onclick="L.mode='월';render()">월계표</button>
+    ${isDay ? `<input type="date" id="dl_d" value="${L.day}" onchange="setV(L,'day',this)">` : `<input type="month" id="dl_m" value="${L.month}" onchange="setV(L,'month',this)">`}
+    <span class="grow"></span><button class="btn" onclick="window.print()">🖨️ 인쇄</button></div>
+  <div class="printhead"><h2>${isDay?'일계표':'월계표'} — ${label}</h2><p>${esc(db.company.name)}</p></div>
+  <div class="cards">${card(isDay?'전일 이월':'전월 이월', wonc(openAll))}${card('입금', won(inS),'green')}${card('출금', won(outS),'orange')}${card(isDay?'금일 잔액':'월말 잔액', wonc(openAll+inS-outS))}</div>
+  <div class="two">
+    <section class="panel"><h3>입금</h3>${tbl(gcols, gi, '입금 없음', gi.length?['합계','',won(inS)]:null)}</section>
+    <section class="panel"><h3>출금</h3>${tbl(gcols, go_, '출금 없음', go_.length?['합계','',won(outS)]:null)}</section>
+  </div>
+  <section class="panel"><h3>결제수단별 잔액</h3>${tbl([{l:'현금·통장·카드',f:x => esc(x.w.name)+' <small style="color:#888">'+esc(x.w.kind)+'</small>'},{l:'이월',n:1,f:x => wonc(x.open)},{l:'입금',n:1,f:x => won(x.i)},{l:'출금',n:1,f:x => won(x.o)},{l:'잔액',n:1,f:x => `<b>${wonc(x.close)}</b>`}], wl, '', ['합계',wonc(openAll),won(inS),won(outS),wonc(openAll+inS-outS)])}</section>`;
+}
+
+/* ----- 계정·통장 설정 ----- */
+const COMPANY_FIELDS = [
+  {k:'name',l:'상호',req:1},{k:'bizno',l:'사업자등록번호',t:'biz'},{k:'ceo',l:'대표자'},{k:'tel',l:'전화'},
+  {k:'biztype',l:'업태',def:'건설업'},{k:'bizitem',l:'종목',def:'창호공사'},{k:'addr',l:'주소',w:1}];
+const WALLET_FIELDS = [{k:'name',l:'이름 (예: 기업은행 123-456, 법인카드)',req:1},{k:'kind',l:'종류',t:'select',o:['통장','카드','현금'],def:'통장',req:1},{k:'open',l:'시작 잔액 (처음 쓰기 시작한 날 기준)',t:'num'},{k:'memo',l:'메모'}];
+function bSetup(){
+  const co = db.company;
+  return `<section class="panel"><h3>🏢 회사 정보 <small style="font-weight:400;color:#888">— 거래명세표·발주서 인쇄에 들어가요</small></h3>
+    <div class="info"><div><span>상호</span>${esc(co.name)}</div><div><span>사업자등록번호</span>${esc(co.bizno)||'-'}</div><div><span>대표자</span>${esc(co.ceo)||'-'}</div>
+    <div><span>업태 / 종목</span>${esc(co.biztype||'-')} / ${esc(co.bizitem||'-')}</div><div><span>전화</span>${esc(co.tel)||'-'}</div><div><span>주소</span>${esc(co.addr)||'-'}</div></div>
+    <button class="btn" onclick="editCompany()">✏️ 회사 정보 수정</button></section>
+  <section class="panel"><h3>💳 현금·통장·카드</h3>
+    ${tbl([{l:'이름',f:w => esc(w.name)},{l:'종류',f:w => esc(w.kind)},{l:'시작 잔액',n:1,f:w => won(w.open)},
+      {l:'현재 잔액',n:1,f:w => wonc(N(w.open)+sumBy(db.vouchers.filter(v => v.wallet===w.name), signed))},{l:'메모',f:w => esc(w.memo)},
+      {l:'',a:1,f:w => { const i = db.wallets.indexOf(w); return `<button class="btn sm" onclick="editWallet(${i})">수정</button>${db.wallets.length>1?`<button class="btn sm red" onclick="delWallet(${i})">삭제</button>`:''}`; }}], db.wallets)}
+    <div class="bar" style="margin-top:10px"><button class="btn pri" onclick="editWallet(-1)">➕ 통장·카드 추가</button></div></section>
+  <div class="two">${['입금','출금'].map(t => `<section class="panel"><h3>${t} 계정과목</h3>
+    <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px">${db.accounts.filter(a => a.type===t).map(a => `<span class="tag ${t==='입금'?'t-blue':'t-orange'}" style="font-size:14px;padding:6px 10px">${esc(a.name)} <a style="cursor:pointer;margin-left:4px" title="삭제" onclick="delAccount('${t}',${db.accounts.indexOf(a)})">✕</a></span>`).join('')}</div>
+    <div class="bar"><input id="na_${t}" placeholder="새 계정과목 이름" onkeydown="if(event.key==='Enter')addAccount('${t}')"><button class="btn" onclick="addAccount('${t}')">추가</button></div></section>`).join('')}</div>
+  <section class="panel"><h3>🤖 자동 분류 규칙 <small style="font-weight:400;color:#888">— 전표를 넣을 때마다 적요별로 저절로 배워요</small></h3>
+    ${tbl([{l:'적요',f:r => esc(r.kw)},{l:'구분',f:r => typeTag(r.type)},{l:'계정과목',f:r => esc(r.account)},{l:'거래처',f:r => esc(cName(r.client))},
+      {l:'',a:1,f:r => `<button class="btn sm red" onclick="db.rules.splice(${db.rules.indexOf(r)},1);save();render()">삭제</button>`}], db.rules.slice().reverse(), '아직 배운 규칙이 없어요')}</section>`;
+}
+function editCompany(){
+  modal('🏢 회사 정보', `<div class="form">${COMPANY_FIELDS.map(f => fieldHtml(f, db.company[f.k])).join('')}</div>`, () => {
+    const o = readForm(COMPANY_FIELDS); if(!o) return; Object.assign(db.company, o); save(); closeM(); render(); toast('저장했어요'); });
+}
+function editWallet(i){
+  const w = i>=0 ? db.wallets[i] : {};
+  modal(i>=0 ? '✏️ 통장·카드 수정' : '➕ 통장·카드 추가', `<div class="form">${WALLET_FIELDS.map(f => fieldHtml(f, w[f.k])).join('')}</div>`, () => {
+    const o = readForm(WALLET_FIELDS); if(!o) return;
+    if(db.wallets.some((x,j) => j!==i && x.name===o.name)){ toast('같은 이름이 이미 있어요'); return; }
+    if(i>=0){ const old = w.name; Object.assign(w, o); if(old!==o.name) db.vouchers.forEach(v => { if(v.wallet===old) v.wallet = o.name; }); }
+    else db.wallets.push(o);
+    save(); closeM(); render(); toast('저장했어요'); });
+}
+function delWallet(i){
+  const w = db.wallets[i], n = db.vouchers.filter(v => v.wallet===w.name).length;
+  if(n){ toast(`이 결제수단을 쓴 전표가 ${n}건 있어서 지울 수 없어요`); return; }
+  if(!confirm(`'${w.name}'을(를) 삭제할까요?`)) return; db.wallets.splice(i,1); save(); render();
+}
+function addAccount(t){
+  const el = document.getElementById('na_'+t), n = el.value.trim(); if(!n) return;
+  if(db.accounts.some(a => a.name===n)){ toast('이미 있는 계정과목이에요'); return; }
+  db.accounts.push({type:t, name:n}); save(); render(); toast('추가했어요');
+}
+function delAccount(t, i){
+  const a = db.accounts[i], n = db.vouchers.filter(v => v.account===a.name).length;
+  if(!confirm(n ? `'${a.name}'을(를) 쓴 전표가 ${n}건 있어요. 목록에서만 빼고 전표는 그대로 둘까요?` : `'${a.name}'을(를) 삭제할까요?`)) return;
+  db.accounts.splice(i,1); save(); render();
+}
+
+/* ===== 통장·카드 내역 불러오기 ===== */
+const IMP = {rows:null, wallet:'', hdr:0, cDate:-1, cDesc:-1, cIn:-1, cOut:-1, cAmt:-1, card:false, preview:null, applyPay:true, fname:''};
+const colName = i => i<26 ? String.fromCharCode(65+i) : 'A'+String.fromCharCode(65+i-26);
+function normDate(s){
+  s = String(s||'').trim(); if(!s) return '';
+  if(/^\d{5}(\.\d+)?$/.test(s)){ const n = +s; if(n>30000 && n<70000) return new Date(Math.round((n-25569)*86400000)).toISOString().slice(0,10); }
+  let m = s.match(/(\d{4})\s*[.\-\/년]\s*(\d{1,2})\s*[.\-\/월]\s*(\d{1,2})/); if(m) return `${m[1]}-${m[2].padStart(2,'0')}-${m[3].padStart(2,'0')}`;
+  m = s.match(/^(\d{4})(\d{2})(\d{2})/); if(m) return `${m[1]}-${m[2]}-${m[3]}`;
+  m = s.match(/^(\d{2})[.\-\/](\d{1,2})[.\-\/](\d{1,2})(\s|$)/); if(m) return `20${m[1]}-${m[2].padStart(2,'0')}-${m[3].padStart(2,'0')}`;
+  return '';
+}
+const amt = s => { const t = String(s??'').replace(/[^\d.\-]/g,''); return Math.round(Number(t)||0); };
+function decodeBuf(buf){ try{ return new TextDecoder('utf-8',{fatal:true}).decode(buf); }catch(e){ return new TextDecoder('euc-kr').decode(buf); } }
+function parseCsv(t){
+  const out = []; let row = [], cur = '', q = false;
+  const sep = (t.split('\n')[0].split('\t').length > t.split('\n')[0].split(',').length) ? '\t' : ',';
+  for(let i=0; i<t.length; i++){
+    const ch = t[i];
+    if(q){ if(ch==='"'){ if(t[i+1]==='"'){ cur+='"'; i++; } else q = false; } else cur += ch; }
+    else if(ch==='"') q = true;
+    else if(ch===sep){ row.push(cur); cur=''; }
+    else if(ch==='\n' || ch==='\r'){ if(ch==='\r' && t[i+1]==='\n') i++; row.push(cur); out.push(row); row=[]; cur=''; }
+    else cur += ch;
+  }
+  if(cur || row.length){ row.push(cur); out.push(row); }
+  return out;
+}
+async function impFile(input){
+  const f = input.files[0]; if(!f) return; input.value = '';
+  const buf = await f.arrayBuffer(); let rows;
+  try{
+    if(/\.(csv|txt)$/i.test(f.name)) rows = parseCsv(decodeBuf(buf));
+    else if(window.XLSX){
+      const wb = XLSX.read(buf, {type:'array', cellDates:true, dateNF:'yyyy-mm-dd'});
+      const ws = wb.Sheets[wb.SheetNames[0]];
+      rows = XLSX.utils.sheet_to_json(ws, {header:1, raw:false, defval:'', dateNF:'yyyy-mm-dd'});
+    } else { toast('엑셀 파일을 읽으려면 인터넷 연결이 필요해요. 은행에서 CSV로 저장해서 올려 주세요'); return; }
+  }catch(e){ toast('파일을 읽지 못했어요: '+e.message); return; }
+  rows = rows.map(r => r.map(c => String(c??'').trim())).filter(r => r.some(c => c));
+  if(!rows.length){ toast('파일에 내용이 없어요'); return; }
+  IMP.rows = rows; IMP.preview = null; IMP.fname = f.name; impDetect(); render();
+}
+function impDetect(){
+  const dk = /거래일|일자|이용일|날짜|승인일|거래일시|매출일/, mk = /입금|출금|금액|맡기신|찾으신/;
+  let h = 0;
+  for(let i=0; i<Math.min(IMP.rows.length,40); i++){ const r = IMP.rows[i].map(c => c.replace(/\s/g,'')); if(r.some(c => dk.test(c)) && r.some(c => mk.test(c))){ h = i; break; } }
+  IMP.hdr = h; impDetectCols();
+}
+function impDetectCols(){
+  const H = (IMP.rows[IMP.hdr]||[]).map(c => String(c).replace(/\s/g,''));
+  const f = re => H.findIndex(c => re.test(c));
+  IMP.cDate = f(/거래일|일자|이용일|날짜|승인일|매출일/);
+  IMP.cDesc = f(/가맹점|이용하신곳|이용처|상호/); if(IMP.cDesc<0) IMP.cDesc = f(/적요|내용|기재|받는분|보낸분|의뢰인|거래처|메모|비고/);
+  IMP.cIn = f(/입금|맡기신/); IMP.cOut = f(/출금|찾으신/);
+  IMP.cAmt = H.findIndex((c,i) => /이용금액|승인금액|결제금액|금액/.test(c) && !/잔액/.test(c) && i!==IMP.cIn && i!==IMP.cOut);
+  const w = db.wallets.find(x => x.name===IMP.wallet);
+  IMP.card = (w && w.kind==='카드') || (IMP.cIn<0 && IMP.cOut<0);
+}
+function impBuild(){
+  if(IMP.cDate<0){ toast('날짜 칸을 골라 주세요'); return; }
+  if(IMP.card ? IMP.cAmt<0 : (IMP.cIn<0 && IMP.cOut<0)){ toast(IMP.card ? '이용금액 칸을 골라 주세요' : '입금·출금 칸을 골라 주세요'); return; }
+  const out = [];
+  for(let r=IMP.hdr+1; r<IMP.rows.length; r++){
+    const row = IMP.rows[r]; const date = normDate(row[IMP.cDate]); if(!date) continue;
+    const desc = (IMP.cDesc>=0 ? row[IMP.cDesc]||'' : '').trim();
+    let inn = 0, outv = 0;
+    if(IMP.card){ const a = amt(row[IMP.cAmt]); if(a>=0) outv = a; else inn = -a; }
+    else { inn = IMP.cIn>=0 ? amt(row[IMP.cIn]) : 0; outv = IMP.cOut>=0 ? amt(row[IMP.cOut]) : 0; }
+    if(!inn && !outv) continue;
+    const type = inn>0 ? '입금' : '출금', amount = inn>0 ? inn : outv;
+    const key = [IMP.wallet, date, type, amount, desc].join('|');
+    const dup = db.vouchers.some(v => v.key===key);
+    const rule = findRule(desc, type);
+    const client = rule ? rule.client : guessClient(desc);
+    const account = rule ? rule.account : (client ? (type==='입금' ? '외상대 수금' : '외상대 지급') : (type==='입금' ? '기타입금' : '기타출금'));
+    out.push({on:!dup, dup, date, desc, type, amount, account, client:client||'', key, auto:!!rule});
+  }
+  if(!out.length){ toast('읽을 수 있는 거래가 없어요. 날짜·금액 칸 선택을 확인해 주세요'); return; }
+  IMP.preview = out; render();
+}
+function impSet(i, k, val){
+  const r = IMP.preview[i]; r[k] = val;
+  if(k==='account' || k==='client') IMP.preview.forEach(x => { if(x!==r && x.desc && x.desc===r.desc && x.type===r.type) x[k] = val; });
+  if(k==='client' && val && /^기타/.test(r.account)) { const a = r.type==='입금' ? '외상대 수금' : '외상대 지급'; IMP.preview.forEach(x => { if(x.desc===r.desc && x.type===r.type) x.account = a; }); }
+  render();
+}
+function impSave(){
+  const sel = IMP.preview.filter(r => r.on);
+  if(!sel.length){ toast('저장할 줄을 골라 주세요'); return; }
+  if(!confirm(`${sel.length}건을 '${IMP.wallet}' 전표로 저장할까요?`)) return;
+  let paidN = 0;
+  sel.forEach((r,j) => {
+    const v = {id:uid(), ts:Date.now()+j, date:r.date, type:r.type, account:r.account, wallet:IMP.wallet, client:r.client, site:'', desc:r.desc, amount:r.amount, key:r.key, src:'import'};
+    db.vouchers.push(v); learnRule(r.desc, r.type, r.account, r.client);
+    if(IMP.applyPay && payHook(v,false)) paidN++;
+  });
+  save(); IMP.rows = null; IMP.preview = null; VF.month = 'all';
+  go('book','vouchers'); toast(`${sel.length}건 저장${paidN?` · 세금계산서 결제 ${paidN}건 반영`:''}`);
+}
+function bImport(){
+  const banks = db.wallets.filter(w => w.kind!=='현금');
+  if(!banks.length) return `<div class="empty">먼저 통장이나 카드를 등록해 주세요.<br><br><button class="btn pri big" onclick="editWallet(-1)">➕ 통장·카드 등록</button></div>`;
+  if(!IMP.wallet || !banks.some(w => w.name===IMP.wallet)) IMP.wallet = banks[0].name;
+  let h = `<section class="panel"><h3>① 어느 통장·카드 내역인가요?</h3>
+    <div class="bar"><select style="font-weight:700" onchange="IMP.wallet=this.value;if(IMP.rows){impDetectCols();IMP.preview=null;}render()">${banks.map(w => `<option value="${esc(w.name)}"${w.name===IMP.wallet?' selected':''}>${esc(w.name)} (${w.kind})</option>`).join('')}</select>
+    <button class="btn pri big" onclick="document.getElementById('impFile').click()">📂 거래내역 파일 고르기</button>
+    <input type="file" id="impFile" accept=".xls,.xlsx,.csv,.txt,.htm,.html" style="display:none" onchange="impFile(this)">
+    ${IMP.rows ? `<span>📄 <b>${esc(IMP.fname)}</b> (${IMP.rows.length}줄)</span> <button class="btn sm" onclick="IMP.rows=null;IMP.preview=null;render()">취소</button>` : ''}</div>
+    <p class="hint">인터넷뱅킹·카드사 홈페이지에서 기간을 정해 거래내역을 <b>엑셀(또는 CSV)로 저장</b>한 파일을 그대로 고르면 돼요.</p></section>`;
+  if(!IMP.rows) return h;
+  const hdr = IMP.rows[IMP.hdr] || [];
+  const opts = sel => `<option value="-1">(없음)</option>` + hdr.map((c,i) => `<option value="${i}"${i===sel?' selected':''}>${colName(i)}열: ${esc(c).slice(0,18)}</option>`).join('');
+  const sample = IMP.rows.slice(IMP.hdr, IMP.hdr+7);
+  const ncol = Math.max(...sample.map(r => r.length));
+  h += `<section class="panel"><h3>② 어느 칸이 날짜·금액인지 확인해 주세요 <small style="font-weight:400;color:#888">— 자동으로 찾아 뒀어요. 틀리면 바꿔 주세요</small></h3>
+    <div class="qrow" style="margin-bottom:12px">
+      <label>제목 줄<input type="number" min="1" style="width:80px" value="${IMP.hdr+1}" onchange="IMP.hdr=Math.max(0,(+this.value||1)-1);impDetectCols();IMP.preview=null;render()"></label>
+      <label>날짜<select onchange="IMP.cDate=+this.value;IMP.preview=null;render()">${opts(IMP.cDate)}</select></label>
+      <label>적요·가맹점<select onchange="IMP.cDesc=+this.value;IMP.preview=null;render()">${opts(IMP.cDesc)}</select></label>
+      <label style="flex-direction:row;align-items:center;gap:6px;padding-bottom:10px"><input type="checkbox" ${IMP.card?'checked':''} onchange="IMP.card=this.checked;IMP.preview=null;render()"> 카드 내역 (금액 한 칸)</label>
+      ${IMP.card ? `<label>이용금액<select onchange="IMP.cAmt=+this.value;IMP.preview=null;render()">${opts(IMP.cAmt)}</select></label>`
+        : `<label>입금<select onchange="IMP.cIn=+this.value;IMP.preview=null;render()">${opts(IMP.cIn)}</select></label><label>출금<select onchange="IMP.cOut=+this.value;IMP.preview=null;render()">${opts(IMP.cOut)}</select></label>`}
+      <button class="btn pri big" onclick="impBuild()">③ 미리보기 만들기</button>
+    </div>
+    <div class="tw"><table><tbody>${sample.map((r,ri) => `<tr>${Array.from({length:ncol},(_,i) => { const mark = [IMP.cDate,IMP.cDesc,IMP.card?IMP.cAmt:IMP.cIn,IMP.card?-9:IMP.cOut].includes(i); return `<td style="${ri===0?'font-weight:700;background:#f6f8fb;':''}${mark?'background:#e9f1fd;':''}font-size:13px;white-space:nowrap">${esc((r[i]||'')).slice(0,24)}</td>`; }).join('')}</tr>`).join('')}</tbody></table></div>
+    <p class="hint">파란색 칸이 지금 고른 칸이에요. 첫 줄이 제목 줄이에요.</p></section>`;
+  if(IMP.preview){
+    const P = IMP.preview, on = P.filter(r => r.on), dupN = P.filter(r => r.dup).length;
+    const aOpts = (type,val) => db.accounts.filter(a => a.type===type).map(a => `<option${a.name===val?' selected':''}>${esc(a.name)}</option>`).join('');
+    const cOpts = val => `<option value="">(없음)</option>` + clientOpts().map(([a,b]) => `<option value="${a}"${a===val?' selected':''}>${esc(b)}</option>`).join('');
+    h += `<section class="panel"><h3>④ 계정과목을 확인하고 저장하세요</h3>
+      <div class="cards">${card('읽은 거래', P.length+'건')}${card('저장할 거래', on.length+'건','green')}${card('입금', won(sumBy(on.filter(r => r.type==='입금'),'amount')))}${card('출금', won(sumBy(on.filter(r => r.type==='출금'),'amount')))}${dupN?card('이미 넣은 거래 (제외)', dupN+'건','orange'):''}</div>
+      <p class="hint">한 줄의 계정과목·거래처를 바꾸면 <b>적요가 같은 줄도 함께</b> 바뀌어요. 저장하면 다음부터 같은 적요는 자동으로 분류돼요.</p>
+      <div class="bar"><button class="btn sm" onclick="IMP.preview.forEach(r=>r.on=!r.dup);render()">모두 선택</button><button class="btn sm" onclick="IMP.preview.forEach(r=>r.on=false);render()">모두 해제</button>
+        <label style="display:flex;gap:6px;align-items:center"><input type="checkbox" ${IMP.applyPay?'checked':''} onchange="IMP.applyPay=this.checked"> 외상대 수금·지급은 세금계산서 미수금·미지급금에 자동 반영</label>
+        <span class="grow"></span><button class="btn pri big" onclick="impSave()">💾 전표로 저장 (${on.length}건)</button></div>
+      <div class="tw"><table><thead><tr><th></th><th>날짜</th><th>적요·가맹점</th><th class="r">입금</th><th class="r">출금</th><th>계정과목</th><th>거래처</th><th></th></tr></thead><tbody>
+      ${P.map((r,i) => `<tr style="${r.on?'':'opacity:.45'}"><td><input type="checkbox" ${r.on?'checked':''} onchange="IMP.preview[${i}].on=this.checked;render()"></td>
+        <td style="white-space:nowrap">${r.date}</td><td>${esc(r.desc)}</td>
+        <td class="r">${r.type==='입금'?won(r.amount):''}</td><td class="r">${r.type==='출금'?won(r.amount):''}</td>
+        <td><select onchange="impSet(${i},'account',this.value)">${aOpts(r.type,r.account)}</select></td>
+        <td><select onchange="impSet(${i},'client',this.value)" style="max-width:180px">${cOpts(r.client)}</select></td>
+        <td>${r.dup?'<span class="tag t-orange">이미 있음</span>':r.auto?'<span class="tag t-green">자동</span>':''}</td></tr>`).join('')}
+      </tbody></table></div></section>`;
+  }
+  return h;
+}
+
+/* ===== 거래처 화면 (목록 / 원장 / 거래명세표) ===== */
+function vClients(){
+  const t = tabs('clients', [['list','🏢 거래처 목록'],['ledger','📒 거래처 원장'],['stmt','📄 거래명세표']]);
+  return `<h2 class="title">거래처 관리</h2>${t}` + ({list:vClientList, ledger:cLedger, stmt:cStmt})[sub.clients]();
+}
+function cLedger(){
+  if(!db.clients.length) return '<div class="empty">거래처가 없어요. [🏢 거래처 목록]에서 먼저 등록하세요.</div>';
+  if(!L.client || !find('clients',L.client)) L.client = db.clients.slice().sort(byName)[0].id;
+  const kind = L.side, c = find('clients',L.client);
+  const ev = [];
+  db.invoices.filter(i => i.client===L.client && i.kind===kind).forEach(i => {
+    ev.push({date:i.date, ts:0, desc:'세금계산서' + (i.desc?' — '+i.desc:'') + (i.site?` [${sName(i.site)}]`:''), up:invTotal(i), down:0});
+    if(N(i.paid)>0) ev.push({date:i.pdate||i.date, ts:1, desc:(kind==='매출'?'수금':'지급') + (i.desc?' — '+i.desc:''), up:0, down:N(i.paid)});
+  });
+  ev.sort(byDateAsc);
+  const open = sumBy(ev.filter(e => e.date < L.from), e => e.up-e.down);
+  const rows = ev.filter(e => e.date >= L.from && e.date <= L.to);
+  let bal = open; const R = rows.map(e => { bal += e.up-e.down; return Object.assign({bal}, e); });
+  const up = sumBy(rows,'up'), down = sumBy(rows,'down');
+  return `<div class="bar">
+    <select id="cl_c" onchange="setV(L,'client',this)" style="font-weight:700">${clientOpts().map(([a,b]) => `<option value="${a}"${a===L.client?' selected':''}>${esc(b)}</option>`).join('')}</select>
+    <select id="cl_s" onchange="setV(L,'side',this)"><option value="매출"${kind==='매출'?' selected':''}>매출 (받을 돈)</option><option value="매입"${kind==='매입'?' selected':''}>매입 (줄 돈)</option></select>
+    ${periodBar()}<span class="grow"></span><button class="btn" onclick="window.print()">🖨️ 인쇄</button></div>
+  <div class="printhead"><h2>거래처 원장 — ${esc(c.name)} (${kind==='매출'?'매출':'매입'})</h2><p>${L.from} ~ ${L.to} · ${esc(db.company.name)}</p></div>
+  <div class="cards">${card('전기 이월', wonc(open))}${card(kind==='매출'?'청구(발행)':'매입(발행)', won(up))}${card(kind==='매출'?'수금':'지급', won(down),'green')}${card(kind==='매출'?'받을 잔액':'줄 잔액', wonc(bal), bal>0?'red':'')}</div>
+  ${tbl([
+    {l:'날짜',f:r => esc(r.date||'')},{l:'내용',f:r => r.date===undefined ? '<b>전기 이월</b>' : esc(r.desc)},
+    {l:kind==='매출'?'청구':'매입',n:1,f:r => r.up ? won(r.up) : ''},{l:kind==='매출'?'수금':'지급',n:1,f:r => r.down ? won(r.down) : ''},
+    {l:'잔액',n:1,f:r => `<b>${wonc(r.bal)}</b>`}
+  ], [{bal:open}, ...R], '', ['합계','',won(up),won(down),wonc(bal)])}
+  <p class="hint">세금계산서 발행 금액(부가세 포함)과 결제 기록으로 만든 원장이에요. 결제는 세금계산서의 결제일 기준으로 보여요.</p>`;
+}
+
+/* ----- 거래명세표 ----- */
+const STMT_FIELDS = [{k:'client',l:'공급받는자 (거래처)',t:'select',o:clientOpts,req:1},{k:'date',l:'작성일자',t:'date',def:today,req:1},{k:'site',l:'현장',t:'select',o:siteOpts},{k:'memo',l:'비고'}];
+const stSum = t => ({s:sumBy(t.lines||[],'supply'), v:sumBy(t.lines||[],'vat')});
+function cStmt(){
+  const rows = db.statements.slice().sort((a,b) => byDateAsc(b,a));
+  return `<div class="bar"><span class="grow"></span><button class="btn pri big" onclick="editStmt()">➕ 새 거래명세표</button></div>
+  ${tbl([
+    {l:'번호',f:t => `<a class="link" onclick="editStmt('${t.id}')">${esc(t.no)}</a>`},{l:'작성일',f:t => esc(t.date)},{l:'거래처',f:t => esc(cName(t.client))},
+    {l:'현장',f:t => esc(sName(t.site))},{l:'품목',f:t => esc(((t.lines||[])[0]||{}).name||'') + ((t.lines||[]).length>1?` 외 ${(t.lines.length-1)}건`:'')},
+    {l:'공급가액',n:1,f:t => won(stSum(t).s)},{l:'세액',n:1,f:t => won(stSum(t).v)},{l:'합계',n:1,f:t => won(stSum(t).s+stSum(t).v)},
+    {l:'세금계산서',f:t => t.invoice && find('invoices',t.invoice) ? '<span class="tag t-green">등록됨</span>' : ''},
+    {l:'',a:1,f:t => `<button class="btn sm" onclick="printStmt('${t.id}')">🖨️ 인쇄</button>${!(t.invoice && find('invoices',t.invoice))?`<button class="btn sm green" onclick="stmtToInvoice('${t.id}')">세금계산서로</button>`:''}<button class="btn sm red" onclick="del('statements','${t.id}')">삭제</button>`}
+  ], rows, '거래명세표가 없어요. [➕ 새 거래명세표]를 눌러 작성하세요.')}
+  ${db.company.bizno ? '' : '<p class="hint">⚠️ 인쇄할 때 들어갈 우리 회사 사업자번호·주소는 [전표·장부 → ⚙️ 계정·통장 설정 → 회사 정보]에서 넣어 주세요.</p>'}`;
+}
+let SL = [];
+const newSL = () => ({name:'',spec:'',unit:'EA',qty:'',price:'',supply:0,vat:0});
+function editStmt(id){
+  const t = id ? find('statements',id) : {};
+  SL = JSON.parse(JSON.stringify((t.lines && t.lines.length) ? t.lines : [newSL()]));
+  modal(id ? '📄 거래명세표 — '+esc(t.no) : '📄 새 거래명세표', `
+    <div class="form">${STMT_FIELDS.map(f => fieldHtml(f, t[f.k])).join('')}</div>
+    <h3 style="margin:20px 0 8px">품목</h3><div class="tw olines" id="slines"></div>
+    <div class="bar" style="margin-top:10px"><button class="btn" onclick="SL.push(newSL());drawSL()">➕ 줄 추가</button>
+      <select onchange="if(this.value){const it=find('items',this.value);SL.push({name:it.name,spec:it.spec||'',unit:it.unit||'EA',qty:'',price:N(it.price),supply:0,vat:0});drawSL();}this.value=''"><option value="">등록 품목에서 추가…</option>${itemOpts().map(([a,b]) => `<option value="${a}">${esc(b)}</option>`).join('')}</select></div>
+    <div class="totalbox" id="ssum"></div>`, () => {
+    const h = readForm(STMT_FIELDS); if(!h) return;
+    const lines = SL.filter(l => (l.name||'').trim()); if(!lines.length){ toast('품목을 한 줄 이상 넣어 주세요'); return; }
+    lines.forEach(l => { l.qty = N(l.qty); l.price = N(l.price); l.supply = N(l.supply); l.vat = N(l.vat); });
+    if(id) Object.assign(t, h, {lines});
+    else { const d = h.date.replace(/-/g,''); const n = db.statements.filter(x => (x.no||'').includes(d)).length+1; db.statements.push(Object.assign({id:uid(), no:`TS-${d}-${String(n).padStart(2,'0')}`}, h, {lines})); }
+    save(); closeM(); view='clients'; sub.clients='stmt'; render(); toast('거래명세표를 저장했어요');
+  }, true);
+  drawSL();
+}
+function drawSL(){
+  $('#slines').innerHTML = `<table><thead><tr><th>품명</th><th>규격</th><th style="width:70px">단위</th><th style="width:90px" class="r">수량</th><th style="width:120px" class="r">단가</th><th style="width:130px" class="r">공급가액</th><th style="width:110px" class="r">세액</th><th></th></tr></thead><tbody>
+  ${SL.map((l,i) => `<tr>
+    <td><input value="${esc(l.name)}" oninput="SL[${i}].name=this.value"></td><td><input value="${esc(l.spec)}" oninput="SL[${i}].spec=this.value"></td>
+    <td><input value="${esc(l.unit)}" oninput="SL[${i}].unit=this.value"></td>
+    <td><input inputmode="numeric" style="text-align:right" value="${l.qty===''?'':won(l.qty)}" oninput="fmtNum(this);slCalc(${i},'qty',this.value)"></td>
+    <td><input inputmode="numeric" style="text-align:right" value="${l.price===''?'':won(l.price)}" oninput="fmtNum(this);slCalc(${i},'price',this.value)"></td>
+    <td><input id="sls${i}" inputmode="numeric" style="text-align:right" value="${won(l.supply)}" oninput="fmtNum(this);SL[${i}].supply=N(this.value);SL[${i}].vat=Math.round(SL[${i}].supply*0.1);document.getElementById('slv${i}').value=won(SL[${i}].vat);slTot()"></td>
+    <td><input id="slv${i}" inputmode="numeric" style="text-align:right" value="${won(l.vat)}" oninput="fmtNum(this);SL[${i}].vat=N(this.value);slTot()"></td>
+    <td><button class="btn sm red" onclick="SL.splice(${i},1);if(!SL.length)SL.push(newSL());drawSL()">✕</button></td></tr>`).join('')}</tbody></table>`;
+  slTot();
+}
+function slCalc(i, k, v){
+  SL[i][k] = v; const l = SL[i];
+  if(N(l.qty) && N(l.price)){ l.supply = N(l.qty)*N(l.price); l.vat = Math.round(l.supply*0.1); $('#sls'+i).value = won(l.supply); $('#slv'+i).value = won(l.vat); }
+  slTot();
+}
+function slTot(){ const s = sumBy(SL,'supply'), v = sumBy(SL,'vat'); $('#ssum').textContent = `공급가액 ${won(s)}원 + 세액 ${won(v)}원 = 합계 ${won(s+v)}원`; }
+function stmtToInvoice(id){
+  const t = find('statements',id); if(!t) return; const {s,v} = stSum(t);
+  if(!confirm(`${cName(t.client)} 앞으로 매출 세금계산서(합계 ${won(s+v)}원)를 등록할까요?\n※ 실제 전자세금계산서 발행은 홈택스에서 따로 해야 해요.`)) return;
+  const inv = {id:uid(), ts:Date.now(), kind:'매출', date:t.date, client:t.client, site:t.site||'', desc:((t.lines[0]||{}).name||'') + (t.lines.length>1?` 외 ${t.lines.length-1}건`:''), supply:s, vat:v, paid:'', pdate:'', memo:'거래명세표 '+t.no};
+  db.invoices.push(inv); t.invoice = inv.id; save(); render(); toast('세금계산서 목록에 등록했어요');
+}
+function printStmt(id){
+  const t = find('statements',id); if(!t) return;
+  const c = find('clients',t.client) || {}, co = db.company, {s,v} = stSum(t);
+  const md = d => d ? d.slice(5).replace('-','/') : '';
+  const copy = label => `<div class="sheet"><h1>거 래 명 세 표</h1><div class="lab">(${label})</div>
+    <table class="hd"><tr>
+      <td class="vt" rowspan="5">공<br>급<br>자</td><th>등록번호</th><td colspan="3">${esc(co.bizno||'')}</td>
+      <td class="vt" rowspan="5">공<br>급<br>받<br>는<br>자</td><th>등록번호</th><td colspan="3">${esc(c.bizno||'')}</td></tr>
+      <tr><th>상호</th><td>${esc(co.name||'')}</td><th>성명</th><td>${esc(co.ceo||'')} (인)</td><th>상호</th><td>${esc(c.name||'')}</td><th>성명</th><td>${esc(c.ceo||'')}</td></tr>
+      <tr><th>주소</th><td colspan="3">${esc(co.addr||'')}</td><th>주소</th><td colspan="3">${esc(c.addr||'')}</td></tr>
+      <tr><th>업태</th><td>${esc(co.biztype||'')}</td><th>종목</th><td>${esc(co.bizitem||'')}</td><th>전화</th><td colspan="3">${esc(c.tel||'')}</td></tr>
+      <tr><th>전화</th><td colspan="3">${esc(co.tel||'')}</td><th>현장</th><td colspan="3">${esc(sName(t.site))}</td></tr></table>
+    <table class="sum"><tr><th>작성일자</th><td>${esc(t.date)}</td><th>합계금액</th><td class="r big">₩ ${won(s+v)}</td><th>번호</th><td>${esc(t.no)}</td></tr></table>
+    <table class="ln"><thead><tr><th>월/일</th><th>품목</th><th>규격</th><th>단위</th><th>수량</th><th>단가</th><th>공급가액</th><th>세액</th></tr></thead><tbody>
+    ${t.lines.map(l => `<tr><td>${md(t.date)}</td><td>${esc(l.name)}</td><td>${esc(l.spec)}</td><td>${esc(l.unit)}</td><td class="r">${l.qty?won(l.qty):''}</td><td class="r">${l.price?won(l.price):''}</td><td class="r">${won(l.supply)}</td><td class="r">${won(l.vat)}</td></tr>`).join('')}
+    ${Array.from({length:Math.max(0,8-t.lines.length)},() => '<tr><td>&nbsp;</td><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr>').join('')}
+    </tbody><tfoot><tr><th colspan="6">합 계</th><td class="r">${won(s)}</td><td class="r">${won(v)}</td></tr></tfoot></table>
+    <div class="ft">${t.memo?`비고: ${esc(t.memo)}`:''}<span>인수자 : ____________________ (인)</span></div></div>`;
+  const w = window.open('', '_blank'); if(!w){ toast('팝업이 막혀 있어요. 브라우저에서 팝업을 허용해 주세요'); return; }
+  w.document.write(`<!DOCTYPE html><html lang="ko"><head><meta charset="UTF-8"><title>거래명세표 ${esc(t.no)}</title><style>
+    body{font-family:"Malgun Gothic",sans-serif;margin:0;padding:18px;color:#111}
+    .sheet{border:2px solid #1a3d7c;padding:14px 16px;margin-bottom:22px;page-break-inside:avoid}
+    .sheet+.sheet{border-color:#a11}
+    h1{text-align:center;letter-spacing:10px;font-size:24px;margin:0}.lab{text-align:center;font-size:13px;margin:2px 0 10px}
+    table{border-collapse:collapse;width:100%;font-size:12.5px;margin-bottom:8px}th,td{border:1px solid #555;padding:5px 6px}th{background:#eef2f8;font-weight:700;white-space:nowrap}
+    .vt{width:22px;text-align:center;background:#eef2f8;font-weight:700;line-height:1.3}.r{text-align:right}.big{font-size:16px;font-weight:700}
+    .ln td{height:20px}.ft{display:flex;justify-content:space-between;font-size:13px;margin-top:8px}.ft span{margin-left:auto}
+    @media print{body{padding:0}.sheet{margin-bottom:14px}}</style></head><body>
+    ${copy('공급받는자 보관용')}${copy('공급자 보관용')}<script>window.onload=()=>window.print()<\/script></body></html>`);
+  w.document.close();
+}
+
+ensureDefaults();
+render();
+cloudInit();
+</script>
+</body>
+</html>
