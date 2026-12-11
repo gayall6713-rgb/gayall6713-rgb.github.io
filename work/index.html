@@ -162,6 +162,12 @@ tbody tr:has(.t-red) td a,tbody tr:has(.t-red) td .link{color:#c62828}
 .cltw{max-height:72vh;overflow:auto}.cltw thead th{position:sticky;top:0;z-index:2}
 .cltab td.acts,.cltab th:last-child{position:sticky;right:0;z-index:1;box-shadow:-3px 0 4px rgba(0,0,0,.08)}.cltab td.acts{background:#fff}.cltab tr.ar td.acts{background:#fdecee}.cltab th:last-child{z-index:3;background:#3d5a80;padding:7px 10px}
 .cltab td.wrapc{max-width:160px}
+.hsbar{position:sticky;top:var(--hdr,0px);z-index:8;display:flex;align-items:center;gap:6px;background:#eef3fa;border:1px solid #c9d6e8;border-radius:8px 8px 0 0;padding:4px 6px;margin-top:6px}
+.hsbar.inmodal{top:0}.hsbar button{border:1px solid #3d5a80;background:#fff;color:#1e3a6e;border-radius:6px;font-weight:800;padding:3px 12px;cursor:pointer;font-size:14px}
+.hsbar button:hover{background:#1e3a6e;color:#fff}.hstrack{flex:1;overflow-x:scroll;overflow-y:hidden;height:16px}.hstrack>div{height:1px}
+.hstrack::-webkit-scrollbar{height:12px}.hstrack::-webkit-scrollbar-thumb{background:#3d5a80;border-radius:6px}.hstrack::-webkit-scrollbar-track{background:#dbe4f0;border-radius:6px}
+.hsinfo{font-size:12px;color:#5a6b85;white-space:nowrap}
+tr.lgh td{background:#dce6f2 !important;border-top:2px solid #1e3a6e}tr.lgs td{background:#f3f6fb !important;font-weight:800}
 </style>
 </head>
 <body>
@@ -657,6 +663,32 @@ function render(){
   if(view==='cards' && document.getElementById('csFrame')) return;   // 카드매출 화면은 그대로 둠
   $('#main').innerHTML = ({home:vHome, clients:vClients, sites:vSites, stock:vStock, acct:vAcct, book:vBook, cards:vCards, report:vReport})[view]();
 }
+
+/* ===== 넓은 표: 화면 위쪽에 늘 보이는 좌우 이동 막대 ===== */
+function hscroll(){
+  const hd = document.querySelector('header'); document.documentElement.style.setProperty('--hdr', (hd ? hd.offsetHeight : 0) + 'px');
+  document.querySelectorAll('.tw').forEach(tw => {
+    let bar = tw.previousElementSibling; if(!(bar && bar.classList.contains('hsbar'))) bar = null;
+    const wide = tw.scrollWidth > tw.clientWidth + 4;
+    if(!wide){ if(bar) bar.remove(); return; }
+    if(!bar){
+      bar = document.createElement('div'); bar.className = 'hsbar' + (tw.closest('#modal') ? ' inmodal' : '');
+      bar.innerHTML = '<button type="button" title="왼쪽으로">◀</button><div class="hstrack"><div></div></div><button type="button" title="오른쪽으로">▶</button><span class="hsinfo">↔ 좌우로 밀어서 보기</span>';
+      tw.parentNode.insertBefore(bar, tw);
+      const track = bar.querySelector('.hstrack'); let lock = false;
+      track.addEventListener('scroll', () => { if(lock){ lock=false; return; } lock = true; tw.scrollLeft = track.scrollLeft; });
+      tw.addEventListener('scroll', () => { if(lock){ lock=false; return; } lock = true; track.scrollLeft = tw.scrollLeft; });
+      const [l, r] = bar.querySelectorAll('button'), step = () => Math.max(200, tw.clientWidth * 0.6);
+      l.onclick = () => tw.scrollBy({left: -step(), behavior:'smooth'}); r.onclick = () => tw.scrollBy({left: step(), behavior:'smooth'});
+    }
+    const track = bar.querySelector('.hstrack');
+    track.firstChild.style.width = tw.scrollWidth + 'px'; track.style.width = tw.clientWidth > 0 ? '' : '';
+    track.scrollLeft = tw.scrollLeft;
+  });
+}
+let _hsT; const hsLater = () => { clearTimeout(_hsT); _hsT = setTimeout(hscroll, 60); };
+new MutationObserver(hsLater).observe(document.body, {childList:true, subtree:true});
+window.addEventListener('resize', hsLater);
 
 /* ===== 표 ===== */
 function tbl(cols, rows, emptyMsg, foot){
@@ -2334,20 +2366,16 @@ function lookXlsx(){
 }
 function cLedger(){
   if(!db.clients.length) return '<div class="empty">거래처가 없어요. [🏢 거래처 목록]에서 먼저 등록하세요.</div>';
-  if(!L.client || !find('clients',L.client)) L.client = db.clients.slice().sort(byName)[0].id;
+  if(!L.client || (L.client!=='__all' && !find('clients',L.client))) L.client = '__all';
+  if(L.client==='__all') return cLedgerAll();
   const kind = L.side, c = find('clients',L.client);
-  const ev = [];
-  db.invoices.filter(i => i.client===L.client && i.kind===kind).forEach(i => {
-    ev.push({date:i.date, ts:0, desc:'세금계산서' + (i.desc?' — '+i.desc:'') + (i.site?` [${sNm(i)}]`:''), up:invTotal(i), down:0});
-    if(N(i.paid)>0) ev.push({date:i.pdate||i.date, ts:1, desc:(kind==='매출'?'수금':'지급') + (i.desc?' — '+i.desc:''), up:0, down:N(i.paid)});
-  });
-  ev.sort(byDateAsc);
+  const ev = ledgerEvents(L.client, kind);
   const open = sumBy(ev.filter(e => e.date < L.from), e => e.up-e.down);
   const rows = ev.filter(e => e.date >= L.from && e.date <= L.to);
   let bal = open; const R = rows.map(e => { bal += e.up-e.down; return Object.assign({bal}, e); });
   const up = sumBy(rows,'up'), down = sumBy(rows,'down');
   return `<div class="bar">
-    <select id="cl_c" onchange="setV(L,'client',this)" style="font-weight:700">${clientOpts().map(([a,b]) => `<option value="${a}"${a===L.client?' selected':''}>${esc(b)}</option>`).join('')}</select>
+    <select id="cl_c" onchange="setV(L,'client',this)" style="font-weight:700"><option value="__all">📋 전체 거래처</option>${clientOpts().map(([a,b]) => `<option value="${a}"${a===L.client?' selected':''}>${esc(b)}</option>`).join('')}</select>
     <select id="cl_s" onchange="setV(L,'side',this)"><option value="매출"${kind==='매출'?' selected':''}>매출 (받을 돈)</option><option value="매입"${kind==='매입'?' selected':''}>매입 (줄 돈)</option></select>
     ${periodBar()}<span class="grow"></span><button class="btn" onclick="window.print()">🖨️ 인쇄</button></div>
   <div class="printhead"><h2>거래처 원장 — ${esc(c.name)} (${kind==='매출'?'매출':'매입'})</h2><p>${L.from} ~ ${L.to} · ${esc(db.company.name)}</p></div>
@@ -2358,6 +2386,58 @@ function cLedger(){
     {l:'잔액',n:1,f:r => `<b>${wonc(r.bal)}</b>`}
   ], [{bal:open}, ...R], '', ['합계','',won(up),won(down),wonc(bal)])}
   <p class="hint">세금계산서 발행 금액(부가세 포함)과 결제 기록으로 만든 원장이에요. 결제는 세금계산서의 결제일 기준으로 보여요.</p>`;
+}
+
+function ledgerEvents(cid, kind){
+  const ev = [];
+  db.invoices.filter(i => i.client===cid && i.kind===kind).forEach(i => {
+    ev.push({date:i.date, ts:0, desc:(i.doc||'세금계산서') + (i.desc?' — '+i.desc:'') + (i.site?` [${sNm(i)}]`:''), up:invTotal(i), down:0});
+    if(N(i.paid)!==0) ev.push({date:i.pdate||i.date, ts:1, desc:(kind==='매출'?'수금':'지급') + (i.desc?' — '+i.desc:''), up:0, down:N(i.paid)});
+  });
+  return ev.sort(byDateAsc);
+}
+function cLedgerAll(){
+  const kind = L.side, mode = L.lmode || 'sum', onlyBal = !!L.onlyBal;
+  const per = db.clients.map(c => {
+    const ev = ledgerEvents(c.id, kind); if(!ev.length) return null;
+    const open = sumBy(ev.filter(e => e.date < L.from), e => e.up-e.down);
+    const rows = ev.filter(e => e.date >= L.from && e.date <= L.to);
+    const up = sumBy(rows,'up'), down = sumBy(rows,'down');
+    return {c, open, rows, up, down, bal: open + up - down};
+  }).filter(x => x && (x.rows.length || x.open)).filter(x => !onlyBal || Math.abs(x.bal) > 0)
+    .sort((a,b) => Math.abs(b.bal) - Math.abs(a.bal) || a.c.name.localeCompare(b.c.name,'ko'));
+  const T = k => sumBy(per, k);
+  const lb = kind==='매출' ? ['청구','수금','받을 잔액'] : ['매입','지급','줄 잔액'];
+  let body;
+  if(mode==='sum'){
+    body = tbl([
+      {l:'거래처',f:x => `<a class="link" onclick="L.client='${x.c.id}';render()"><b>${esc(x.c.name)}</b></a>`},{l:'사업자번호',f:x => esc(x.c.bizno||'')},
+      {l:'건수',n:1,f:x => x.rows.length},{l:'전기 이월',n:1,f:x => x.open?wonc(x.open):''},{l:lb[0],n:1,f:x => won(x.up)},{l:lb[1],n:1,f:x => won(x.down)},
+      {l:lb[2],n:1,f:x => x.bal>0?`<span class="neg">${won(x.bal)}</span>`:wonc(x.bal)},
+      {l:'',a:1,f:x => `<button class="btn sm" onclick="L.client='${x.c.id}';render()">원장 보기</button>`}
+    ], per, '이 기간에 거래가 없어요.', ['합계',`${per.length}곳`,sumBy(per,x => x.rows.length),wonc(T('open')),won(T('up')),won(T('down')),wonc(T('bal')),'']);
+  } else {
+    const tr = [];
+    per.forEach(x => {
+      let bal = x.open;
+      tr.push(`<tr class="lgh"><td colspan="5"><b>${esc(x.c.name)}</b> <span class="hint">${esc(x.c.bizno||'')}</span></td></tr>`);
+      tr.push(`<tr><td></td><td><b>전기 이월</b></td><td></td><td></td><td class="r"><b>${wonc(x.open)}</b></td></tr>`);
+      x.rows.forEach(e => { bal += e.up - e.down; tr.push(`<tr><td>${esc(e.date||'')}</td><td>${esc(e.desc)}</td><td class="r">${e.up?won(e.up):''}</td><td class="r">${e.down?won(e.down):''}</td><td class="r">${wonc(bal)}</td></tr>`); });
+      tr.push(`<tr class="lgs"><td></td><td>소계</td><td class="r">${won(x.up)}</td><td class="r">${won(x.down)}</td><td class="r">${x.bal>0?`<span class="neg">${won(x.bal)}</span>`:wonc(x.bal)}</td></tr>`);
+    });
+    body = per.length ? `<div class="tw"><table><thead><tr><th>날짜</th><th>내용</th><th class="r">${lb[0]}</th><th class="r">${lb[1]}</th><th class="r">잔액</th></tr></thead><tbody>${tr.join('')}</tbody>
+      <tfoot><tr><td>합계</td><td>${per.length}곳</td><td class="r">${won(T('up'))}</td><td class="r">${won(T('down'))}</td><td class="r">${wonc(T('bal'))}</td></tr></tfoot></table></div>` : '<div class="empty">이 기간에 거래가 없어요.</div>';
+  }
+  return `<div class="bar">
+    <select id="cl_c" onchange="setV(L,'client',this)" style="font-weight:700"><option value="__all" selected>📋 전체 거래처</option>${clientOpts().map(([a,b]) => `<option value="${a}">${esc(b)}</option>`).join('')}</select>
+    <select id="cl_s" onchange="setV(L,'side',this)"><option value="매출"${kind==='매출'?' selected':''}>매출 (받을 돈)</option><option value="매입"${kind==='매입'?' selected':''}>매입 (줄 돈)</option></select>
+    <select onchange="L.lmode=this.value;render()"><option value="sum"${mode==='sum'?' selected':''}>거래처별 요약</option><option value="full"${mode==='full'?' selected':''}>전체 원장 (상세)</option></select>
+    <label style="display:flex;align-items:center;gap:4px;font-size:14px"><input type="checkbox" ${onlyBal?'checked':''} onchange="L.onlyBal=this.checked;render()"> 잔액 있는 곳만</label>
+    ${periodBar()}<button class="btn sm" onclick="L.from=(db.invoices.map(i=>i.date).filter(Boolean).sort()[0]||'2026-01-01');L.to=today();render()">전체 기간</button><span class="grow"></span><button class="btn" onclick="window.print()">🖨️ 인쇄</button></div>
+  <div class="printhead"><h2>거래처 원장 — 전체 거래처 (${kind})</h2><p>${L.from} ~ ${L.to} · ${esc(db.company.name)}</p></div>
+  <div class="cards">${card('거래처', per.length+'곳')}${card('전기 이월', wonc(T('open')))}${card(lb[0]+'(발행)', won(T('up')))}${card(lb[1], won(T('down')),'green')}${card(lb[2], wonc(T('bal')), T('bal')>0?'red':'')}</div>
+  ${body}
+  <p class="hint">거래처 이름이나 [원장 보기]를 누르면 그 거래처 원장만 볼 수 있어요. 잔액이 큰 순서로 나와요.</p>`;
 }
 
 /* ----- 거래명세표 ----- */
