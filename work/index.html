@@ -131,7 +131,7 @@ footer{color:var(--muted);font-size:13px;text-align:center;padding:10px}
 <script>
 /* ===== 저장 ===== */
 const KEY = 'worldnetworks_erp_v1';
-const emptyDB = () => ({clients:[],sites:[],billings:[],items:[],moves:[],orders:[],invoices:[],receipts:[],vouchers:[],statements:[],rules:[],accounts:[],wallets:[],company:{}});
+const emptyDB = () => ({clients:[],sites:[],billings:[],items:[],moves:[],orders:[],invoices:[],receipts:[],vouchers:[],statements:[],rules:[],accounts:[],wallets:[],company:{},cardRules:[],deductions:[],freight:[],cardSales:[]});
 const dbEmpty = () => ['clients','sites','invoices','items','vouchers'].every(k => !(db[k]||[]).length);
 let db = load();
 function load(){
@@ -367,6 +367,8 @@ const byDateDesc = (a,b) => (b.date||'').localeCompare(a.date||'');
 const find = (col,id) => db[col].find(x => x.id === id);
 const cName = id => { const c=find('clients',id); return c ? c.name : ''; };
 const sName = id => { const s=find('sites',id); return s ? s.name : ''; };
+const cNm = o => cName(o.client) || o.cname || '';
+const sNm = o => sName(o.site) || o.place || '';
 const iName = id => { const i=find('items',id); return i ? i.name + (i.spec?' '+i.spec:'') : ''; };
 const sumBy = (arr,f) => arr.reduce((a,x) => a + N(typeof f==='function' ? f(x) : x[f]), 0);
 function toast(msg){ const t=$('#toast'); t.textContent=msg; t.classList.add('on'); clearTimeout(t._h); t._h=setTimeout(()=>t.classList.remove('on'),2200); }
@@ -573,7 +575,7 @@ function vHome(){
       ${tbl([{l:'거래처',f:x => `<a class="link" onclick="clientDetail('${x.c.id}')">${esc(x.c.name)}</a>`},{l:'미수금',n:1,f:x => `<span class="neg">${won(x.b)}</span>`}], topAr, '받을 돈이 없어요 👍')}
     </section>
     <section class="panel"><h3>🧾 최근 세금계산서</h3>
-      ${tbl([{l:'날짜',f:i => i.date},{l:'구분',f:i => kindTag(i.kind)},{l:'거래처',f:i => esc(cName(i.client))},{l:'합계',n:1,f:i => won(invTotal(i))},{l:'상태',f:invStatus}], recent, '아직 세금계산서가 없어요')}
+      ${tbl([{l:'날짜',f:i => i.date},{l:'구분',f:i => kindTag(i.kind)},{l:'거래처',f:i => esc(cNm(i))},{l:'합계',n:1,f:i => won(invTotal(i))},{l:'상태',f:invStatus}], recent, '아직 세금계산서가 없어요')}
     </section>
   </div>
   ${low.length ? `<section class="panel"><h3>⚠️ 재고가 부족한 자재</h3>
@@ -692,8 +694,8 @@ function invTable(rows, after){
   const a = after ? 'window._invAfter' : 'null';
   return tbl([
     {l:'작성일',f:i => esc(i.date)},{l:'구분',f:i => kindTag(i.kind)},
-    {l:'거래처',f:i => `<a class="link" onclick="clientDetail('${i.client}')">${esc(cName(i.client))}</a>`},
-    {l:'현장',f:i => esc(sName(i.site))},{l:'내용',f:i => esc(i.desc)},
+    {l:'거래처',f:i => `<a class="link" onclick="clientDetail('${i.client}')">${esc(cNm(i))}</a>`},
+    {l:'현장',f:i => esc(sNm(i))},{l:'내용',f:i => esc(i.desc)},
     {l:'공급가액',n:1,f:i => won(i.supply)},{l:'세액',n:1,f:i => won(i.vat)},{l:'합계',n:1,f:i => won(invTotal(i))},
     {l:'잔액',n:1,f:i => invBal(i)>0?`<span class="neg">${won(invBal(i))}</span>`:'0'},{l:'상태',f:invStatus},
     {l:'',a:1,f:i => `${invBal(i)>0?`<button class="btn sm green" onclick="payFull('${i.id}',${a})">완납</button>`:''}<button class="btn sm" onclick="edit('invoices','${i.id}',null,${a})">수정</button><button class="btn sm red" onclick="del('invoices','${i.id}',${a})">삭제</button>`}
@@ -702,7 +704,7 @@ function invTable(rows, after){
 }
 function payFull(id, after){
   const i = find('invoices',id); if(!i) return;
-  if(!confirm(`${cName(i.client)} ${won(invTotal(i))}원을 완납 처리할까요?`)) return;
+  if(!confirm(`${cNm(i)} ${won(invTotal(i))}원을 완납 처리할까요?`)) return;
   i.paid = invTotal(i); if(!i.pdate) i.pdate = today(); save(); (after||render)(); toast('완납 처리했어요');
 }
 
@@ -843,7 +845,7 @@ function vAcct(){
   const t = tabs('acct', [['inv','🧾 세금계산서'],['cash','💳 현금영수증'],['ar','💰 미수금·미지급금'],['month','📅 월별 합계']]);
   let body = '';
   if(sub.acct==='inv'){
-    const rows = db.invoices.filter(i => matchQ(F.q, cName(i.client), sName(i.site), i.desc, i.memo) && (!F.kind || i.kind===F.kind) && (!F.month || (i.date||'').startsWith(F.month))
+    const rows = db.invoices.filter(i => matchQ(F.q, cNm(i), sNm(i), i.desc, i.memo) && (!F.kind || i.kind===F.kind) && (!F.month || (i.date||'').startsWith(F.month))
       && (!F.status || (F.status==='미결' ? invBal(i)>0 : invBal(i)<=0))).sort(byDateDesc);
     body = `<div class="bar">${searchBox('거래처, 현장, 내용')}
       <select id="k_iv" onchange="setF('kind',this)"><option value="">매출·매입 모두</option><option${F.kind==='매출'?' selected':''}>매출</option><option${F.kind==='매입'?' selected':''}>매입</option></select>
@@ -853,14 +855,14 @@ function vAcct(){
       <span class="grow"></span><button class="btn pri big" onclick="edit('invoices')">➕ 세금계산서 입력</button></div>
     ${invTable(rows)}`;
   } else if(sub.acct==='cash'){
-    const rows = db.receipts.filter(r => matchQ(F.q, r.party, r.purpose, sName(r.site), r.memo) && (!F.month || (r.date||'').startsWith(F.month))).sort(byDateDesc);
+    const rows = db.receipts.filter(r => matchQ(F.q, r.party, r.purpose, sNm(r), r.memo) && (!F.month || (r.date||'').startsWith(F.month))).sort(byDateDesc);
     body = `<div class="bar">${searchBox('상호, 용도, 현장')}
       <input type="month" id="m_cs" value="${esc(F.month)}" onchange="setF('month',this)">
       ${F.month?`<button class="btn sm" onclick="F.month='';render()">월 해제</button>`:''}
       <span class="grow"></span><button class="btn pri big" onclick="edit('receipts')">➕ 현금영수증 입력</button></div>
     ${tbl([
       {l:'날짜',f:r => esc(r.date)},{l:'구분',f:r => (r.kind||'').startsWith('지출')?'<span class="tag t-gray">지출</span>':'<span class="tag t-blue">수입</span>'},
-      {l:'상호',f:r => esc(r.party)},{l:'현장',f:r => esc(sName(r.site))},{l:'용도',f:r => esc(r.purpose)},{l:'금액',n:1,f:r => won(r.amount)},
+      {l:'상호',f:r => esc(r.party)},{l:'현장',f:r => esc(sNm(r))},{l:'용도',f:r => esc(r.purpose)},{l:'금액',n:1,f:r => won(r.amount)},
       {l:'',a:1,f:r => `<button class="btn sm" onclick="edit('receipts','${r.id}')">수정</button><button class="btn sm red" onclick="del('receipts','${r.id}')">삭제</button>`}
     ], rows, '현금영수증이 없어요',
     rows.length?['합계','','','','지출 '+won(sumBy(rows.filter(r => (r.kind||'').startsWith('지출')),'amount'))+' / 수입 '+won(sumBy(rows.filter(r => (r.kind||'').startsWith('수입')),'amount')),'','']:null)}`;
@@ -914,20 +916,20 @@ function exportXlsx(){
   add('거래처', db.clients.slice().sort(byName).map(c => ({상호:c.name,구분:c.kind,사업자번호:c.bizno,대표자:c.ceo,연락처:c.tel,이메일:c.email,주소:c.addr,미수금:clientBal(c.id,'매출'),미지급금:clientBal(c.id,'매입'),메모:c.memo})));
   add('현장', db.sites.map(s => { const x=siteStats(s.id); return {현장명:s.name,발주처:cName(s.client),상태:s.status,계약금액:N(s.amount),착공일:s.start,준공예정일:s.end,담당자:s.manager,기성청구:x.billed,수금:x.recv,기성미수:x.unpaid,원가:x.cost,손익:x.profit}; }));
   add('기성청구', db.billings.map(b => ({현장:sName(b.site),회차:b.round,청구일:b.date,청구액:N(b.amount),수금액:N(b.received),수금일:b.rdate,미수:N(b.amount)-N(b.received),메모:b.memo})));
-  add('세금계산서', db.invoices.slice().sort(byDateDesc).map(i => ({작성일:i.date,구분:i.kind,거래처:cName(i.client),현장:sName(i.site),내용:i.desc,공급가액:N(i.supply),세액:N(i.vat),합계:invTotal(i),결제액:N(i.paid),결제일:i.pdate,잔액:invBal(i),메모:i.memo})));
-  add('현금영수증', db.receipts.slice().sort(byDateDesc).map(r => ({날짜:r.date,구분:r.kind,상호:r.party,현장:sName(r.site),용도:r.purpose,금액:N(r.amount),메모:r.memo})));
+  add('세금계산서', db.invoices.slice().sort(byDateDesc).map(i => ({작성일:i.date,구분:i.kind,거래처:cNm(i),현장:sNm(i),내용:i.desc,공급가액:N(i.supply),세액:N(i.vat),합계:invTotal(i),결제액:N(i.paid),결제일:i.pdate,잔액:invBal(i),메모:i.memo})));
+  add('현금영수증', db.receipts.slice().sort(byDateDesc).map(r => ({날짜:r.date,구분:r.kind,상호:r.party,현장:sNm(r),용도:r.purpose,금액:N(r.amount),메모:r.memo})));
   add('재고현황', db.items.slice().sort(byName).map(i => ({품명:i.name,규격:i.spec,단위:i.unit,단가:N(i.price),현재고:stockOf(i.id),재고금액:stockOf(i.id)*N(i.price),안전재고:N(i.safe)})));
   add('입출고', db.moves.slice().sort(byDateDesc).map(m => ({날짜:m.date,구분:m.type,품목:iName(m.item),수량:N(m.qty),현장:sName(m.site),거래처:cName(m.client),메모:m.memo})));
   add('발주서', db.orders.flatMap(o => (o.lines||[]).map(l => ({발주번호:o.no,발주일:o.date,업체:cName(o.client),현장:sName(o.site),상태:o.status,품명:l.name,규격:l.spec,단위:l.unit,수량:N(l.qty),단가:N(l.price),금액:N(l.qty)*N(l.price)}))));
   add(`${F.year}년 월별합계`, monthRows(F.year).map(r => ({월:r.m+'월',매출공급가:r.ss,매출세액:r.sv,매입공급가:r.bs,매입세액:r.bv,현금지출:r.cx,현금수입:r.ci,차액:r.diff})));
-  add('전표', db.vouchers.slice().sort(byDateAsc).map(v => ({날짜:v.date,구분:v.type,계정과목:v.account,결제수단:v.wallet,거래처:cName(v.client),현장:sName(v.site),적요:v.desc,입금:v.type==='입금'?N(v.amount):'',출금:v.type==='출금'?N(v.amount):'',메모:v.memo})));
+  add('전표', db.vouchers.slice().sort(byDateAsc).map(v => ({날짜:v.date,구분:v.type,계정과목:v.account,결제수단:v.wallet,거래처:cNm(v),현장:sNm(v),적요:v.desc,입금:v.type==='입금'?N(v.amount):'',출금:v.type==='출금'?N(v.amount):'',메모:v.memo})));
   add('거래명세표', db.statements.flatMap(t => (t.lines||[]).map(l => ({번호:t.no,날짜:t.date,거래처:cName(t.client),현장:sName(t.site),품명:l.name,규격:l.spec,단위:l.unit,수량:N(l.qty),단가:N(l.price),공급가액:N(l.supply),세액:N(l.vat)}))));
   XLSX.writeFile(wb, `월드네트웍스_업무관리_${today()}.xlsx`);
   toast('엑셀 파일을 저장했어요');
 }
 function exportCsv(){
   const head = ['작성일','구분','거래처','현장','내용','공급가액','세액','합계','결제액','잔액'];
-  const lines = db.invoices.slice().sort(byDateDesc).map(i => [i.date,i.kind,cName(i.client),sName(i.site),i.desc,N(i.supply),N(i.vat),invTotal(i),N(i.paid),invBal(i)]);
+  const lines = db.invoices.slice().sort(byDateDesc).map(i => [i.date,i.kind,cNm(i),sNm(i),i.desc,N(i.supply),N(i.vat),invTotal(i),N(i.paid),invBal(i)]);
   const csv = [head, ...lines].map(r => r.map(v => `"${String(v??'').replace(/"/g,'""')}"`).join(',')).join('\r\n');
   download('﻿'+csv, `세금계산서_${today()}.csv`, 'text/csv');
 }
@@ -1031,7 +1033,7 @@ function payHook(v, ask){
   const kind = v.account==='외상대 수금' ? '매출' : v.account==='외상대 지급' ? '매입' : '';
   if(!kind || !v.client) return false;
   const bal = clientBal(v.client, kind); if(bal<=0) return false;
-  if(ask && !confirm(`${cName(v.client)}의 ${kind==='매출'?'미수금':'미지급금'} ${won(bal)}원 중 ${won(v.amount)}원을\n오래된 세금계산서부터 결제 처리할까요?`)) return false;
+  if(ask && !confirm(`${cNm(v)}의 ${kind==='매출'?'미수금':'미지급금'} ${won(bal)}원 중 ${won(v.amount)}원을\n오래된 세금계산서부터 결제 처리할까요?`)) return false;
   applyPayment(v.client, kind, v.amount, v.date); return true;
 }
 
@@ -1074,7 +1076,7 @@ function bVouchers(){
   const accts = db.accounts.filter(a => a.type===QV.type);
   const rows = db.vouchers.filter(v => (VF.month==='all' || (v.date||'').startsWith(VF.month)) && (!VF.type || v.type===VF.type)
     && (!VF.account || v.account===VF.account) && (!VF.wallet || v.wallet===VF.wallet)
-    && matchQ(VF.q, v.desc, v.account, cName(v.client), sName(v.site), v.memo)).sort((a,b) => byDateAsc(b,a));
+    && matchQ(VF.q, v.desc, v.account, cNm(v), sNm(v), v.memo)).sort((a,b) => byDateAsc(b,a));
   const inS = sumBy(rows.filter(v => v.type==='입금'),'amount'), outS = sumBy(rows.filter(v => v.type==='출금'),'amount');
   return `<div class="panel noprint"><h3>⚡ 빠른 전표 입력 <small style="font-weight:400;color:#888">— 금액 칸에서 Enter를 누르면 바로 추가돼요. 전에 쓴 적요를 넣으면 계정과목이 자동으로 골라져요.</small></h3>
     <div class="qrow">
@@ -1101,7 +1103,7 @@ function bVouchers(){
   </div>
   ${tbl([
     {l:'날짜',f:v => esc(v.date)},{l:'구분',f:v => typeTag(v.type)},{l:'계정과목',f:v => esc(v.account)},
-    {l:'거래처',f:v => esc(cName(v.client))},{l:'현장',f:v => esc(sName(v.site))},{l:'적요',f:v => esc(v.desc)},
+    {l:'거래처',f:v => esc(cNm(v))},{l:'현장',f:v => esc(sNm(v))},{l:'적요',f:v => esc(v.desc)},
     {l:'입금',n:1,f:v => v.type==='입금'?won(v.amount):''},{l:'출금',n:1,f:v => v.type==='출금'?won(v.amount):''},
     {l:'결제수단',f:v => esc(v.wallet)},
     {l:'',a:1,f:v => `<button class="btn sm" onclick="edit('vouchers','${v.id}')">수정</button><button class="btn sm red" onclick="del('vouchers','${v.id}')">삭제</button>`}
@@ -1222,7 +1224,7 @@ function bSetup(){
     <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px">${db.accounts.filter(a => a.type===t).map(a => `<span class="tag ${t==='입금'?'t-blue':'t-orange'}" style="font-size:14px;padding:6px 10px">${esc(a.name)} <a style="cursor:pointer;margin-left:4px" title="삭제" onclick="delAccount('${t}',${db.accounts.indexOf(a)})">✕</a></span>`).join('')}</div>
     <div class="bar"><input id="na_${t}" placeholder="새 계정과목 이름" onkeydown="if(event.key==='Enter')addAccount('${t}')"><button class="btn" onclick="addAccount('${t}')">추가</button></div></section>`).join('')}</div>
   <section class="panel"><h3>🤖 자동 분류 규칙 <small style="font-weight:400;color:#888">— 전표를 넣을 때마다 적요별로 저절로 배워요</small></h3>
-    ${tbl([{l:'적요',f:r => esc(r.kw)},{l:'구분',f:r => typeTag(r.type)},{l:'계정과목',f:r => esc(r.account)},{l:'거래처',f:r => esc(cName(r.client))},
+    ${tbl([{l:'적요',f:r => esc(r.kw)},{l:'구분',f:r => typeTag(r.type)},{l:'계정과목',f:r => esc(r.account)},{l:'거래처',f:r => esc(cNm(r))},
       {l:'',a:1,f:r => `<button class="btn sm red" onclick="db.rules.splice(${db.rules.indexOf(r)},1);save();render()">삭제</button>`}], db.rules.slice().reverse(), '아직 배운 규칙이 없어요')}</section>`;
 }
 function editCompany(){
@@ -1413,7 +1415,7 @@ function cLedger(){
   const kind = L.side, c = find('clients',L.client);
   const ev = [];
   db.invoices.filter(i => i.client===L.client && i.kind===kind).forEach(i => {
-    ev.push({date:i.date, ts:0, desc:'세금계산서' + (i.desc?' — '+i.desc:'') + (i.site?` [${sName(i.site)}]`:''), up:invTotal(i), down:0});
+    ev.push({date:i.date, ts:0, desc:'세금계산서' + (i.desc?' — '+i.desc:'') + (i.site?` [${sNm(i)}]`:''), up:invTotal(i), down:0});
     if(N(i.paid)>0) ev.push({date:i.pdate||i.date, ts:1, desc:(kind==='매출'?'수금':'지급') + (i.desc?' — '+i.desc:''), up:0, down:N(i.paid)});
   });
   ev.sort(byDateAsc);
