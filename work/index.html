@@ -1523,23 +1523,44 @@ function lookData(c, side){
   const invs = db.invoices.filter(i => i.client===c.id && i.kind===side).sort(byDateAsc);
   const sameName = db.clients.filter(x => x.name===c.name).length === 1;
   const vt = side==='매출' ? '입금' : '출금';
-  const vs = db.vouchers.filter(v => v.src!=='법인카드' && v.wallet!=='법인카드' && v.type===vt && (v.client===c.id || (sameName && !v.client && v.cname===c.name))).sort(byDateAsc);
-  // 결제일 찾기: 통장 입금·지급을 오래된 계산서부터 차례로 맞춤
-  let k = 0, acc = 0, need = 0; const pd = {};
-  invs.forEach(i => { const p = N(i.paid); if(p<=0) return; need += p;
-    while(k < vs.length && acc < need){ acc += N(vs[k].amount); k++; }
-    pd[i.id] = i.pdate || (acc >= need && k ? vs[k-1].date : ''); });
+  const vs = db.vouchers.filter(v => v.src!=='법인카드' && v.wallet!=='법인카드' && (v.client===c.id || (sameName && !v.client && v.cname===c.name))).sort(byDateAsc);
+  // 입금 확인 (회계장부 방식): 계산서 합계와 같은 금액의 통장 입금·지급을 짝지음
+  const used = new Set(), pd = {};
+  invs.forEach(i => { const tot = invTotal(i); if(tot <= 0) return;
+    const v = vs.find(v => !used.has(v.id) && N(v.amount)===tot && v.date >= i.date) || vs.find(v => !used.has(v.id) && N(v.amount)===tot);
+    if(v){ used.add(v.id); pd[i.id] = v.date; } else if(i.pdate && invBal(i)<=0) pd[i.id] = i.pdate; });
   const billed = sumBy(invs, invTotal), paid = sumBy(invs, i => N(i.paid)), bal = billed - paid;
   const st = bal>0 ? (side==='매출'?'미수':'미지급') : bal<0 ? (side==='매출'?'선수금':'선급금') : '완료';
-  return {invs, vs, pd, billed, paid, bal, st, vsum: sumBy(vs,'amount')};
+  return {invs, vs, pd, billed, paid, bal, st, vsum: sumBy(vs.filter(v => v.type===vt),'amount')};
 }
 function invCheck(i, pd, side){
-  const b = invBal(i), w = side==='매출' ? '입금' : '지급';
+  const w = side==='매출' ? '입금' : '지급';
   if(invTotal(i) < 0) return {t:'취소분', ok:1};
-  if(b <= 0) return {t:`✓ ${pd[i.id] ? pd[i.id].slice(5).replace('-','/')+' ' : ''}${w}`, ok:1};
-  if(N(i.paid) > 0) return {t:`△ 일부 ${w} (남은 ${won(b)})`, ok:0};
+  if(pd[i.id]) return {t:`✓ ${pd[i.id].slice(5).replace('-','/')} ${w}`, ok:1};
+  if(invBal(i) <= 0) return {t:`✓ ${w}`, ok:1};
   return {t:`✕ 미${w}`, ok:0};
 }
+const LOOK_CSS = `<style>
+.lk{max-width:1100px;font-size:15px;color:#1f2937}
+.lk .ttl{display:flex;align-items:center;gap:12px;border:2px solid #1e3a6e;padding:6px 12px;margin-bottom:10px}
+.lk .ttl h3{margin:0;font-size:24px;font-weight:800;color:#13294b;flex:1}
+.lk .row{display:grid;grid-template-columns:110px 1fr 120px 200px;align-items:center;gap:0 10px;margin:4px 0}
+.lk .row .k{color:#555;font-size:14px}.lk .row .v{font-weight:700}
+.lk .pick{background:#fff2b3;border:0;border-bottom:2px solid #e0b400;font-size:20px;font-weight:800;padding:10px 12px;width:100%;color:#111}
+.lk .band{display:grid;grid-template-columns:1fr 1fr 1fr .7fr;margin:16px 0 18px;border:1px solid #1e3a6e}
+.lk .band div{text-align:center}.lk .band .h{background:#1e3a6e;color:#fff;font-weight:700;padding:6px;font-size:14px}
+.lk .band .b{background:#e8eef7;padding:12px 6px;font-size:22px;font-weight:800;color:#13294b;border-right:1px solid #c7d2e3}
+.lk .band .b.red{color:#c62828}.lk .band .b.st{background:#b9e3c6;color:#1b5e20;border-right:0}.lk .band .b.st.due{background:#fde2e1;color:#b71c1c}
+.lk h4{margin:18px 0 4px;font-size:15px;font-weight:800}
+.lk table{width:100%;border-collapse:collapse;font-size:14px}
+.lk th{background:#3d5a80;color:#fff;font-weight:700;padding:6px 8px;text-align:left}.lk th.r,.lk td.r{text-align:right}.lk th.c,.lk td.c{text-align:center}
+.lk td{padding:5px 8px;border-bottom:1px solid #eef0f3}.lk tbody tr:nth-child(even) td{background:#f7f8fa}
+.lk tr.no td{background:#fde8e8 !important;color:#c62828}
+.lk tfoot td{background:#dce6f2;font-weight:800;border:0}
+.lk .ok{color:#2e7d32;font-weight:600}.lk .bad{color:#c62828;font-weight:600}
+.lk .btns{display:flex;gap:8px}.lk .btns .btn{border-radius:8px}
+.lk .x{font-size:12px;padding:2px 6px}
+</style>`;
 function cLook(){
   if(!db.clients.length) return '<div class="empty">거래처가 없어요.</div>';
   let c = find('clients', Q.client);
@@ -1548,32 +1569,36 @@ function cLook(){
   const side = sides.includes(Q.side) ? Q.side : (sides.length ? (/매입/.test(c.kind||'') && sides.includes('매입') ? '매입' : sides[0]) : (/매입/.test(c.kind||'') ? '매입' : '매출'));
   Q.side = side;
   const d = lookData(c, side), w = side==='매출' ? '입금' : '지급';
-  return `<datalist id="lookList">${db.clients.slice().sort(byName).map(x => `<option value="${esc(cLabel(x))}">`).join('')}</datalist>
-  <div class="bar">
-    <input list="lookList" class="search" style="max-width:420px;font-weight:700" placeholder="🔍 거래처 이름·사업자번호를 넣고 고르세요" value="${esc(cLabel(c))}" onchange="lookPick(this)" onfocus="this.select()">
-    ${sides.length>1 ? `<select onchange="Q.side=this.value; render()">${sides.map(s => `<option${s===side?' selected':''} value="${s}">${s==='매출'?'매출 (받을 돈)':'매입 (줄 돈)'}</option>`).join('')}</select>` : ''}
-    <span class="grow"></span>
-    <button class="btn pri" onclick="lookPrint()">🖨️ 출력 · PDF</button>
-    <button class="btn" style="background:#2e7d32;color:#fff" onclick="lookXlsx()">📊 엑셀 저장</button>
-  </div>
-  <div class="lookinfo" style="display:flex;flex-wrap:wrap;gap:8px 28px;margin:4px 0 14px;font-size:16px">
-    <span>구분 <b>${side==='매출'?'매출처':'매입처'}</b></span><span>사업자번호·연락처 <b>${esc(c.bizno||c.tel||'-')}</b></span>
-    ${c.ceo?`<span>대표자 <b>${esc(c.ceo)}</b></span>`:''}<span>기준일 <b>${today()}</b></span>
-    <button class="btn sm" onclick="edit('clients','${c.id}')">거래처 정보 수정</button></div>
-  <div class="cards">${card('발행 합계', won(d.billed)+'원')}${card(w+' 합계', won(d.paid)+'원','green')}${card('잔액 (미수·미지급)', wonc(d.bal)+'원', d.bal>0?'red':'')}${card('상태', d.st, d.bal>0?'orange':'green')}</div>
-  <h3 style="margin:18px 0 8px">■ 세금계산서·영수증 발급 내역 (${d.invs.length}건)</h3>
-  ${tbl([
-    {l:'발행일',f:i => esc(i.date)},{l:'종류',f:i => esc(i.doc||'세금계산서')},{l:'품목',f:i => esc(i.desc||'')},
-    {l:'공급가액',n:1,f:i => wonc(i.supply)},{l:'부가세',n:1,f:i => wonc(i.vat)},{l:'합계',n:1,f:i => wonc(invTotal(i))},
-    {l:w+' 확인',f:i => { const x = invCheck(i, d.pd, side); return `<span style="color:${x.ok?'#2e7d32':'#c62828'};font-weight:600">${x.t}</span>`; }},
-    {l:'',a:1,f:i => `<button class="btn sm" onclick="edit('invoices','${i.id}')">수정</button>`}
-  ], d.invs.slice().reverse(), '발급 내역이 없어요.', ['합계','','',won(sumBy(d.invs,'supply')),won(sumBy(d.invs,'vat')),won(d.billed),'',''])}
-  <h3 style="margin:22px 0 8px">■ 통장 ${w} 내역 (${d.vs.length}건)</h3>
-  ${tbl([
-    {l:'날짜',f:v => esc(v.date)},{l:'계정과목',f:v => esc(v.account||'')},{l:'거래처(통장 표기)',f:v => esc(v.cname||cName(v.client))},
-    {l:w,n:1,f:v => won(v.amount)},{l:'은행',f:v => esc(v.wallet||'')},{l:'비고',f:v => esc([v.desc,v.memo].filter(Boolean).join(' / '))}
-  ], d.vs.slice().reverse(), '이 거래처 이름으로 찾은 통장 '+w+' 내역이 없어요.', ['합계','','',won(d.vsum),'',''])}
-  ${d.vsum !== d.paid ? `<p class="hint">통장 내역 합계(${won(d.vsum)})와 ${w} 합계(${won(d.paid)})가 달라요. 통장에 다른 이름(가족·대표자 이름 등)으로 들어온 돈이 있거나, 회계장부에서 금액으로 맞춘 건이에요.</p>` : ''}`;
+  const vin = sumBy(d.vs.filter(v => v.type==='입금'),'amount'), vout = sumBy(d.vs.filter(v => v.type==='출금'),'amount');
+  return `${LOOK_CSS}<datalist id="lookList">${db.clients.slice().sort(byName).map(x => `<option value="${esc(cLabel(x))}">`).join('')}</datalist>
+  <div class="lk">
+    <div class="ttl"><h3>거래처별 발급·${w} 현황</h3>
+      <div class="btns"><button class="btn" style="background:#1e3a6e;color:#fff" onclick="lookPrint()">🖨️ 출력 · PDF</button>
+      <button class="btn" style="background:#2e7d32;color:#fff" onclick="lookXlsx()">▦ 엑셀 저장</button></div></div>
+    <div class="row"><span class="k">거래처</span>
+      <input list="lookList" class="pick" placeholder="거래처 이름·사업자번호를 넣고 고르세요" value="${esc(c.name)}" onchange="lookPick(this)" onfocus="this.select()">
+      <span class="k" style="text-align:right">구분</span>
+      <span class="v">${sides.length>1 ? `<select onchange="Q.side=this.value; render()" style="font-weight:700">${sides.map(s => `<option${s===side?' selected':''} value="${s}">${s==='매출'?'매출처':'매입처'}</option>`).join('')}</select>` : (side==='매출'?'매출처':'매입처')}</span></div>
+    <div class="row"><span class="k">사업자번호·연락처</span><span>${esc(c.bizno||c.tel||'-')}${c.ceo?` &nbsp;·&nbsp; 대표 ${esc(c.ceo)}`:''} <button class="btn sm x" onclick="edit('clients','${c.id}')">정보 수정</button></span>
+      <span class="k" style="text-align:right">기준일</span><span class="v">${today()}</span></div>
+    <div class="band">
+      <div><div class="h">발행 합계</div><div class="b">${won(d.billed)}원</div></div>
+      <div><div class="h">${side==='매출'?'입금':'입금·지급'} 합계</div><div class="b">${won(d.paid)}원</div></div>
+      <div><div class="h">잔액 (미수·미지급)</div><div class="b ${d.bal>0?'red':''}">${won(d.bal)}원</div></div>
+      <div><div class="h">상태</div><div class="b st">${d.st}</div></div></div>
+    <h4>■ 세금계산서·영수증 발급 내역 (${d.invs.length}건)</h4>
+    <table><thead><tr><th>발행일</th><th>종류</th><th>품목</th><th class="r">공급가액</th><th class="r">부가세</th><th class="r">합계</th><th class="c">${w} 확인</th><th></th></tr></thead><tbody>
+    ${d.invs.map(i => { const x = invCheck(i, d.pd, side); return `<tr class="${x.ok?'':'no'}"><td>${esc(i.date)}</td><td>${esc(i.doc||'세금계산서')}</td><td>${esc(i.desc||'')}</td>
+      <td class="r">${won(i.supply)}</td><td class="r">${won(i.vat)}</td><td class="r">${won(invTotal(i))}</td><td class="c"><span class="${x.ok?'ok':'bad'}">${x.t}</span></td>
+      <td class="c"><button class="btn sm x" onclick="edit('invoices','${i.id}')">수정</button></td></tr>`; }).join('') || '<tr><td colspan="8" class="c">발급 내역이 없어요.</td></tr>'}
+    </tbody><tfoot><tr><td>합계</td><td></td><td></td><td class="r">${won(sumBy(d.invs,'supply'))}</td><td class="r">${won(sumBy(d.invs,'vat'))}</td><td class="r">${won(d.billed)}</td><td></td><td></td></tr></tfoot></table>
+    <h4>■ 통장 입금·지급 내역 (${d.vs.length}건)</h4>
+    <table><thead><tr><th>날짜</th><th>계정과목</th><th>거래처(통장 표기)</th><th class="r">입금</th><th class="r">지급</th><th class="c">은행</th><th>비고</th></tr></thead><tbody>
+    ${d.vs.map(v => `<tr><td>${esc(v.date)}</td><td>${esc(v.account||'')}</td><td>${esc(v.cname||cName(v.client))}</td>
+      <td class="r">${v.type==='입금'?won(v.amount):''}</td><td class="r">${v.type==='출금'?won(v.amount):''}</td><td class="c">${esc(v.wallet||'')}</td><td>${esc(v.memo||'')}</td></tr>`).join('') || '<tr><td colspan="7" class="c">이 거래처 이름으로 찾은 통장 내역이 없어요.</td></tr>'}
+    </tbody><tfoot><tr><td>합계</td><td></td><td></td><td class="r">${vin?won(vin):'-'}</td><td class="r">${vout?won(vout):'-'}</td><td></td><td></td></tr></tfoot></table>
+    ${d.vsum !== d.paid ? `<p class="hint">통장 내역 합계(${won(d.vsum)})와 ${w} 합계(${won(d.paid)})가 달라요. 통장에 다른 이름(가족·대표자 이름 등)으로 들어온 돈이 있거나, 회계장부에서 금액으로 맞춘 건이에요.</p>` : ''}
+  </div>`;
 }
 function lookRows(){
   const c = find('clients', Q.client), side = Q.side, d = lookData(c, side), w = side==='매출' ? '입금' : '지급';
@@ -1587,21 +1612,21 @@ function lookPrint(){
     h1{font-size:22px;margin:0 0 4px;color:#13294b}.sub{color:#555;font-size:12px;margin-bottom:12px}
     .info{display:grid;grid-template-columns:1fr 1fr;gap:4px 20px;font-size:13px;margin-bottom:12px}
     .sum{display:grid;grid-template-columns:repeat(4,1fr);border:1px solid #13294b;margin-bottom:16px}
-    .sum div{text-align:center;padding:8px;border-right:1px solid #ccd}.sum div:last-child{border:0}.sum small{display:block;background:#13294b;color:#fff;margin:-8px -8px 6px;padding:4px}
+    .sum div{text-align:center;padding:8px;border-right:1px solid #ccd}.sum div:last-child{border:0}.sum small{display:block;background:#1e3a6e;color:#fff;margin:-8px -8px 6px;padding:4px}
     .sum b{font-size:17px}.red{color:#c62828}h2{font-size:14px;margin:14px 0 6px}
     table{width:100%;border-collapse:collapse;font-size:12px}th{background:#3d5a80;color:#fff;padding:5px;text-align:left}td{padding:4px 5px;border-bottom:1px solid #e3e6ea}
     td.r,th.r{text-align:right}tr.no td{background:#fdecea;color:#b71c1c}tfoot td{font-weight:700;background:#e8eef7}</style></head><body>
     <h1>거래처별 발급·${w} 현황</h1><div class="sub">${esc(db.company.name||'(주)월드네트웍스')} · 기준일 ${today()}</div>
     <div class="info"><div>거래처 <b>${esc(c.name)}</b></div><div>구분 <b>${side==='매출'?'매출처':'매입처'}</b></div><div>사업자번호·연락처 <b>${esc(c.bizno||c.tel||'-')}</b></div><div>대표자 <b>${esc(c.ceo||'-')}</b></div></div>
-    <div class="sum"><div><small>발행 합계</small><b>${won(d.billed)}원</b></div><div><small>${w} 합계</small><b>${won(d.paid)}원</b></div><div><small>잔액 (미수·미지급)</small><b class="${d.bal>0?'red':''}">${won(d.bal)}원</b></div><div><small>상태</small><b>${d.st}</b></div></div>
+    <div class="sum"><div><small>발행 합계</small><b>${won(d.billed)}원</b></div><div><small>입금·지급 합계</small><b>${won(d.paid)}원</b></div><div><small>잔액 (미수·미지급)</small><b class="${d.bal>0?'red':''}">${won(d.bal)}원</b></div><div><small>상태</small><b>${d.st}</b></div></div>
     <h2>■ 세금계산서·영수증 발급 내역 (${d.invs.length}건)</h2>
     <table><thead><tr><th>발행일</th><th>종류</th><th>품목</th><th class="r">공급가액</th><th class="r">부가세</th><th class="r">합계</th><th>${w} 확인</th></tr></thead><tbody>
     ${d.invs.map(i => { const x = invCheck(i, d.pd, side); return tr([i.date, i.doc||'세금계산서', i.desc||'', N(i.supply), N(i.vat), invTotal(i), x.t], x.ok?'':'no'); }).join('')}
     </tbody><tfoot>${tr(['합계','','',sumBy(d.invs,'supply'),sumBy(d.invs,'vat'),d.billed,''])}</tfoot></table>
-    <h2>■ 통장 ${w} 내역 (${d.vs.length}건)</h2>
-    <table><thead><tr><th>날짜</th><th>계정과목</th><th>거래처(통장 표기)</th><th class="r">${w}</th><th>은행</th><th>비고</th></tr></thead><tbody>
-    ${d.vs.map(v => tr([v.date, v.account||'', v.cname||cName(v.client), N(v.amount), v.wallet||'', [v.desc,v.memo].filter(Boolean).join(' / ')])).join('')}
-    </tbody><tfoot>${tr(['합계','','',d.vsum,'',''])}</tfoot></table>
+    <h2>■ 통장 입금·지급 내역 (${d.vs.length}건)</h2>
+    <table><thead><tr><th>날짜</th><th>계정과목</th><th>거래처(통장 표기)</th><th class="r">입금</th><th class="r">지급</th><th>은행</th><th>비고</th></tr></thead><tbody>
+    ${d.vs.map(v => tr([v.date, v.account||'', v.cname||cName(v.client), v.type==='입금'?N(v.amount):'', v.type==='출금'?N(v.amount):'', v.wallet||'', v.memo||''])).join('')}
+    </tbody><tfoot>${tr(['합계','','',sumBy(d.vs.filter(v=>v.type==='입금'),'amount'),sumBy(d.vs.filter(v=>v.type==='출금'),'amount'),'',''])}</tfoot></table>
     <script>window.onload=()=>{document.title='거래처현황_${esc(c.name).replace(/'/g,'')}_${today()}';window.print()}<\/script></body></html>`;
   const win = window.open('', '_blank'); if(!win){ toast('팝업이 막혀 있어요. 브라우저에서 팝업을 허용해 주세요'); return; }
   win.document.write(html); win.document.close();
@@ -1614,15 +1639,15 @@ function lookXlsx(){
     [`거래처별 발급·${w} 현황`], [],
     ['거래처', c.name, '', '구분', side==='매출'?'매출처':'매입처'],
     ['사업자번호·연락처', c.bizno||c.tel||'', '', '기준일', today()], [],
-    ['발행 합계', `${w} 합계`, '잔액 (미수·미지급)', '상태'], [d.billed, d.paid, d.bal, d.st], [],
+    ['발행 합계', '입금·지급 합계', '잔액 (미수·미지급)', '상태'], [d.billed, d.paid, d.bal, d.st], [],
     [`■ 세금계산서·영수증 발급 내역 (${d.invs.length}건)`],
     ['발행일','종류','품목','공급가액','부가세','합계',`${w} 확인`],
     ...d.invs.map(i => [i.date, i.doc||'세금계산서', i.desc||'', N(i.supply), N(i.vat), invTotal(i), invCheck(i, d.pd, side).t]),
     ['합계','','',sumBy(d.invs,'supply'),sumBy(d.invs,'vat'),d.billed,''], [],
-    [`■ 통장 ${w} 내역 (${d.vs.length}건)`],
-    ['날짜','계정과목','거래처(통장 표기)',w,'은행','비고'],
-    ...d.vs.map(v => [v.date, v.account||'', v.cname||cName(v.client), N(v.amount), v.wallet||'', [v.desc,v.memo].filter(Boolean).join(' / ')]),
-    ['합계','','',d.vsum,'','']];
+    [`■ 통장 입금·지급 내역 (${d.vs.length}건)`],
+    ['날짜','계정과목','거래처(통장 표기)','입금','지급','은행','비고'],
+    ...d.vs.map(v => [v.date, v.account||'', v.cname||cName(v.client), v.type==='입금'?N(v.amount):'', v.type==='출금'?N(v.amount):'', v.wallet||'', v.memo||'']),
+    ['합계','','',sumBy(d.vs.filter(v=>v.type==='입금'),'amount'),sumBy(d.vs.filter(v=>v.type==='출금'),'amount'),'','']];
   const ws = XLSX.utils.aoa_to_sheet(A);
   ws['!cols'] = [{wch:14},{wch:14},{wch:30},{wch:14},{wch:12},{wch:14},{wch:22}];
   Object.keys(ws).forEach(k => { const cell = ws[k]; if(cell && typeof cell.v==='number') cell.z = '#,##0'; });
