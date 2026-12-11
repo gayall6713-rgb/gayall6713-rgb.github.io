@@ -1,0 +1,586 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>월드네트웍스 카드매출 관리</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<style>
+*{box-sizing:border-box}
+body{margin:0;font-family:"맑은 고딕","Malgun Gothic",sans-serif;background:#f3f5f9;color:#222;font-size:15px}
+header{background:#1f3864;color:#fff;display:flex;align-items:center;gap:16px;padding:12px 22px;position:sticky;top:0;z-index:5}
+header h1{font-size:19px;margin:0;white-space:nowrap}
+nav{display:flex;gap:4px;flex-wrap:wrap}
+nav button{background:none;border:0;color:#cfd8ea;font-size:15px;padding:8px 14px;border-radius:6px;cursor:pointer;font-family:inherit}
+nav button.on,nav button:hover{background:#2f4f8a;color:#fff}
+header .right{margin-left:auto;display:flex;gap:6px}
+main{max-width:1300px;margin:0 auto;padding:20px}
+h2.title{margin:4px 0 16px;font-size:21px}
+.btn{border:1px solid #c9d1de;background:#fff;border-radius:6px;padding:7px 13px;font-size:14px;cursor:pointer;font-family:inherit}
+.btn:hover{background:#eef2f8}
+.btn.pri{background:#2563c9;border-color:#2563c9;color:#fff}.btn.pri:hover{background:#1d51a6}
+.btn.green{background:#15803d;border-color:#15803d;color:#fff}
+.btn.red{color:#b91c1c;border-color:#efc4c4}
+.btn.sm{padding:3px 8px;font-size:13px}
+.btn.big{padding:10px 18px;font-size:15px;font-weight:700}
+header .btn{background:#2f4f8a;border-color:#3d5fa0;color:#fff}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;margin-bottom:18px}
+.card{background:#fff;border-radius:10px;padding:14px 16px;box-shadow:0 1px 3px rgba(0,0,0,.07)}
+.card .l{color:#666;font-size:13px}.card .v{font-size:22px;font-weight:700;margin-top:4px}
+.card.red .v{color:#c62828}.card.green .v{color:#15803d}.card.orange .v{color:#c2410c}
+.panel{background:#fff;border-radius:10px;padding:16px 18px;box-shadow:0 1px 3px rgba(0,0,0,.07);margin-bottom:16px}
+.panel h3{margin:0 0 12px;font-size:16px}
+.bigbtns{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px;margin-bottom:18px}
+.bigbtns button{background:#fff;border:2px solid #d5deec;border-radius:12px;padding:18px;font-size:17px;font-weight:700;cursor:pointer;font-family:inherit;text-align:left}
+.bigbtns button small{display:block;font-weight:400;color:#666;font-size:13px;margin-top:6px}
+.bigbtns button:hover{border-color:#2563c9;background:#f5f9ff}
+.bar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:12px}
+.grow{flex:1}
+input,select,textarea{font-family:inherit;font-size:14px;padding:6px 8px;border:1px solid #c9d1de;border-radius:6px;background:#fff}
+.tw{overflow-x:auto;background:#fff;border-radius:10px;box-shadow:0 1px 3px rgba(0,0,0,.07)}
+table{border-collapse:collapse;width:100%}
+th,td{padding:8px 10px;border-bottom:1px solid #edf0f5;text-align:left;white-space:nowrap;font-size:14px}
+th{background:#f6f8fb;font-weight:700;color:#444;position:sticky;top:0}
+td.n,th.n{text-align:right}
+tr.cancel td{color:#999;text-decoration:line-through}
+tfoot td{font-weight:700;background:#f6f8fb}
+.tag{display:inline-block;padding:2px 8px;border-radius:10px;font-size:12px;font-weight:700}
+.t-green{background:#dcfce7;color:#166534}.t-red{background:#fee2e2;color:#991b1b}.t-orange{background:#ffedd5;color:#9a3412}.t-gray{background:#eceff3;color:#555}.t-blue{background:#dbeafe;color:#1e40af}
+.empty{background:#fff;border-radius:10px;padding:40px;text-align:center;color:#777}
+.hint{color:#666;font-size:13px;margin:8px 0 0}
+.alert{border-radius:10px;padding:12px 16px;margin-bottom:12px;font-size:14px}
+.alert.warn{background:#fff7ed;border:1px solid #fed7aa}
+.alert.bad{background:#fef2f2;border:1px solid #fecaca}
+.alert.ok{background:#f0fdf4;border:1px solid #bbf7d0}
+.tabs{display:flex;gap:6px;margin-bottom:14px;flex-wrap:wrap}
+.tabs button{border:1px solid #c9d1de;background:#fff;padding:7px 14px;border-radius:20px;cursor:pointer;font-family:inherit;font-size:14px}
+.tabs button.on{background:#1f3864;color:#fff;border-color:#1f3864}
+.mbg{position:fixed;inset:0;background:rgba(0,0,0,.4);display:flex;align-items:flex-start;justify-content:center;z-index:20;padding:40px 10px;overflow:auto}
+.modal{background:#fff;border-radius:12px;padding:20px 22px;width:640px;max-width:100%}
+.modal h3{margin:0 0 14px}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px 14px}
+.grid2 label{display:flex;flex-direction:column;gap:4px;font-size:13px;color:#555}
+.grid2 label.full{grid-column:1/-1}
+.mfoot{display:flex;justify-content:flex-end;gap:8px;margin-top:16px}
+.qrow{display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end}
+.qrow label{display:flex;flex-direction:column;gap:4px;font-size:13px;color:#555}
+.steps li{margin-bottom:8px;line-height:1.6}
+a.link{color:#2563c9;cursor:pointer;text-decoration:underline}
+.toast{position:fixed;bottom:24px;left:50%;transform:translateX(-50%);background:#1f2937;color:#fff;padding:10px 18px;border-radius:8px;z-index:30;font-size:14px}
+@media print{header,.bar,.tabs,.btn,.noprint{display:none!important}body{background:#fff}.tw,.panel,.card{box-shadow:none}}
+
+/* 업무관리 시트 스타일 */
+body.embed{background:#f3f5f8}
+body.embed header{position:static;padding:6px 10px;background:#fff;border-bottom:2px solid #1e3a6e}
+body.embed header h1{display:none}
+body.embed nav button{color:#1e3a6e;font-weight:600}
+body.embed nav button.on,body.embed nav button:hover{background:#e8eef7;color:#1e3a6e}
+body.embed header .btn{background:#fff;color:#1e3a6e;border-color:#c7d2e3}
+body.embed header .right button:nth-child(2),body.embed header .right button:nth-child(3){display:none}
+body.embed main{max-width:none;padding:14px 10px}
+th{background:#3d5a80;color:#fff}
+tbody tr:nth-child(even) td{background:#f7f8fa}
+tfoot td{background:#dce6f2;font-weight:800}
+.cards{gap:0;border:1px solid #1e3a6e;background:#fff}
+.card{border-radius:0;box-shadow:none;padding:0;text-align:center;background:#e8eef7;border-right:1px solid #c7d2e3}
+.card:last-child{border-right:0}
+.card .l{background:#1e3a6e;color:#fff;font-weight:700;padding:7px 6px}
+.card .v{padding:12px 6px;margin:0;font-size:21px;font-weight:800;color:#13294b}
+.card.red .v{color:#c62828}.card.green .v{color:#1b5e20}.card.orange .v{color:#b45309}
+.tw,.panel{border-radius:0;box-shadow:none}
+.btn.pri{background:#1e3a6e;border-color:#1e3a6e}
+.bar input,.bar select,.qrow input,.qrow select,.grid2 input,.grid2 select,.grid2 textarea{background:#fff8d6;border:1px solid #e6d58a;border-bottom:2px solid #e0b400;border-radius:4px}
+.modal h3{background:#1e3a6e;color:#fff;margin:-20px -22px 14px;padding:14px 22px;border-radius:12px 12px 0 0}
+</style>
+</head>
+<body>
+<script>try{ if(window.parent!==window && window.parent.csGet) document.body.classList.add('embed'); }catch(e){}</script>
+<header>
+  <h1>💳 카드매출 관리</h1>
+  <nav id="nav">
+    <button data-v="home">홈</button>
+    <button data-v="list">카드매출 목록</button>
+    <button data-v="import">자료 가져오기</button>
+    <button data-v="pay">입금 대조</button>
+    <button data-v="sum">월별·부가세</button>
+    <button data-v="guide">자료 받는 법</button>
+  </nav>
+  <div class="right">
+    <button class="btn" onclick="exportXlsx()">📊 엑셀 내보내기</button>
+    <button class="btn" onclick="backup()">💾 백업 저장</button>
+    <button class="btn" onclick="document.getElementById('restoreFile').click()">📂 백업 불러오기</button>
+    <input type="file" id="restoreFile" accept=".json" style="display:none" onchange="restore(this)">
+  </div>
+</header>
+<main id="app"></main>
+<div id="modalRoot"></div>
+
+<script>
+/* ===== 저장 ===== */
+const KEY = 'wn_cardsales_v1';
+const CARDS = ['KB국민','신한','삼성','현대','롯데','BC','하나','우리','NH농협','기타'];
+let db = load();
+function blank(){ return {sales:[], imports:[], settings:{payDays:3, lastBackup:''}}; }
+// 업무관리 안에서 열리면 업무관리 DB(구글 드라이브 '업무_카드매출')를 씀
+function hostWin(){ try { return (window.parent && window.parent !== window && window.parent.csGet) ? window.parent : null; } catch(e){ return null; } }
+function load(){
+  const HOST = hostWin(); if(HOST){ try { return Object.assign(blank(), JSON.parse(JSON.stringify(HOST.csGet()))); } catch(e){} }
+  try { const s = localStorage.getItem(KEY); if(s){ const d = JSON.parse(s); return Object.assign(blank(), d); } } catch(e){}
+  return blank();
+}
+function save(){
+  const HOST = hostWin(); if(HOST){ try { HOST.csPut(JSON.parse(JSON.stringify(db))); return; } catch(e){ toast('⚠️ 업무관리에 저장하지 못했어요: ' + e.message); return; } }
+  try { localStorage.setItem(KEY, JSON.stringify(db)); } catch(e){ toast('⚠️ 저장에 실패했어요. 백업 저장을 눌러 파일로 남겨 두세요.'); }
+}
+
+/* ===== 도구 ===== */
+const $ = id => document.getElementById(id);
+const esc = s => String(s==null?'':s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const N = v => { if(typeof v==='number') return v; const s = String(v==null?'':v).replace(/[^0-9.\-]/g,''); const n = parseFloat(s); return isNaN(n)?0:n; };
+const won = n => (Math.round(N(n))||0).toLocaleString('ko-KR');
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2,7);
+const pad = n => String(n).padStart(2,'0');
+const fmtD = d => `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
+const today = () => fmtD(new Date());
+const addDays = (s,n) => { const d = new Date(s+'T00:00:00'); if(isNaN(d)) return ''; d.setDate(d.getDate()+n); return fmtD(d); };
+const daysBetween = (a,b) => Math.round((new Date(b+'T00:00:00') - new Date(a+'T00:00:00'))/86400000);
+const ym = s => (s||'').slice(0,7);
+function parseDate(v){
+  if(v==null || v==='') return '';
+  if(typeof v==='number' && v>20000 && v<80000){ const d = new Date(Math.round((v-25569)*86400000)); return `${d.getUTCFullYear()}-${pad(d.getUTCMonth()+1)}-${pad(d.getUTCDate())}`; }
+  if(v instanceof Date && !isNaN(v)) return fmtD(v);
+  const s = String(v).trim();
+  let m = s.match(/(\d{4})[.\-\/년\s]+(\d{1,2})[.\-\/월\s]+(\d{1,2})/);
+  if(m) return `${m[1]}-${pad(m[2])}-${pad(m[3])}`;
+  m = s.match(/^(\d{4})(\d{2})(\d{2})/);
+  if(m) return `${m[1]}-${m[2]}-${m[3]}`;
+  m = s.match(/^(\d{2})[.\-\/](\d{1,2})[.\-\/](\d{1,2})/);
+  if(m) return `20${m[1]}-${pad(m[2])}-${pad(m[3])}`;
+  return '';
+}
+function toast(msg){ const t = document.createElement('div'); t.className='toast'; t.textContent=msg; document.body.appendChild(t); setTimeout(()=>t.remove(), 2600); }
+const card = (l,v,cls='') => `<div class="card ${cls}"><div class="l">${l}</div><div class="v">${v}</div></div>`;
+
+/* 금액 계산: 합계(부가세 포함) → 공급가액·부가세 */
+const supplyOf = t => Math.round(N(t)/1.1);
+const vatOf = t => N(t) - supplyOf(t);
+const active = s => s.status !== '취소';
+function feeOf(s){ if(s.fee!=='' && s.fee!=null) return N(s.fee); if(s.paidAmt!=='' && s.paidAmt!=null && s.paidDate) return N(s.amount)-N(s.paidAmt); return 0; }
+function payState(s){
+  if(!active(s)) return 'cancel';
+  if(s.paidDate) return 'paid';
+  if(s.dueDate && s.dueDate < today()) return 'late';
+  return 'wait';
+}
+const PAYTAG = {paid:'<span class="tag t-green">입금완료</span>', wait:'<span class="tag t-blue">입금대기</span>', late:'<span class="tag t-red">입금지연</span>', cancel:'<span class="tag t-gray">취소</span>'};
+
+/* ===== 화면 전환 ===== */
+let view = 'home';
+const F = {from:'', to:'', card:'', state:'', q:''};
+(function initF(){ const d = new Date(); F.from = `${d.getFullYear()}-${pad(d.getMonth()+1)}-01`; F.to = today(); })();
+function go(v){ view = v; render(); window.scrollTo(0,0); }
+$('nav').addEventListener('click', e => { const b = e.target.closest('button'); if(b) go(b.dataset.v); });
+function render(){
+  document.querySelectorAll('#nav button').forEach(b => b.classList.toggle('on', b.dataset.v===view));
+  $('app').innerHTML = ({home:vHome, list:vList, import:vImport, pay:vPay, sum:vSum, guide:vGuide})[view]();
+}
+
+/* ===== 홈 ===== */
+function lastImport(kind){ const r = db.imports.filter(i => i.kind===kind).sort((a,b)=> a.at<b.at?1:-1)[0]; return r ? r.at.slice(0,10) : ''; }
+function vHome(){
+  const m = ym(today());
+  const mon = db.sales.filter(s => active(s) && ym(s.date)===m);
+  const wait = db.sales.filter(s => ['wait','late'].includes(payState(s)));
+  const late = db.sales.filter(s => payState(s)==='late');
+  const feeM = db.sales.filter(s => active(s) && s.paidDate && ym(s.paidDate)===m).reduce((a,s)=>a+feeOf(s),0);
+  const dup = db.sales.filter(s => active(s) && s.invoice==='발행');
+  let h = `<h2 class="title">${m.replace('-','년 ')}월 카드매출</h2>`;
+  if(!db.sales.length) h += `<div class="alert warn">아직 자료가 없어요. <b>[자료 가져오기]</b>에서 여신금융협회 엑셀을 넣거나, <a class="link" onclick="demo()">예시 자료 넣어 보기</a>로 화면을 먼저 둘러보세요.</div>`;
+  // 알림
+  const la = lastImport('승인'), lp = lastImport('입금');
+  const old = s => !s || daysBetween(s, today()) > 31;
+  if(db.sales.length && (old(la) || old(lp))) h += `<div class="alert warn">📥 여신금융협회 자료를 받은 지 한 달이 넘었어요 (승인내역 ${la||'없음'} / 입금내역 ${lp||'없음'}). 협회 사이트는 승인·입금 내역을 6개월까지만 보여 주니 이번 달 자료를 받아 두세요. <a class="link" onclick="go('guide')">받는 법 보기</a></div>`;
+  if(late.length) h += `<div class="alert bad">⏰ 입금 예정일이 지났는데 안 들어온 카드매출이 <b>${late.length}건 (${won(late.reduce((a,s)=>a+N(s.amount),0))}원)</b> 있어요. <a class="link" onclick="F.state='late';F.from='';F.to='';go('list')">확인하기</a></div>`;
+  if(dup.length) h += `<div class="alert bad">⚠️ 카드결제를 받았는데 세금계산서도 발행했다고 표시된 건이 <b>${dup.length}건</b> 있어요. 매출이 두 번 신고되지 않게 확인해 주세요. <a class="link" onclick="F.state='dup';F.from='';F.to='';go('list')">확인하기</a></div>`;
+  const nd = db.sales.filter(s=>s.src==='예시').length;
+  if(nd) h += `<div class="alert warn">지금 예시 자료 ${nd}건이 들어 있어요. 둘러보셨으면 <a class="link" onclick="if(confirm('예시 자료를 모두 지울까요?')){db.sales=db.sales.filter(s=>s.src!=='예시');save();render();}">예시 자료 모두 지우기</a>를 눌러 주세요.</div>`;
+  const vd = vatDeadline();
+  h += `<div class="alert ok">🗓️ 다음 부가세 신고: <b>${vd.name}</b> — ${vd.due}까지 (대상 기간 ${vd.from} ~ ${vd.to}). <a class="link" onclick="go('sum')">카드매출 집계 보기</a></div>`;
+  h += `<div class="cards">
+    ${card('이번 달 카드매출 (합계)', won(mon.reduce((a,s)=>a+N(s.amount),0))+'원')}
+    ${card('이번 달 건수', mon.length+'건')}
+    ${card('입금 대기 (받을 돈)', won(wait.reduce((a,s)=>a+N(s.amount),0))+'원', wait.length?'orange':'')}
+    ${card('이번 달 카드 수수료', won(feeM)+'원')}
+  </div>
+  <div class="bigbtns">
+    <button onclick="editSale()">➕ 카드매출 직접 입력<small>단말기 영수증 보고 한 건씩 넣기</small></button>
+    <button onclick="go('import')">📥 여신협회 엑셀 넣기<small>승인내역·입금내역 파일 그대로</small></button>
+    <button onclick="go('pay')">🔍 입금 대조<small>안 들어온 돈, 수수료 확인</small></button>
+    <button onclick="go('sum')">🧾 부가세 신고용 집계<small>월별·분기별 합계</small></button>
+  </div>`;
+  const recent = db.sales.slice().sort((a,b)=> a.date<b.date?1:-1).slice(0,8);
+  if(recent.length) h += `<div class="panel"><h3>최근 카드매출</h3>${saleTable(recent, false)}</div>`;
+  return h;
+}
+function vatDeadline(){
+  const t = today(), y = +t.slice(0,4), md = t.slice(5);
+  const P = [
+    {name:`${y-1}년 2기 확정`, from:`${y-1}-07-01`, to:`${y-1}-12-31`, due:`${y}-01-25`},
+    {name:`${y}년 1기 예정`, from:`${y}-01-01`, to:`${y}-03-31`, due:`${y}-04-25`},
+    {name:`${y}년 1기 확정`, from:`${y}-04-01`, to:`${y}-06-30`, due:`${y}-07-25`},
+    {name:`${y}년 2기 예정`, from:`${y}-07-01`, to:`${y}-09-30`, due:`${y}-10-25`},
+    {name:`${y}년 2기 확정`, from:`${y}-10-01`, to:`${y}-12-31`, due:`${y+1}-01-25`}];
+  return P.find(p => p.due >= t);
+}
+
+/* ===== 목록 ===== */
+function filtered(){
+  return db.sales.filter(s => {
+    if(F.from && s.date < F.from) return false;
+    if(F.to && s.date > F.to) return false;
+    if(F.card && s.card !== F.card) return false;
+    if(F.state==='dup'){ if(!(active(s) && s.invoice==='발행')) return false; }
+    else if(F.state && payState(s)!==F.state) return false;
+    if(F.q){ const q = F.q.toLowerCase(); if(!`${s.client} ${s.site} ${s.apprNo} ${s.memo}`.toLowerCase().includes(q)) return false; }
+    return true;
+  }).sort((a,b)=> a.date<b.date?1:a.date>b.date?-1:0);
+}
+function vList(){
+  const rows = filtered();
+  return `<h2 class="title">카드매출 목록</h2>
+  <div class="bar">
+    <input type="date" value="${F.from}" onchange="F.from=this.value;render()"> ~ <input type="date" value="${F.to}" onchange="F.to=this.value;render()">
+    <button class="btn sm" onclick="F.from='';F.to='';render()">전체 기간</button>
+    <select onchange="F.card=this.value;render()"><option value="">카드사 전체</option>${CARDS.map(c=>`<option${F.card===c?' selected':''}>${c}</option>`).join('')}</select>
+    <select onchange="F.state=this.value;render()">
+      ${[['','상태 전체'],['wait','입금대기'],['late','입금지연'],['paid','입금완료'],['cancel','취소'],['dup','세금계산서 중복 의심']].map(([v,l])=>`<option value="${v}"${F.state===v?' selected':''}>${l}</option>`).join('')}
+    </select>
+    <input placeholder="거래처·현장·승인번호 검색" value="${esc(F.q)}" onchange="F.q=this.value;render()" style="width:200px">
+    <span class="grow"></span>
+    <button class="btn" onclick="window.print()">🖨️ 인쇄</button>
+    <button class="btn pri big" onclick="editSale()">➕ 카드매출 입력</button>
+  </div>
+  ${rows.length ? saleTable(rows, true) : '<div class="empty">조건에 맞는 카드매출이 없어요.</div>'}
+  <p class="hint">공급가액·부가세는 결제 합계를 1.1로 나눠 자동 계산해요. 수수료는 입금액을 넣으면 (승인금액 − 입금액)으로 자동 계산돼요.</p>`;
+}
+function saleTable(rows, withFoot){
+  const act = rows.filter(active);
+  const T = k => act.reduce((a,s)=>a+k(s),0);
+  return `<div class="tw"><table><thead><tr>
+    <th>승인일</th><th>카드사</th><th>승인번호</th><th>거래처</th><th>현장</th>
+    <th class="n">공급가액</th><th class="n">부가세</th><th class="n">합계</th>
+    <th>입금예정</th><th>입금일</th><th class="n">입금액</th><th class="n">수수료</th><th>상태</th><th>세금계산서</th><th class="noprint"></th>
+  </tr></thead><tbody>
+  ${rows.map(s => `<tr class="${active(s)?'':'cancel'}">
+    <td>${esc(s.date)}</td><td>${esc(s.card)}</td><td>${esc(s.apprNo)}</td><td>${esc(s.client)}</td><td>${esc(s.site)}</td>
+    <td class="n">${won(supplyOf(s.amount))}</td><td class="n">${won(vatOf(s.amount))}</td><td class="n"><b>${won(s.amount)}</b></td>
+    <td>${esc(s.dueDate)}</td><td>${esc(s.paidDate)}</td><td class="n">${s.paidDate?won(s.paidAmt):''}</td><td class="n">${s.paidDate||s.fee?won(feeOf(s)):''}</td>
+    <td>${PAYTAG[payState(s)]}</td>
+    <td>${s.invoice==='발행' && active(s) ? '<span class="tag t-red">발행(중복?)</span>' : '<span class="tag t-gray">미발행</span>'}</td>
+    <td class="noprint">${active(s)&&!s.paidDate?`<button class="btn sm green" onclick="quickPaid('${s.id}')">입금</button>`:''}<button class="btn sm" onclick="editSale('${s.id}')">수정</button><button class="btn sm red" onclick="delSale('${s.id}')">삭제</button></td>
+  </tr>`).join('')}
+  </tbody>${withFoot?`<tfoot><tr><td colspan="5">합계 ${act.length}건 (취소 제외)</td>
+    <td class="n">${won(T(s=>supplyOf(s.amount)))}</td><td class="n">${won(T(s=>vatOf(s.amount)))}</td><td class="n">${won(T(s=>N(s.amount)))}</td>
+    <td></td><td></td><td class="n">${won(T(s=>s.paidDate?N(s.paidAmt):0))}</td><td class="n">${won(T(feeOf))}</td><td colspan="3"></td></tr></tfoot>`:''}</table></div>`;
+}
+
+/* ===== 입력·수정 ===== */
+function modal(html){ $('modalRoot').innerHTML = `<div class="mbg" onclick="if(event.target===this)closeM()"><div class="modal">${html}</div></div>`; }
+function closeM(){ $('modalRoot').innerHTML=''; }
+function editSale(id){
+  const s = id ? db.sales.find(x=>x.id===id) : {date:today(), card:'', apprNo:'', client:'', site:'', amount:'', dueDate:'', paidDate:'', paidAmt:'', fee:'', status:'승인', invoice:'미발행', memo:''};
+  modal(`<h3>${id?'카드매출 수정':'카드매출 입력'}</h3>
+  <div class="grid2">
+    <label>승인일 *<input type="date" id="f_date" value="${esc(s.date)}" onchange="if(!$('f_due').dataset.touched)$('f_due').value=addDays(this.value,db.settings.payDays)"></label>
+    <label>카드사<select id="f_card"><option value=""></option>${CARDS.map(c=>`<option${s.card===c?' selected':''}>${c}</option>`).join('')}</select></label>
+    <label>승인번호<input id="f_appr" value="${esc(s.apprNo)}"></label>
+    <label>결제 합계 (부가세 포함) *<input id="f_amt" value="${s.amount!==''?won(s.amount):''}" oninput="calcM()" inputmode="numeric"></label>
+    <label class="full" id="f_calc" style="color:#2563c9;font-weight:700"></label>
+    <label>거래처 (결제한 분)<input id="f_client" value="${esc(s.client)}"></label>
+    <label>현장<input id="f_site" value="${esc(s.site)}"></label>
+    <label>입금 예정일<input type="date" id="f_due" value="${esc(s.dueDate || addDays(s.date, db.settings.payDays))}" oninput="this.dataset.touched=1"></label>
+    <label>상태<select id="f_status"><option${s.status==='승인'?' selected':''}>승인</option><option${s.status==='취소'?' selected':''}>취소</option></select></label>
+    <label>입금일<input type="date" id="f_paid" value="${esc(s.paidDate)}"></label>
+    <label>입금액 (수수료 빠진 금액)<input id="f_pamt" value="${s.paidAmt!==''&&s.paidAmt!=null?won(s.paidAmt):''}" inputmode="numeric"></label>
+    <label>세금계산서도 발행했나요?<select id="f_inv"><option${s.invoice!=='발행'?' selected':''}>미발행</option><option${s.invoice==='발행'?' selected':''}>발행</option></select></label>
+    <label>비고<input id="f_memo" value="${esc(s.memo)}"></label>
+  </div>
+  <p class="hint">카드로 받은 건은 보통 세금계산서를 따로 발행하지 않아요. 둘 다 했다면 '발행'으로 표시해 두고 세무사님과 확인하세요.</p>
+  <div class="mfoot"><button class="btn" onclick="closeM()">취소</button><button class="btn pri big" id="mSave" onclick="saveSale('${id||''}')">저장</button></div>`);
+  calcM();
+}
+function calcM(){ const a = N($('f_amt').value); $('f_calc').textContent = a ? `→ 공급가액 ${won(supplyOf(a))}원 + 부가세 ${won(vatOf(a))}원` : ''; }
+function saveSale(id){
+  const v = k => $(k).value.trim();
+  if(!v('f_date') || !N(v('f_amt'))){ toast('승인일과 결제 합계는 꼭 넣어 주세요.'); return; }
+  const o = {date:v('f_date'), card:v('f_card'), apprNo:v('f_appr'), client:v('f_client'), site:v('f_site'), amount:N(v('f_amt')),
+    dueDate:v('f_due'), paidDate:v('f_paid'), paidAmt:v('f_pamt')===''?'':N(v('f_pamt')), status:v('f_status'), invoice:v('f_inv'), memo:v('f_memo')};
+  if(o.paidDate && o.paidAmt==='') o.paidAmt = o.amount;
+  if(id){ const s = db.sales.find(x=>x.id===id); Object.assign(s, o); s.fee=''; }
+  else db.sales.push(Object.assign({id:uid(), fee:'', src:'직접'}, o));
+  save(); closeM(); render(); toast('저장했어요.');
+}
+function delSale(id){ if(!confirm('이 카드매출을 삭제할까요?')) return; db.sales = db.sales.filter(s=>s.id!==id); save(); render(); }
+function quickPaid(id){
+  const s = db.sales.find(x=>x.id===id);
+  modal(`<h3>입금 처리 — ${esc(s.date)} ${esc(s.card)} ${won(s.amount)}원</h3>
+  <div class="grid2"><label>입금일<input type="date" id="q_d" value="${today()}"></label>
+  <label>통장에 들어온 금액<input id="q_a" value="${won(s.amount)}" inputmode="numeric"></label></div>
+  <p class="hint">들어온 금액을 넣으면 차이가 수수료로 자동 계산돼요.</p>
+  <div class="mfoot"><button class="btn" onclick="closeM()">취소</button><button class="btn green big" onclick="(function(){const s=db.sales.find(x=>x.id==='${id}');s.paidDate=$('q_d').value;s.paidAmt=N($('q_a').value);s.fee='';save();closeM();render();toast('입금 처리했어요.');})()">입금 처리</button></div>`);
+}
+
+/* ===== 자료 가져오기 ===== */
+const IMP = {rows:null, fname:'', hdr:0, kind:'승인', c:{}, preview:null};
+const KW = {
+  date:['승인일자','승인일','거래일자','거래일','매출일자','매출일'],
+  card:['카드사','매입사','발급사','카드사명'],
+  appr:['승인번호'],
+  amount:['승인금액','거래금액','매출금액','이용금액','금액'],
+  status:['승인구분','거래구분','구분','취소'],
+  paidDate:['입금일자','입금일','지급일자','지급일','입금예정일'],
+  paidAmt:['입금액','지급액','입금금액','실입금액','지급금액'],
+  fee:['수수료','가맹점수수료'],
+  saleAmt:['매출금액','매입금액','승인금액','거래금액']
+};
+function vImport(){
+  let h = `<h2 class="title">자료 가져오기</h2>
+  <section class="panel"><h3>① 어떤 파일인가요?</h3>
+    <div class="bar">
+      <label><input type="radio" name="ik" ${IMP.kind==='승인'?'checked':''} onchange="IMP.kind='승인';impDetect();render()"> <b>승인내역</b> (카드 결제된 목록)</label>
+      <label><input type="radio" name="ik" ${IMP.kind==='입금'?'checked':''} onchange="IMP.kind='입금';impDetect();render()"> <b>입금내역</b> (카드사가 통장에 넣어 준 목록)</label>
+    </div>
+    <div class="bar"><button class="btn pri big" onclick="$('impFile').click()">📂 엑셀 파일 고르기</button>
+      <input type="file" id="impFile" accept=".xls,.xlsx,.csv" style="display:none" onchange="impFile(this)">
+      ${IMP.rows?`<span>📄 <b>${esc(IMP.fname)}</b> (${IMP.rows.length}줄)</span> <button class="btn sm" onclick="IMP.rows=null;IMP.preview=null;render()">다시 고르기</button>`:''}
+    </div>
+    <p class="hint">여신금융협회 '가맹점 매출거래정보 통합조회'에서 기간을 정해 엑셀로 내려받은 파일을 그대로 고르면 돼요. 받는 순서는 <a class="link" onclick="go('guide')">자료 받는 법</a>에 있어요.</p>
+  </section>`;
+  if(!IMP.rows) return h + importHistory();
+  const hdr = IMP.rows[IMP.hdr] || [];
+  const opts = k => `<option value="-1">(없음)</option>` + hdr.map((c,i)=>`<option value="${i}"${IMP.c[k]===i?' selected':''}>${esc(c).slice(0,16)}</option>`).join('');
+  const fields = IMP.kind==='승인'
+    ? [['date','승인일'],['card','카드사'],['appr','승인번호'],['amount','승인금액'],['status','승인/취소 구분']]
+    : [['paidDate','입금일'],['card','카드사'],['appr','승인번호'],['saleAmt','매출(승인)금액'],['paidAmt','입금액'],['fee','수수료'],['date','승인일']];
+  const sample = IMP.rows.slice(IMP.hdr, IMP.hdr+6);
+  const nc = Math.max(...sample.map(r=>r.length));
+  const mark = Object.values(IMP.c);
+  h += `<section class="panel"><h3>② 칸 확인 <small style="font-weight:400;color:#888">— 자동으로 찾아 뒀어요. 틀리면 바꿔 주세요</small></h3>
+    <div class="qrow" style="margin-bottom:12px">
+      <label>제목 줄<input type="number" min="1" style="width:70px" value="${IMP.hdr+1}" onchange="IMP.hdr=Math.max(0,(+this.value||1)-1);impDetect(true);render()"></label>
+      ${fields.map(([k,l])=>`<label>${l}<select onchange="IMP.c['${k}']=+this.value;IMP.preview=null;render()">${opts(k)}</select></label>`).join('')}
+      <button class="btn pri big" onclick="impBuild()">③ 미리보기</button>
+    </div>
+    <div class="tw"><table><tbody>${sample.map((r,ri)=>`<tr>${Array.from({length:nc},(_,i)=>`<td style="${ri===0?'font-weight:700;background:#f6f8fb;':''}${mark.includes(i)?'background:#e9f1fd;':''}font-size:13px">${esc(r[i]).slice(0,20)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>
+    <p class="hint">파란 칸이 지금 고른 칸이에요.</p></section>`;
+  if(IMP.preview){
+    const P = IMP.preview;
+    h += `<section class="panel"><h3>④ 미리보기</h3>`;
+    if(IMP.kind==='승인') h += `<div class="cards">${card('새로 들어갈 승인', P.add.length+'건','green')}${card('취소로 바뀔 건', P.cancel.length+'건','orange')}${card('이미 있어서 건너뜀', P.skip+'건')}${card('읽지 못한 줄', P.bad+'건', P.bad?'red':'')}</div>`;
+    else h += `<div class="cards">${card('입금 처리될 건', P.match.length+'건','green')}${card('입금액 합계', won(P.match.reduce((a,m)=>a+m.paidAmt,0))+'원')}${card('수수료 합계', won(P.match.reduce((a,m)=>a+m.fee,0))+'원')}${card('짝을 못 찾은 건', P.miss.length+'건', P.miss.length?'orange':'')}</div>
+      ${P.miss.length?`<p class="hint">짝을 못 찾은 입금은 승인내역을 아직 안 넣었거나 승인번호가 다른 경우예요. 승인내역을 먼저 가져온 뒤 다시 넣어 보세요.</p>`:''}`;
+    h += `<div class="bar"><span class="grow"></span><button class="btn green big" onclick="impApply()">✅ 장부에 넣기</button></div></section>`;
+  }
+  return h;
+}
+function importHistory(){
+  if(!db.imports.length) return '';
+  return `<section class="panel"><h3>가져오기 기록</h3><div class="tw"><table><thead><tr><th>가져온 날</th><th>종류</th><th>파일</th><th class="n">반영 건수</th></tr></thead><tbody>
+  ${db.imports.slice().reverse().slice(0,15).map(i=>`<tr><td>${esc(i.at.replace('T',' ').slice(0,16))}</td><td>${esc(i.kind)}내역</td><td>${esc(i.file)}</td><td class="n">${i.n}</td></tr>`).join('')}</tbody></table></div></section>`;
+}
+function impFile(inp){
+  const f = inp.files[0]; if(!f) return;
+  if(typeof XLSX==='undefined'){ toast('엑셀 읽기 도구를 불러오지 못했어요. 인터넷 연결을 확인해 주세요.'); return; }
+  const rd = new FileReader();
+  rd.onload = e => {
+    try{
+      const wb = XLSX.read(new Uint8Array(e.target.result), {type:'array', cellDates:false});
+      const ws = wb.Sheets[wb.SheetNames[0]];
+      IMP.rows = XLSX.utils.sheet_to_json(ws, {header:1, raw:true, defval:''}).map(r => r.map(c => typeof c==='string'?c.trim():c));
+      IMP.fname = f.name; IMP.preview = null;
+      const txt = IMP.rows.slice(0,15).map(r=>r.join(' ')).join(' ');
+      if(/입금|지급/.test(txt) && /입금액|지급액|입금금액/.test(txt)) IMP.kind='입금';
+      else if(/승인/.test(txt)) IMP.kind='승인';
+      impDetect(); render();
+    }catch(err){ toast('파일을 읽지 못했어요: '+err.message); }
+  };
+  rd.readAsArrayBuffer(f); inp.value='';
+}
+function impDetect(keepHdr){
+  if(!IMP.rows) return;
+  if(!keepHdr){
+    let best=0, bi=0;
+    IMP.rows.slice(0,20).forEach((r,i)=>{ const sc = r.filter(c => Object.values(KW).flat().some(k => String(c).replace(/\s/g,'').includes(k))).length; if(sc>best){best=sc;bi=i;} });
+    IMP.hdr = bi;
+  }
+  const hdr = (IMP.rows[IMP.hdr]||[]).map(c=>String(c).replace(/\s/g,''));
+  const find = (keys, not=[]) => { for(const k of keys){ const i = hdr.findIndex((h,ix)=> h===k && !not.includes(ix)); if(i>=0) return i; } for(const k of keys){ const i = hdr.findIndex((h,ix)=> h.includes(k) && !not.includes(ix)); if(i>=0) return i; } return -1; };
+  IMP.c = {};
+  if(IMP.kind==='승인'){
+    IMP.c.date = find(KW.date); IMP.c.card = find(KW.card); IMP.c.appr = find(KW.appr);
+    IMP.c.amount = find(KW.amount, [IMP.c.appr]); IMP.c.status = find(KW.status, [IMP.c.date, IMP.c.appr, IMP.c.amount]);
+  } else {
+    IMP.c.paidDate = find(KW.paidDate); IMP.c.card = find(KW.card); IMP.c.appr = find(KW.appr);
+    IMP.c.paidAmt = find(KW.paidAmt); IMP.c.fee = find(KW.fee); IMP.c.saleAmt = find(KW.saleAmt, [IMP.c.paidAmt, IMP.c.fee]);
+    IMP.c.date = find(KW.date, [IMP.c.paidDate]);
+  }
+  IMP.preview = null;
+}
+function normCard(v){ const s = String(v||''); for(const c of CARDS){ const k = c.replace('NH',''); if(s.includes(k)) return c; } if(/국민|KB/i.test(s)) return 'KB국민'; if(/비씨|BC/i.test(s)) return 'BC'; if(/농협/.test(s)) return 'NH농협'; return s ? '기타' : ''; }
+const cell = (r,k) => IMP.c[k]>=0 ? r[IMP.c[k]] : '';
+function impBuild(){
+  const body = IMP.rows.slice(IMP.hdr+1);
+  if(IMP.kind==='승인'){
+    const add=[], cancel=[]; let skip=0, bad=0;
+    const key = s => `${s.apprNo}|${Math.abs(N(s.amount))}|${s.date}`;
+    const have = new Set(db.sales.map(key));
+    body.forEach(r => {
+      if(!r.some(c => c!=='')) return;
+      const date = parseDate(cell(r,'date')); let amt = N(cell(r,'amount'));
+      if(!date || !amt){ if(String(r.join('')).includes('합계')||String(r.join('')).includes('소계')) return; bad++; return; }
+      const st = String(cell(r,'status'));
+      const isCancel = /취소/.test(st) || amt < 0;
+      const o = {date, card:normCard(cell(r,'card')), apprNo:String(cell(r,'appr')||'').trim(), amount:Math.abs(amt)};
+      if(isCancel){
+        const orig = db.sales.find(s => s.apprNo && s.apprNo===o.apprNo && N(s.amount)===o.amount && active(s)) || add.find(s => s.apprNo && s.apprNo===o.apprNo && N(s.amount)===o.amount);
+        if(orig) cancel.push(orig);
+        else if(db.sales.some(s => s.apprNo && s.apprNo===o.apprNo && N(s.amount)===o.amount && !active(s))) skip++;
+        else if(!have.has(key(o))) add.push(Object.assign(o,{status:'취소'})); else skip++;
+        return;
+      }
+      if(have.has(key(o))){ skip++; return; }
+      have.add(key(o)); add.push(o);
+    });
+    IMP.preview = {add, cancel, skip, bad};
+  } else {
+    const match=[], miss=[]; const used = new Set();
+    body.forEach(r => {
+      if(!r.some(c => c!=='')) return;
+      const pd = parseDate(cell(r,'paidDate')); const pa = N(cell(r,'paidAmt'));
+      if(!pd || !pa) return;
+      const appr = String(cell(r,'appr')||'').trim(); const sa = N(cell(r,'saleAmt')); let fee = IMP.c.fee>=0 ? N(cell(r,'fee')) : (sa ? sa-pa : 0);
+      const ad = parseDate(cell(r,'date'));
+      let s = db.sales.find(x => !used.has(x.id) && active(x) && appr && x.apprNo===appr && (!sa || N(x.amount)===sa));
+      if(!s && sa) s = db.sales.find(x => !used.has(x.id) && active(x) && !x.paidDate && N(x.amount)===sa && (!ad || x.date===ad) && (!normCard(cell(r,'card')) || x.card===normCard(cell(r,'card'))));
+      if(s){ used.add(s.id); match.push({id:s.id, paidDate:pd, paidAmt:pa, fee: fee || (N(s.amount)-pa)}); }
+      else miss.push({pd, pa, appr});
+    });
+    IMP.preview = {match, miss};
+  }
+  render();
+}
+function impApply(){
+  const P = IMP.preview; let n = 0;
+  if(IMP.kind==='승인'){
+    P.add.forEach(o => { db.sales.push(Object.assign({id:uid(), client:'', site:'', dueDate:addDays(o.date, db.settings.payDays), paidDate:'', paidAmt:'', fee:'', status:'승인', invoice:'미발행', memo:'', src:'여신협회'}, o)); n++; });
+    P.cancel.forEach(o => { const s = db.sales.find(x => x===o) || db.sales.find(x => x.apprNo===o.apprNo && N(x.amount)===N(o.amount)); if(s){ s.status='취소'; n++; } });
+  } else {
+    P.match.forEach(m => { const s = db.sales.find(x => x.id===m.id); if(s){ s.paidDate=m.paidDate; s.paidAmt=m.paidAmt; s.fee=m.fee; n++; } });
+  }
+  db.imports.push({at:new Date(Date.now()+9*3600000).toISOString().slice(0,19), kind:IMP.kind, file:IMP.fname, n});
+  save(); IMP.rows=null; IMP.preview=null;
+  toast(`${n}건 반영했어요.`); go(IMP.kind==='승인' ? 'list' : 'pay');
+}
+
+/* ===== 입금 대조 ===== */
+function vPay(){
+  const late = db.sales.filter(s=>payState(s)==='late').sort((a,b)=>a.date<b.date?-1:1);
+  const wait = db.sales.filter(s=>payState(s)==='wait').sort((a,b)=>a.date<b.date?-1:1);
+  const paid = db.sales.filter(s=>payState(s)==='paid');
+  const byCard = {};
+  paid.forEach(s => { const c = s.card||'미지정'; byCard[c] = byCard[c] || {n:0, amt:0, fee:0, paid:0, days:0}; const b = byCard[c]; b.n++; b.amt+=N(s.amount); b.fee+=feeOf(s); b.paid+=N(s.paidAmt); b.days += Math.max(0, daysBetween(s.date, s.paidDate)); });
+  let h = `<h2 class="title">입금 대조</h2>
+  <div class="cards">${card('입금 지연', late.length+'건 · '+won(late.reduce((a,s)=>a+N(s.amount),0))+'원', late.length?'red':'')}
+  ${card('입금 대기', wait.length+'건 · '+won(wait.reduce((a,s)=>a+N(s.amount),0))+'원','orange')}
+  ${card('누적 수수료', won(paid.reduce((a,s)=>a+feeOf(s),0))+'원')}</div>`;
+  h += `<div class="panel"><h3>⏰ 입금 예정일이 지난 건</h3>${late.length?saleTable(late,true):'<p class="hint">없어요 👍</p>'}
+    <p class="hint">카드사 사정이나 공휴일로 하루 이틀 늦어질 수 있어요. 일주일 넘게 안 들어오면 해당 카드사 가맹점 고객센터에 문의하세요.</p></div>`;
+  h += `<div class="panel"><h3>입금 대기 중</h3>${wait.length?saleTable(wait,true):'<p class="hint">없어요.</p>'}</div>`;
+  const cs = Object.entries(byCard);
+  if(cs.length) h += `<div class="panel"><h3>카드사별 수수료·입금 기간</h3><div class="tw"><table><thead><tr><th>카드사</th><th class="n">건수</th><th class="n">승인금액</th><th class="n">입금액</th><th class="n">수수료</th><th class="n">실제 수수료율</th><th class="n">평균 입금 기간</th></tr></thead><tbody>
+    ${cs.map(([c,b])=>`<tr><td>${esc(c)}</td><td class="n">${b.n}</td><td class="n">${won(b.amt)}</td><td class="n">${won(b.paid)}</td><td class="n">${won(b.fee)}</td><td class="n">${b.amt?(b.fee/b.amt*100).toFixed(2)+'%':''}</td><td class="n">${(b.days/b.n).toFixed(1)}일</td></tr>`).join('')}
+    </tbody></table></div><p class="hint">여기 나온 실제 수수료율이 여신협회에서 조회되는 우리 가맹점 수수료율과 크게 다르면 카드사에 확인해 보세요.</p></div>`;
+  h += `<div class="panel noprint"><h3>⚙️ 설정</h3><div class="qrow"><label>새로 넣는 건의 입금 예정일 = 승인일 +<input type="number" min="0" max="30" style="width:70px" value="${db.settings.payDays}" onchange="db.settings.payDays=Math.max(0,+this.value||0);save();toast('바꿨어요.')"> 일</label></div></div>`;
+  return h;
+}
+
+/* ===== 월별·부가세 ===== */
+let SY = new Date().getFullYear();
+function vSum(){
+  const ys = [...new Set(db.sales.map(s=>+s.date.slice(0,4)).concat([new Date().getFullYear()]))].sort();
+  const act = db.sales.filter(s=>active(s) && s.date.startsWith(SY+''));
+  const months = Array.from({length:12},(_,i)=>`${SY}-${pad(i+1)}`);
+  const M = months.map(m => { const r = act.filter(s=>ym(s.date)===m); return {m, n:r.length, amt:r.reduce((a,s)=>a+N(s.amount),0), fee:db.sales.filter(s=>active(s)&&s.paidDate&&ym(s.paidDate)===m).reduce((a,s)=>a+feeOf(s),0), inv:r.filter(s=>s.invoice==='발행').length}; });
+  const Q = [['1기 예정 (1~3월)',0,3,`${SY}-04-25`],['1기 확정 (4~6월)',3,6,`${SY}-07-25`],['2기 예정 (7~9월)',6,9,`${SY}-10-25`],['2기 확정 (10~12월)',9,12,`${SY+1}-01-25`]];
+  let h = `<h2 class="title">월별·부가세 신고용 집계</h2>
+  <div class="bar"><select onchange="SY=+this.value;render()">${ys.map(y=>`<option${y===SY?' selected':''}>${y}</option>`).join('')}</select>년
+  <span class="grow"></span><button class="btn" onclick="window.print()">🖨️ 인쇄</button></div>
+  <div class="panel"><h3>🧾 부가세 신고 기간별 카드매출 <small style="font-weight:400;color:#888">(취소 제외, 승인일 기준)</small></h3><div class="tw"><table><thead><tr><th>신고 구분</th><th>신고 기한</th><th class="n">건수</th><th class="n">공급가액</th><th class="n">부가세</th><th class="n">합계</th><th>세금계산서 중복 의심</th></tr></thead><tbody>
+  ${Q.map(([l,a,b,due])=>{ const r = act.filter(s=>{const mm=+s.date.slice(5,7)-1; return mm>=a&&mm<b;}); const t=r.reduce((x,s)=>x+N(s.amount),0); const sp=r.reduce((x,s)=>x+supplyOf(s.amount),0); const d=r.filter(s=>s.invoice==='발행'); return `<tr><td><b>${l}</b></td><td>${due}</td><td class="n">${r.length}</td><td class="n">${won(sp)}</td><td class="n">${won(t-sp)}</td><td class="n"><b>${won(t)}</b></td><td>${d.length?`<span class="tag t-red">${d.length}건 ${won(d.reduce((x,s)=>x+N(s.amount),0))}원</span>`:'<span class="tag t-green">없음</span>'}</td></tr>`; }).join('')}
+  </tbody></table></div>
+  <p class="hint">신고 때는 이 합계를 홈택스 '신용카드 매출자료 조회' 금액과 맞춰 본 뒤 '신용카드매출전표등 발행금액 집계표'에 적어요. 세금계산서도 발행한 건은 한쪽에서만 신고되도록 빼 주세요. 법인은 카드매출 발행세액공제 대상이 아니에요. 최종 신고는 세무사님과 확인하세요.</p></div>
+  <div class="panel"><h3>월별 합계</h3><div class="tw"><table><thead><tr><th>월</th><th class="n">건수</th><th class="n">공급가액</th><th class="n">부가세</th><th class="n">합계</th><th class="n">수수료 (입금월 기준)</th></tr></thead><tbody>
+  ${M.map(r=>`<tr><td>${r.m}</td><td class="n">${r.n||''}</td><td class="n">${r.amt?won(Math.round(r.amt/1.1)):''}</td><td class="n">${r.amt?won(r.amt-Math.round(r.amt/1.1)):''}</td><td class="n"><b>${r.amt?won(r.amt):''}</b></td><td class="n">${r.fee?won(r.fee):''}</td></tr>`).join('')}
+  </tbody><tfoot><tr><td>합계</td><td class="n">${M.reduce((a,r)=>a+r.n,0)}</td><td class="n">${won(act.reduce((a,s)=>a+supplyOf(s.amount),0))}</td><td class="n">${won(act.reduce((a,s)=>a+vatOf(s.amount),0))}</td><td class="n">${won(act.reduce((a,s)=>a+N(s.amount),0))}</td><td class="n">${won(M.reduce((a,r)=>a+r.fee,0))}</td></tr></tfoot></table></div>
+  <p class="hint">월별 공급가액은 건별 계산 합계와 몇 원 차이 날 수 있어요(반올림). 신고는 위 신고 기간별 표 금액을 쓰세요.</p></div>`;
+  return h;
+}
+
+/* ===== 자료 받는 법 ===== */
+function vGuide(){
+  const la = lastImport('승인'), lp = lastImport('입금');
+  return `<h2 class="title">자료 받는 법</h2>
+  <div class="cards">${card('마지막 승인내역 가져오기', la||'아직 없음', !la||daysBetween(la,today())>31?'orange':'')}${card('마지막 입금내역 가져오기', lp||'아직 없음', !lp||daysBetween(lp,today())>31?'orange':'')}</div>
+  <div class="panel"><h3>📥 여신금융협회 — 매달 초 (지난달 자료)</h3><ol class="steps">
+    <li>크롬에서 <b>cardsales.or.kr</b> (여신금융협회 가맹점 매출거래정보 통합조회)에 들어가 로그인해요.</li>
+    <li><b>승인내역</b> 메뉴 → 기간을 지난달 1일~말일로 정하고 조회 → <b>엑셀 다운로드</b>.</li>
+    <li><b>입금내역</b> 메뉴 → 같은 기간으로 조회 → <b>엑셀 다운로드</b>.</li>
+    <li>이 프로그램 [자료 가져오기]에서 <b>승인내역 먼저</b>, 그다음 <b>입금내역</b>을 넣어요. (승인번호로 짝을 맞춰 입금 처리돼요.)</li>
+    <li>받은 엑셀 파일은 회사 폴더(예: D:\\월드 네트웍스\\카드매출\\2026-12)에 보관해 두세요. 협회 사이트는 승인·입금 내역을 6개월까지만 보여 줘요.</li>
+  </ol></div>
+  <div class="panel"><h3>🏛️ 홈택스 — 부가세 신고 전 (1·4·7·10월 초)</h3><ol class="steps">
+    <li>홈택스 로그인 → <b>전자(세금)계산서·현금영수증·신용카드</b> → <b>신용카드 매출자료 조회</b>.</li>
+    <li>신고할 기간을 넣고 조회해서, 이 프로그램 [월별·부가세] 표의 합계와 같은지 맞춰 봐요.</li>
+    <li>금액이 다르면 빠진 건이나 취소 건을 [카드매출 목록]에서 확인해요.</li>
+  </ol></div>
+  <div class="panel"><h3>💾 백업</h3><p style="margin:0">자료는 이 PC의 크롬 안에 저장돼요. 자료를 넣은 날엔 오른쪽 위 <b>💾 백업 저장</b>을 눌러 파일을 남겨 두세요. 마지막 백업: <b>${db.settings.lastBackup||'없음'}</b></p></div>`;
+}
+
+/* ===== 백업·엑셀 ===== */
+function download(name, blob){ const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); setTimeout(()=>{URL.revokeObjectURL(a.href); a.remove();}, 500); }
+function backup(){ db.settings.lastBackup = today(); save(); download(`카드매출_백업_${today()}.json`, new Blob([JSON.stringify(db,null,1)], {type:'application/json'})); toast('백업 파일을 저장했어요.'); }
+function restore(inp){
+  const f = inp.files[0]; if(!f) return;
+  const rd = new FileReader();
+  rd.onload = e => { try{ const d = JSON.parse(e.target.result); if(!Array.isArray(d.sales)) throw new Error('카드매출 백업 파일이 아니에요'); if(!confirm(`백업 파일의 카드매출 ${d.sales.length}건으로 지금 자료를 바꿀까요?`)) return; db = Object.assign(blank(), d); save(); render(); toast('불러왔어요.'); }catch(err){ toast('불러오지 못했어요: '+err.message); } };
+  rd.readAsText(f); inp.value='';
+}
+function exportXlsx(){
+  if(typeof XLSX==='undefined'){ toast('엑셀 도구를 불러오지 못했어요. 인터넷 연결을 확인해 주세요.'); return; }
+  const rows = db.sales.slice().sort((a,b)=>a.date<b.date?-1:1).map(s => ({'승인일':s.date,'카드사':s.card,'승인번호':s.apprNo,'거래처':s.client,'현장':s.site,'공급가액':supplyOf(s.amount),'부가세':vatOf(s.amount),'합계':N(s.amount),'입금예정일':s.dueDate,'입금일':s.paidDate,'입금액':s.paidDate?N(s.paidAmt):'','수수료':s.paidDate||s.fee?feeOf(s):'','상태':({paid:'입금완료',wait:'입금대기',late:'입금지연',cancel:'취소'})[payState(s)],'세금계산서':s.invoice,'비고':s.memo}));
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rows.length?rows:[{'승인일':''}]), '카드매출');
+  const mm = {}; db.sales.filter(active).forEach(s => { const m = ym(s.date); mm[m] = mm[m]||{'월':m,'건수':0,'공급가액':0,'부가세':0,'합계':0}; mm[m]['건수']++; mm[m]['공급가액']+=supplyOf(s.amount); mm[m]['부가세']+=vatOf(s.amount); mm[m]['합계']+=N(s.amount); });
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(Object.values(mm).sort((a,b)=>a['월']<b['월']?-1:1).concat([]).length?Object.values(mm).sort((a,b)=>a['월']<b['월']?-1:1):[{'월':''}]), '월별합계');
+  XLSX.writeFile(wb, `카드매출_${today()}.xlsx`);
+}
+
+/* ===== 예시 자료 ===== */
+function demo(){
+  const t = today(), base = t.slice(0,8);
+  const mk = (d,card,appr,client,site,amt,paidOff,inv,st) => { const date = addDays(base+'01', d); const o = {id:uid(), date, card, apprNo:appr, client, site, amount:amt, dueDate:addDays(date,3), paidDate:'', paidAmt:'', fee:'', status:st||'승인', invoice:inv||'미발행', memo:'예시', src:'예시'}; if(paidOff!=null && addDays(date,paidOff)<=t){ o.paidDate = addDays(date,paidOff); o.paidAmt = Math.round(amt*(1-0.0185)); } return o; };
+  db.sales.push(
+    mk(-40,'신한','30018822','김○○ 고객','은계 한양수자인 1203호',3300000,3),
+    mk(-33,'KB국민','11872034','이○○ 고객','목감 호반 502호',1650000,2),
+    mk(-20,'삼성','55102937','박○○ 고객','배곧 SK뷰 807호',2200000,3,'발행'),
+    mk(-12,'현대','77203018','최○○ 고객','장곡동 단독주택',880000,null,'미발행','취소'),
+    mk(0,'BC','90011234','정○○ 고객','시흥 대야동 빌라',4400000,2),
+    mk(2,'NH농협','62019387','한○○ 고객','정왕동 아파트 1502호',1100000,null),
+    mk(5,'롯데','41290033','윤○○ 고객','월곶 풍림 301호',2750000,3));
+  save(); render(); toast('예시 자료를 넣었어요.');
+}
+
+render();
+</script>
+</body>
+</html>

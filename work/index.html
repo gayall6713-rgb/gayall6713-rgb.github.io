@@ -162,6 +162,7 @@ tbody tr:has(.t-red) td a,tbody tr:has(.t-red) td .link{color:#c62828}
     <button data-v="stock">자재·발주</button>
     <button data-v="acct">세금계산서</button>
     <button data-v="book">전표·장부</button>
+    <button data-v="cards">카드매출</button>
   </nav>
   <div class="hdr-right">
     <button id="syncBtn" onclick="syncClick()" title="구글 드라이브 업무관리 DB 저장 상태">☁️ 연결 중…</button>
@@ -622,7 +623,8 @@ function setF(k, el){
 document.querySelectorAll('#nav button').forEach(b => b.onclick = () => go(b.dataset.v));
 function render(){
   document.querySelectorAll('#nav button').forEach(b => b.classList.toggle('on', b.dataset.v===view));
-  $('#main').innerHTML = ({home:vHome, clients:vClients, sites:vSites, stock:vStock, acct:vAcct, book:vBook})[view]();
+  if(view==='cards' && document.getElementById('csFrame')) return;   // 카드매출 화면은 그대로 둠
+  $('#main').innerHTML = ({home:vHome, clients:vClients, sites:vSites, stock:vStock, acct:vAcct, book:vBook, cards:vCards})[view]();
 }
 
 /* ===== 표 ===== */
@@ -1623,6 +1625,18 @@ function vClients(){
   return `<h2 class="title">거래처 관리</h2>${t}` + ({list:vClientList, look:cLook, ledger:cLedger, stmt:cStmt})[sub.clients]();
 }
 
+/* ===== 카드매출 (카드매출 관리 프로그램을 안에 넣음, 자료는 업무관리 DB '업무_카드매출') ===== */
+function csGet(){ return {sales: db.cardSales || [], imports: (db.company && db.company.csImports) || [], settings: (db.company && db.company.csSettings) || {payDays:3, lastBackup:''}}; }
+function csPut(d){
+  db.cardSales = Array.isArray(d.sales) ? d.sales : [];
+  db.company = db.company || {}; db.company.csImports = (d.imports || []).slice(-100); db.company.csSettings = d.settings || {payDays:3};
+  save();
+}
+function vCards(){
+  return `<h2 class="title">카드매출 관리 <span class="hint" style="margin:0 0 0 14px;font-weight:400">가맹점 카드매출 · 여신금융협회 엑셀 가져오기 · 입금 대조 · 월별·부가세</span></h2>
+  <iframe id="csFrame" src="cardsales.html?v=1" style="width:100%;height:calc(100vh - 190px);min-height:640px;border:1px solid #c7d2e3;background:#fff"></iframe>`;
+}
+
 /* ===== 부가세 신고·납부 현황 (회계장부 '부가세 납부현황' 시트) ===== */
 const VQ = {year: String(new Date().getFullYear())};
 const VAT_PER = [['1기 예정','1/1 ~ 3/31','04-25',0],['1기 확정','4/1 ~ 6/30','07-25',0],['2기 예정','7/1 ~ 9/30','10-25',0],['2기 확정','10/1 ~ 12/31','01-25',1]];
@@ -1951,6 +1965,7 @@ function printStmt(id){
 }
 
 ensureDefaults();
+(() => { const h = location.hash.slice(1); if(['home','clients','sites','stock','acct','book','cards'].includes(h)) view = h; })();
 render();
 cloudInit();
 syncUI();
