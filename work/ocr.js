@@ -118,7 +118,7 @@ function parseBizCert(text) {
     if (!out.ceo && (v = after(new RegExp(bzLab('대표자') + '|^' + bzLab('성명')), l))) {
       v = v.split(new RegExp(bzLab('생년월일') + '|' + bzLab('개업') + '|' + bzLab('법인등록번호') + '|' + bzLab('주민') + '|\\d'))[0].replace(/[:|]/g, '').trim();
       if (/^[가-힣](\s?[가-힣]){1,4}$/.test(v)) v = v.replace(/\s/g, '');
-      if (v) out.ceo = v;
+      v = v.replace(/^\([^)]*\)\s*/, ""); if (v) out.ceo = v;
     }
     const addrOf = re => {
       let a = after(re, l); if (!a) return '';

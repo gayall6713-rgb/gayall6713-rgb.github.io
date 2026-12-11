@@ -517,9 +517,10 @@ const SCHEMA = {
     {k:'name',l:'상호',req:1},
     {k:'kind',l:'구분',t:'select',o:['매출처(발주처)','매입처(협력·자재)','매출·매입 모두'],def:'매출처(발주처)'},
     {k:'bizno',l:'사업자번호',t:'biz'},{k:'ceo',l:'대표자'},
-    {k:'btype',l:'업태'},{k:'item',l:'종목'},
+    {k:'btype',l:'업태'},{k:'bizItem',l:'종목'},
     {k:'tel',l:'연락처'},{k:'email',l:'이메일 (세금계산서 받는 곳)'},
-    {k:'manager',l:'담당자'},{k:'since',l:'개업일',t:'date'},
+    {k:'manager',l:'담당자'},{k:'openDate',l:'개업일',t:'date'},
+    {k:'item',l:'주요 거래 품목'},{k:'since',l:'거래 시작일',t:'date'},
     {k:'addr',l:'주소',w:1},{k:'memo',l:'메모',t:'area',w:1}],
     top:() => scanBox('cert'), afterSave:(r) => scanAfterSave(r)},
   sites:{title:'현장', fields:[
@@ -739,7 +740,7 @@ function clientDetail(id){
     <div class="info">
       <div><span>구분</span>${esc(c.kind)||'-'}</div><div><span>사업자번호</span>${esc(c.bizno)||'-'}</div><div><span>대표자</span>${esc(c.ceo)||'-'}</div>
       <div><span>연락처</span>${esc(c.tel)||'-'}</div><div><span>이메일</span>${esc(c.email)||'-'}</div><div><span>주소</span>${esc(c.addr)||'-'}</div>
-      ${c.btype||c.item?`<div><span>업태·종목</span>${esc([c.btype,c.item].filter(Boolean).join(' / '))}</div>`:''}${c.manager?`<div><span>담당자</span>${esc(c.manager)}</div>`:''}${c.fileUrl?`<div><span>사업자등록증</span><a class="link" href="${esc(c.fileUrl)}" target="_blank">🖼️ 보기</a></div>`:''}
+      ${c.btype||c.bizItem?`<div><span>업태·종목</span>${esc([c.btype,c.bizItem].filter(Boolean).join(' / '))}</div>`:''}${c.manager?`<div><span>담당자</span>${esc(c.manager)}</div>`:''}${c.fileUrl?`<div><span>사업자등록증</span><a class="link" href="${esc(c.fileUrl)}" target="_blank">🖼️ 보기</a></div>`:''}
     </div>
     ${c.memo?`<p class="hint">📝 ${esc(c.memo)}</p>`:''}
     <div class="cards">
@@ -1683,7 +1684,7 @@ async function scanFiles(kind, files){
     if(kind==='cert'){
       const r = await OCR.readCert(f, say), g = r.got;
       setF2('name', g.name); setF2('bizno', g.bizNo); setF2('ceo', g.ceo); setF2('addr', g.addr || g.hqAddr); setF2('email', g.email);
-      setF2('btype', g.bizType); setF2('item', g.bizItem); setF2('since', g.openDate);
+      setF2('btype', g.bizType); setF2('bizItem', g.bizItem); setF2('openDate', g.openDate);
       const dup = g.bizNo && db.clients.find(c => OCR.digits(c.bizno)===OCR.digits(g.bizNo) && c.id!==(SCAN&&SCAN.id));
       say(`✅ ${Object.keys(g).length}개 항목을 읽었어요. 노란 칸을 확인하고 저장하세요.` + (dup ? ` ⚠️ 같은 사업자번호 거래처가 이미 있어요: ${dup.name}` : ''));
       SCAN = Object.assign(SCAN||{}, {file: r.img, fname: (g.name||'거래처') + '_사업자등록증.jpg', folder:'사업자등록증'});
@@ -1702,7 +1703,7 @@ async function scanFiles(kind, files){
       let c = other.no && db.clients.find(x => OCR.digits(x.bizno)===OCR.digits(other.no));
       if(!c && other.name) c = db.clients.find(x => x.name.replace(/\s|\(주\)|주식회사|㈜/g,'')===other.name.replace(/\s|\(주\)|주식회사|㈜/g,''));
       if(!c && other.name && confirm(`'${other.name}' 거래처가 목록에 없어요. 새 거래처로 등록할까요?\n(사업자번호 ${other.no||'-'}, 대표자 ${other.ceo||'-'})`)){
-        c = {id:uid(), ts:Date.now(), name:other.name, kind: sell ? '매출처(발주처)' : '매입처(협력·자재)', bizno: other.no ? OCR.fmtBizNo(other.no) : '', ceo:other.ceo, addr:other.addr, btype:other.type, item:other.item, email:other.email};
+        c = {id:uid(), ts:Date.now(), name:other.name, kind: sell ? '매출처(발주처)' : '매입처(협력·자재)', bizno: other.no ? OCR.fmtBizNo(other.no) : '', ceo:other.ceo, addr:other.addr, btype:other.type, bizItem:other.item, email:other.email, since:g.date};
         db.clients.push(c); save();
         const sel = document.getElementById('f_client'); if(sel) sel.insertAdjacentHTML('beforeend', `<option value="${c.id}">${esc(c.name)}</option>`);
       }
