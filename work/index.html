@@ -1544,7 +1544,7 @@ const LOOK_CSS = `<style>
 .lk{max-width:1100px;font-size:15px;color:#1f2937}
 .lk .ttl{display:flex;align-items:center;gap:12px;border:2px solid #1e3a6e;padding:6px 12px;margin-bottom:10px}
 .lk .ttl h3{margin:0;font-size:24px;font-weight:800;color:#13294b;flex:1}
-.lk .row{display:grid;grid-template-columns:110px 1fr 120px 200px;align-items:center;gap:0 10px;margin:4px 0}
+.lk .row{display:grid;grid-template-columns:120px 1fr 90px 160px;align-items:center;gap:0 10px;margin:4px 0}
 .lk .row .k{color:#555;font-size:14px}.lk .row .v{font-weight:700}
 .lk .pick{background:#fff2b3;border:0;border-bottom:2px solid #e0b400;font-size:20px;font-weight:800;padding:10px 12px;width:100%;color:#111}
 .lk .band{display:grid;grid-template-columns:1fr 1fr 1fr .7fr;margin:16px 0 18px;border:1px solid #1e3a6e}
@@ -1576,7 +1576,13 @@ function cLook(){
       <div class="btns"><button class="btn" style="background:#1e3a6e;color:#fff" onclick="lookPrint()">🖨️ 출력 · PDF</button>
       <button class="btn" style="background:#2e7d32;color:#fff" onclick="lookXlsx()">▦ 엑셀 저장</button></div></div>
     <div class="row"><span class="k">거래처</span>
-      <input list="lookList" class="pick" placeholder="거래처 이름·사업자번호를 넣고 고르세요" value="${esc(c.name)}" onchange="lookPick(this)" onfocus="this.select()">
+      <div style="display:flex;gap:8px;align-items:stretch">
+        <input list="lookList" class="pick" style="flex:1.2" placeholder="🔍 이름·사업자번호를 써서 찾기" value="${esc(c.name)}" onchange="lookPick(this)" onfocus="this.select()">
+        <select class="pick" style="flex:1;font-size:16px;cursor:pointer" onchange="if(this.value){Q.client=this.value;Q.side='';render()}" title="거래처 목록에서 고르기">
+          <option value="">▼ 목록에서 고르기 (${db.clients.length}곳)</option>
+          ${[['매출처','매출'],['매입처','매입']].map(([g,k]) => `<optgroup label="${g}">${db.clients.filter(x => k==='매출' ? !/매입처/.test(x.kind||'') : /매입|모두/.test(x.kind||'')).sort(byName).map(x => `<option value="${x.id}"${x.id===c.id?' selected':''}>${esc(x.name)}${db.clients.filter(y => y.name===x.name).length>1 ? ' · '+esc(x.bizno||x.tel||'') : ''}</option>`).join('')}</optgroup>`).join('')}
+        </select>
+      </div>
       <span class="k" style="text-align:right">구분</span>
       <span class="v">${sides.length>1 ? `<select onchange="Q.side=this.value; render()" style="font-weight:700">${sides.map(s => `<option${s===side?' selected':''} value="${s}">${s==='매출'?'매출처':'매입처'}</option>`).join('')}</select>` : (side==='매출'?'매출처':'매입처')}</span></div>
     <div class="row"><span class="k">사업자번호·연락처</span><span>${esc(c.bizno||c.tel||'-')}${c.ceo?` &nbsp;·&nbsp; 대표 ${esc(c.ceo)}`:''} <button class="btn sm x" onclick="edit('clients','${c.id}')">정보 수정</button></span>
