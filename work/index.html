@@ -111,7 +111,8 @@ footer{color:var(--muted);font-size:13px;text-align:center;padding:10px}
     <button data-v="book">전표·장부</button>
   </nav>
   <div class="hdr-right">
-    <button id="cloudBtn" onclick="cloudClick()" title="구글 드라이브 폴더에 자동 백업">☁️ 자동 백업: 꺼짐</button>
+    <button id="syncBtn" onclick="syncClick()" title="구글 드라이브 업무관리 DB 저장 상태">☁️ 연결 중…</button>
+    <button id="cloudBtn" onclick="cloudClick()" style="display:none">☁️ 자동 백업: 꺼짐</button>
     <button onclick="exportXlsx()" title="모든 자료를 엑셀 파일 하나로 저장">📊 엑셀 내보내기</button>
     <button onclick="backup()" title="모든 자료를 백업 파일로 저장">💾 백업 저장</button>
     <button onclick="document.getElementById('restoreFile').click()">📂 백업 불러오기</button>
@@ -123,7 +124,7 @@ footer{color:var(--muted);font-size:13px;text-align:center;padding:10px}
   ☁️ 구글 드라이브 자동 백업이 잠시 멈춰 있어요. 보안 때문에 프로그램을 열 때마다 한 번 허용해야 해요.
   <button class="btn pri" style="margin-left:10px" onclick="cloudResume()">자동 백업 다시 켜기</button>
 </div>
-<footer>자료는 이 PC의 크롬에 저장되고, <b>☁️ 자동 백업</b>을 켜 두면 자료를 바꿀 때마다 구글 드라이브 폴더에도 백업 파일이 저장돼요.</footer>
+<footer>자료는 구글 드라이브의 <b>월드네트웍스 업무관리 DB</b>에 자동 저장돼요. 이 PC에도 사본이 남아 있어서 인터넷이 잠깐 끊겨도 계속 쓸 수 있어요.</footer>
 <div id="modal"></div>
 <div id="toast"></div>
 
@@ -141,6 +142,143 @@ function save(){
   try{ localStorage.setItem(KEY, JSON.stringify(db)); }
   catch(e){ toast('저장하지 못했어요: '+e.message); }
   scheduleCloud();
+  syncSchedule();
+}
+
+/* ===== 구글 드라이브 업무관리 DB 자동 저장 (업무관리 전용 서버) ===== */
+const API_URL = 'https://script.google.com/macros/s/AKfycbzRh7ENM11uZtZtvdEQDvAXGE4GPJROabNNk1UcQ4EpIbPd0RYN0Yt7hb3xTSbj0-MjLg/exec';
+const AUTH_KEY = 'wnWorkAuth';
+const SYNC_KEYS = Object.keys(emptyDB());
+const SNAP_KEY = 'worldnetworks_erp_snap';
+let syncSnap = (()=>{ try{ return JSON.parse(localStorage.getItem(SNAP_KEY)) || null; }catch(e){ return null; } })();
+let syncState = 'start', syncTimer = null, syncBusy = false, syncAgain = false, syncUrl = '';
+function auth(){ try{ return JSON.parse(localStorage.getItem(AUTH_KEY) || 'null'); }catch(e){ return null; } }
+async function api(body){
+  let r;
+  try{ r = await fetch(API_URL, {method:'POST', body:JSON.stringify(body)}); }
+  catch(e){ throw new Error('NET'); }
+  if(!r.ok) throw new Error('서버 오류 ('+r.status+')');
+  return r.json();
+}
+async function call(fn, ...args){
+  const a = auth();
+  if(!a) throw new Error('LOGIN');
+  const j = await api({password:a.pw, user:a.name, fn:fn, args:args});
+  if(!j.ok){
+    if(j.error==='AUTH' || j.error==='NOPASS'){ localStorage.removeItem(AUTH_KEY); throw new Error('LOGIN'); }
+    throw new Error(j.error);
+  }
+  return j.result;
+}
+function syncUI(){
+  const b = $('#syncBtn'); if(!b) return;
+  const M = {start:['☁️ 연결 중…',''], ok:['☁️ 저장됨','#2e7d32'], dirty:['☁️ 저장 대기','#2563eb'], saving:['☁️ 저장 중…','#2563eb'],
+             off:['⚠️ 오프라인 (이 PC에만 저장)','#b45309'], err:['⚠️ 저장 실패 (눌러서 다시)','#b91c1c'], login:['🔑 로그인','#b45309']};
+  const [txt,bg] = M[syncState] || M.start; b.textContent = txt; b.style.background = bg;
+}
+function syncParts(all){
+  const parts = {}, snap = syncSnap || {};
+  SYNC_KEYS.forEach(k => { const s = JSON.stringify(db[k]); if(all || snap[k] !== s) parts[k] = db[k]; });
+  return parts;
+}
+function syncMark(){ const s = {}; SYNC_KEYS.forEach(k => s[k] = JSON.stringify(db[k])); syncSnap = s; try{ localStorage.setItem(SNAP_KEY, JSON.stringify(s)); }catch(e){} }
+function syncSchedule(){
+  if(syncState==='login' || syncState==='start') return;
+  if(!Object.keys(syncParts()).length){ syncState='ok'; syncUI(); return; }
+  syncState = 'dirty'; syncUI();
+  clearTimeout(syncTimer); syncTimer = setTimeout(syncPush, 1500);
+}
+async function syncPush(all){
+  if(syncBusy){ syncAgain = true; return; }
+  const parts = syncParts(all);
+  if(!Object.keys(parts).length){ syncState='ok'; syncUI(); return; }
+  syncBusy = true; syncState = 'saving'; syncUI();
+  try{
+    await call('app_erp_save', parts);
+    const snap = syncSnap || {}; Object.keys(parts).forEach(k => snap[k] = JSON.stringify(parts[k])); syncSnap = snap;
+    try{ localStorage.setItem(SNAP_KEY, JSON.stringify(snap)); }catch(e){}
+    syncState = Object.keys(syncParts()).length ? 'dirty' : 'ok';
+  }catch(e){
+    syncState = e.message==='LOGIN' ? 'login' : e.message==='NET' ? 'off' : 'err';
+    if(syncState==='err') toast('구글 드라이브에 저장하지 못했어요: '+e.message);
+    if(syncState==='login') showLogin('다시 로그인해 주세요. 그동안 입력한 자료는 이 PC에 남아 있어요.');
+  }
+  syncBusy = false; syncUI();
+  if(syncAgain || syncState==='dirty'){ syncAgain = false; clearTimeout(syncTimer); syncTimer = setTimeout(syncPush, 800); }
+}
+async function syncStart(){
+  if(!auth()){ syncState='login'; syncUI(); showLogin(); return; }
+  syncState='start'; syncUI();
+  let r;
+  try{ r = await call('app_erp_load'); }
+  catch(e){
+    syncState = e.message==='LOGIN' ? 'login' : e.message==='NET' ? 'off' : 'err'; syncUI();
+    if(syncState==='login') showLogin(); else toast('구글 드라이브 DB를 열지 못했어요. 이 PC 자료로 계속 쓸 수 있어요.');
+    return;
+  }
+  syncUrl = r.url || '';
+  const localHas = !dbEmpty();
+  const localDirty = syncSnap && Object.keys(syncParts()).length;
+  if(r.empty){
+    syncSnap = {};
+    if(localHas && confirm('구글 드라이브 업무관리 DB가 비어 있어요.\n이 PC에 있는 자료를 DB로 올릴까요?')){ syncState='dirty'; await syncPush(true); }
+    else { syncState = 'ok'; syncMark(); }
+  } else if(localDirty && !confirm('이 PC에 아직 DB로 못 올린 자료가 있어요.\n[확인] 이 PC 자료를 DB에 올리기\n[취소] DB 자료로 바꾸기')){
+    db = Object.assign(emptyDB(), r.db); ensureDefaults(); localStorage.setItem(KEY, JSON.stringify(db)); syncMark(); syncState='ok'; render();
+  } else if(localDirty){
+    syncState='dirty'; await syncPush();
+  } else {
+    db = Object.assign(emptyDB(), r.db); ensureDefaults(); localStorage.setItem(KEY, JSON.stringify(db)); syncMark(); syncState='ok'; render();
+  }
+  syncUI();
+}
+function syncClick(){
+  if(syncState==='login'){ showLogin(); return; }
+  const a = auth();
+  modal('☁️ 구글 드라이브 업무관리 DB', `
+    <p style="font-size:17px;line-height:1.7">자료를 입력하거나 고치면 1~2초 뒤에 <b>월드네트웍스 업무관리 DB</b>(구글 시트)에 자동 저장돼요.<br>
+    시트는 자료 창고라서 직접 고칠 필요는 없어요. 누가 언제 저장했는지는 '업무_수정이력' 탭에 남아요.</p>
+    <p class="hint">로그인: <b>${esc(a ? a.name : '')}</b> · 상태: <b>${esc($('#syncBtn').textContent)}</b></p>
+    <div class="bar" style="margin-top:14px">
+      <button class="btn pri big" onclick="closeM(); syncPush()">지금 저장</button>
+      <button class="btn big" onclick="closeM(); syncStart()">DB에서 다시 불러오기</button>
+      ${syncUrl ? `<a class="btn big" href="${esc(syncUrl)}" target="_blank" rel="noopener">DB 시트 열기</a>` : ''}
+      <button class="btn big" onclick="closeM(); changePass()">비밀번호 바꾸기</button>
+      <button class="btn big red" onclick="closeM(); localStorage.removeItem(AUTH_KEY); syncState='login'; syncUI(); showLogin('로그아웃했어요.')">로그아웃</button>
+    </div>`, null);
+}
+function showLogin(msg){
+  const a = auth();
+  modal('🔑 업무관리 로그인', `
+    <p style="font-size:16px;line-height:1.7" id="lgInfo">업무관리 비밀번호로 들어가요.</p>
+    <label style="display:block;margin:10px 0 4px">이름</label><input id="lgName" style="width:100%;font-size:18px;padding:8px" value="${esc((a&&a.name)||localStorage.getItem('wnWorkName')||'')}">
+    <label style="display:block;margin:10px 0 4px">비밀번호</label><input id="lgPw" type="password" style="width:100%;font-size:18px;padding:8px" onkeydown="if(event.key==='Enter')doLogin()">
+    <p id="lgMsg" style="color:#b91c1c;min-height:22px;margin:10px 0 0">${esc(msg||'')}</p>
+    <div class="bar" style="margin-top:10px"><button class="btn pri big" onclick="doLogin()">로그인</button>
+    <button class="btn big" onclick="closeM(); syncState='off'; syncUI()">나중에 (이 PC에만 저장)</button></div>`, null);
+  loginHint();
+}
+async function changePass(){
+  const a = auth(); const np = prompt('새 비밀번호 (6자 이상)'); if(!np) return;
+  try{ const j = await api({action:'setPass', password:a.pw, newPassword:np});
+    if(!j.ok){ toast(j.error==='AUTH' ? '지금 비밀번호가 맞지 않아요' : j.error); return; }
+    localStorage.setItem(AUTH_KEY, JSON.stringify({name:a.name, pw:np})); toast('비밀번호를 바꿨어요 🔑');
+  }catch(e){ toast('서버에 연결하지 못했어요'); }
+}
+async function loginHint(){
+  try{ const j = await api({action:'status'}); const el = $('#lgInfo');
+    if(el && j.ok && !j.ready) el.innerHTML = '<b>처음 로그인이에요.</b> 지금 넣는 비밀번호(6자 이상)가 업무관리 비밀번호로 정해져요.'; }catch(e){}
+}
+async function doLogin(){
+  const name = $('#lgName').value.trim(), pw = $('#lgPw').value, msg = $('#lgMsg');
+  if(!name || !pw){ msg.textContent = '이름과 비밀번호를 넣어 주세요.'; return; }
+  msg.textContent = '확인 중…';
+  try{
+    const j = await api({action:'login', password:pw, user:name});
+    if(!j.ok){ msg.textContent = j.error==='SHORT' ? '처음 정하는 비밀번호예요. 6자 이상으로 넣어 주세요.' : '비밀번호가 맞지 않아요.'; return; }
+    localStorage.setItem(AUTH_KEY, JSON.stringify({name:name, pw:pw})); localStorage.setItem('wnWorkName', name);
+    closeM(); if(j.created) toast('업무관리 비밀번호를 정했어요. 잊지 않게 적어 두세요 🔑'); syncStart();
+  }catch(e){ msg.textContent = e.message==='NET' ? '서버에 연결하지 못했어요. 인터넷을 확인해 주세요.' : e.message; }
 }
 
 /* ===== 구글 드라이브 자동 백업 (구글 드라이브 PC 프로그램 폴더에 파일 저장) ===== */
@@ -1391,6 +1529,8 @@ function printStmt(id){
 ensureDefaults();
 render();
 cloudInit();
+syncUI();
+syncStart();
 </script>
 </body>
 </html>
