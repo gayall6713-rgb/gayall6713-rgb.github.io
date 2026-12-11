@@ -7,7 +7,7 @@
  * - 비밀번호: 처음 로그인할 때 넣은 비밀번호가 업무관리 비밀번호로 정해집니다. 이후에는 프로그램에서 바꿀 수 있습니다.
  */
 let API_USER_ = '';
-const API_FNS = ['app_erp_load', 'app_erp_save', 'app_erp_info'];
+const API_FNS = ['app_erp_load', 'app_erp_save', 'app_erp_info', 'app_imp_info', 'app_imp_run'];
 
 function api_hash_(s) {
   return Utilities.base64Encode(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, 'wn-work:' + s, Utilities.Charset.UTF_8));
@@ -142,19 +142,31 @@ function app_erp_load() {
     db[k] = k === 'company' ? (rows[0] || {}) : rows;
   });
   const empty = Object.keys(ERP_TABS).every(function (k) { return k === 'company' ? !Object.keys(db.company).length : !db[k].length; });
-  return { db: db, empty: empty, url: ss.getUrl(), at: new Date().getTime() };
+  return { db: db, empty: empty, url: ss.getUrl(), at: new Date().getTime(), revs: erp_revs_() };
 }
 
-/** 바뀐 묶음만 저장: parts = { clients: [...], company: {...}, ... } */
-function app_erp_save(parts) {
+/** 탭별 고친 횟수 (자동입력과 화면 저장이 서로 덮어쓰지 않게) */
+function erp_revs_() { const p = PropertiesService.getScriptProperties().getProperties(), r = {}; Object.keys(ERP_TABS).forEach(function (k) { r[k] = Number(p['REV_' + k] || 0); }); return r; }
+function erp_bump_(k) { const p = PropertiesService.getScriptProperties(); p.setProperty('REV_' + k, String(Number(p.getProperty('REV_' + k) || 0) + 1)); }
+
+/** 바뀐 묶음만 저장: parts = { clients: [...], company: {...}, ... }, revs = 화면이 마지막으로 받은 고친 횟수 */
+function app_erp_save(parts, revs) {
   parts = parts || {};
   const lock = LockService.getScriptLock(); lock.waitLock(20000);
   try {
+    if (revs) {
+      const cur = erp_revs_(), conflict = Object.keys(parts).filter(function (k) { return ERP_TABS[k] && revs[k] !== undefined && Number(revs[k]) !== cur[k]; });
+      if (conflict.length) {
+        const ss0 = erp_ss_(), latest = {};
+        conflict.forEach(function (k) { const sh = ss0.getSheetByName(ERP_TABS[k]); const rows = sh ? erp_readTab_(sh) : []; latest[k] = k === 'company' ? (rows[0] || {}) : rows; });
+        return { conflict: conflict, latest: latest, revs: cur };
+      }
+    }
     const ss = erp_ss_(), names = [];
     Object.keys(parts).forEach(function (k) {
       if (!ERP_TABS[k]) return;
       const rows = k === 'company' ? [parts[k] || {}] : (Array.isArray(parts[k]) ? parts[k] : []);
-      erp_writeTab_(ss, ERP_TABS[k], rows);
+      erp_writeTab_(ss, ERP_TABS[k], rows); erp_bump_(k);
       names.push(ERP_TABS[k].replace('업무_', '') + ' ' + (k === 'company' ? 1 : rows.length) + '건');
     });
     if (names.length) {
@@ -162,8 +174,435 @@ function app_erp_save(parts) {
       if (!lg) { lg = ss.insertSheet(ERP_LOG); lg.appendRow(['시각', '누가', '저장한 자료']); lg.setFrozenRows(1); }
       lg.appendRow([Utilities.formatDate(new Date(), 'Asia/Seoul', 'yyyy-MM-dd HH:mm:ss'), API_USER_ || '편집기', names.join(', ')]);
     }
-    return { at: new Date().getTime(), saved: names.length };
+    return { at: new Date().getTime(), saved: names.length, revs: erp_revs_() };
   } finally { lock.releaseLock(); }
 }
 
 function app_erp_info() { const ss = erp_ss_(); return { url: ss.getUrl(), name: ss.getName() }; }
+/* ───────────── 자료 자동입력 (회계장부 '자료 자동입력'을 옮김) ─────────────
+ * 구글 드라이브 '회계자료 넣는 곳' 폴더(하위 날짜 폴더 포함)의
+ * 국민은행·농협 통장 / 홈택스 세금계산서·현금영수증 / 국민카드 승인내역 / 화물 사이트(24시콜·원콜) 운송료 파일을
+ * 업무관리 DB에 자동으로 넣습니다. 매일 오전 9시 + 프로그램의 [지금 가져오기].
+ * 이미 있는 거래는 건너뜁니다. 한 번 처리한 파일은 '업무_자동입력기록'에 남고 다시 읽지 않습니다.
+ */
+const IMP = { INBOX_NAME: '회계자료 넣는 곳', LOG: '업무_자동입력기록', RUN_HOUR: 9 };
+
+/** 편집기에서 한 번 실행: 권한 허용 + 매일 9시 예약 + 지금 폴더에 있는 파일은 '이미 옮김'으로 표시 */
+function 자동입력_설치() {
+  const folder = imp2_inbox_();
+  ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === 'imp2_run') ScriptApp.deleteTrigger(t); });
+  ScriptApp.newTrigger('imp2_run').timeBased().everyDays(1).atHour(IMP.RUN_HOUR).nearMinute(10).inTimezone('Asia/Seoul').create();
+  const ss = erp_ss_(), log = imp2_log_(ss), done = imp2_doneIds_(log);
+  let n = 0;
+  imp2_walk_(folder, '', function (f, path) {
+    if (done[f.getId()]) return;
+    log.appendRow([new Date(), f.getName(), path || '(바로 아래)', '-', 0, 0, '완료 — 회계장부에서 옮긴 자료에 이미 들어 있음', f.getId()]); n++;
+  });
+  Logger.log('설치 완료. 폴더: ' + folder.getUrl() + ' / 이미 옮긴 파일 ' + n + '개 표시');
+}
+
+function app_imp_info() {
+  const f = imp2_inbox_(), ss = erp_ss_(), log = imp2_log_(ss), n = log.getLastRow();
+  const rows = n > 1 ? log.getRange(Math.max(2, n - 29), 1, Math.min(30, n - 1), 7).getValues() : [];
+  return { folder: f.getUrl(), folderName: f.getName(),
+    log: rows.reverse().map(function (r) { return { at: r[0] instanceof Date ? Utilities.formatDate(r[0], 'Asia/Seoul', 'yyyy-MM-dd HH:mm') : String(r[0]), file: r[1], kind: r[3], added: r[4], dup: r[5], result: r[6] }; }),
+    trigger: ScriptApp.getProjectTriggers().some(function (t) { return t.getHandlerFunction() === 'imp2_run'; }) };
+}
+function app_imp_run() { return imp2_run(); }
+
+function imp2_run() {
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(30000)) return { files: 0, msg: '다른 작업 중이라 잠시 뒤에 다시 해 주세요' };
+  const sum = { files: 0, bank: 0, tax: 0, cash: 0, card: 0, freight: 0, dup: 0, errors: 0 };
+  try {
+    const ss = erp_ss_(), log = imp2_log_(ss), done = imp2_doneIds_(log), jobs = [];
+    imp2_walk_(imp2_inbox_(), '', function (file, path) { if (!done[file.getId()]) jobs.push({ file: file, path: path }); });
+    if (!jobs.length) return sum;
+    const D = imp2_loadDb_(ss);
+    jobs.forEach(function (j) { try { j.rows = imp2_readTable_(j.file); j.kind = imp2_detect_(j.rows); } catch (e) { j.err = e.message; } });
+    const order = { bank: 1, freight: 2, tax: 3, cash: 4, card: 5 };
+    jobs.sort(function (a, b) { return ((order[a.kind] || 9) - (order[b.kind] || 9)) || (a.file.getDateCreated() - b.file.getDateCreated()); });
+    jobs.forEach(function (j) {
+      let res = { added: 0, dup: 0, memo: '' }, label = '-';
+      try {
+        if (j.err) throw new Error(j.err);
+        if (j.kind === 'bank') { label = '통장 거래내역'; res = imp2_bank_(D, j.rows); sum.bank += res.added; }
+        else if (j.kind === 'tax') { label = '홈택스 세금계산서'; res = imp2_tax_(D, j.rows, j.file.getName()); sum.tax += res.added; }
+        else if (j.kind === 'cash') { label = '홈택스 현금영수증'; res = imp2_cash_(D, j.rows, j.file.getName()); sum.cash += res.added; }
+        else if (j.kind === 'card') { label = '국민카드 승인내역'; res = imp2_card_(D, j.rows); sum.card += res.added; }
+        else if (j.kind === 'freight') { label = '화물 운송료 지급내역'; res = imp2_freight_(D, j.rows, j.file.getName()); sum.freight += res.added; }
+        else throw new Error('어떤 자료인지 알아보지 못했습니다 (국민·농협 통장 · 홈택스 세금계산서 · 현금영수증 · 국민카드 승인내역 · 화물 운송료만 지원)');
+        sum.dup += res.dup; sum.files++;
+        log.appendRow([new Date(), j.file.getName(), j.path || '(바로 아래)', label, res.added, res.dup, '완료' + (res.memo ? ' — ' + res.memo : ''), j.file.getId()]);
+      } catch (e) {
+        sum.errors++;
+        log.appendRow([new Date(), j.file.getName(), j.path || '(바로 아래)', label, 0, 0, '오류 — ' + e.message + ' (다음에 다시 시도)', j.file.getId()]);
+      }
+    });
+    imp2_saveDb_(ss, D);
+    return sum;
+  } finally { lock.releaseLock(); }
+}
+
+/* ── DB 읽고 쓰기 ── */
+function imp2_loadDb_(ss) {
+  const D = { dirty: {} };
+  ['vouchers', 'invoices', 'freight', 'clients', 'cardRules', 'deductions', 'accounts'].forEach(function (k) {
+    const sh = ss.getSheetByName(ERP_TABS[k]); D[k] = sh ? erp_readTab_(sh) : [];
+  });
+  D.ts = D.vouchers.reduce(function (m, v) { return Math.max(m, Number(v.ts) || 0); }, 0);
+  D.seq = 0; D.stamp = Utilities.formatDate(new Date(), 'Asia/Seoul', 'yyMMddHHmmss');
+  D.byName = {}; D.byBiz = {};
+  D.clients.forEach(function (c) { imp2_indexClient_(D, c); });
+  return D;
+}
+function imp2_saveDb_(ss, D) {
+  const names = [];
+  Object.keys(D.dirty).forEach(function (k) { erp_writeTab_(ss, ERP_TABS[k], D[k]); erp_bump_(k); names.push(ERP_TABS[k].replace('업무_', '') + ' ' + D[k].length + '건'); });
+  if (names.length) {
+    let lg = ss.getSheetByName(ERP_LOG);
+    if (!lg) { lg = ss.insertSheet(ERP_LOG); lg.appendRow(['시각', '누가', '저장한 자료']); lg.setFrozenRows(1); }
+    lg.appendRow([Utilities.formatDate(new Date(), 'Asia/Seoul', 'yyyy-MM-dd HH:mm:ss'), '자료 자동입력', names.join(', ')]);
+  }
+}
+function imp2_id_(D, p) { D.seq++; return p + D.stamp + ('000' + D.seq).slice(-4); }
+function imp2_indexClient_(D, c) {
+  if (c.name && !D.byName[c.name]) D.byName[c.name] = c;
+  const b = String(c.bizno || '').replace(/\D/g, ''); if (b.length === 10 && !D.byBiz[b]) D.byBiz[b] = c;
+}
+function imp2_client_(D, name, bizno, kind, item, date) {
+  name = String(name || '').trim();
+  const b = String(bizno || '').replace(/\D/g, '');
+  if (b.length === 10 && D.byBiz[b]) return D.byBiz[b];
+  if (name && D.byName[name]) return D.byName[name];
+  if (!name) return null;
+  const c = { id: imp2_id_(D, 'c'), name: name, kind: kind === '매출' ? '매출처(발주처)' : '매입처(협력·자재)', bizno: b.length === 10 ? imp2_bizno_(b) : '', item: item || '', since: date || '', memo: '자동 등록' };
+  D.clients.push(c); imp2_indexClient_(D, c); D.dirty.clients = 1;
+  return c;
+}
+
+/* ── 국민은행·농협 통장 → 전표 ── */
+function imp2_bank_(D, rows) {
+  const hi = imp2_findHeader_(rows, [['잔액'], ['거래일', '일자', '일시']]), h = rows[hi];
+  const c = {
+    date: imp2_col_(h, ['거래일시', '거래일자', '거래일', '일시', '일자']), jeok: imp2_col_(h, ['적요', '거래내용']),
+    name: imp2_col_(h, ['거래기록사항', '보낸분/받는분', '보낸분', '받는분', '의뢰인', '수취인', '기재내용', '내용'], ['적요', '메모']),
+    memo: imp2_col_(h, ['송금메모', '메모']), out: imp2_col_(h, ['출금액', '찾으신금액', '출금']), inn: imp2_col_(h, ['입금액', '맡기신금액', '입금']),
+    amt: imp2_col_(h, ['거래금액']), kind: imp2_col_(h, ['구분'], ['거래처'])
+  };
+  if (c.date < 0 || ((c.out < 0 || c.inn < 0) && c.amt < 0)) throw new Error('통장 파일의 날짜·입금·출금 칸을 찾지 못했습니다');
+  const bank = imp2_bankName_(rows, hi);
+  // 학습: 통장 표기 → 거래처 이름·계정과목, 중복 확인 풀
+  const nameMap = {}, acctMap = {}, pool = {};
+  D.vouchers.forEach(function (v) {
+    if (v.wallet === '법인카드') return;
+    const vend = String(v.cname || '').trim(), raw = ((String(v.memo || '').match(/통장 표기:\s*([^/]+)/) || [])[1] || vend).trim();
+    const dir = v.type === '입금' ? 'in' : 'out';
+    if (vend) { nameMap[imp2_norm_(raw)] = vend; nameMap[imp2_norm_(vend)] = vend; }
+    if (v.account && !/확인 필요/.test(v.account)) { acctMap[dir + '|' + imp2_norm_(raw)] = v.account; acctMap[dir + '|' + imp2_norm_(vend)] = v.account; }
+    const k = v.date + '|' + (dir === 'in' ? Number(v.amount) : 0) + '|' + (dir === 'out' ? Number(v.amount) : 0) + '|' + (v.wallet || '');
+    (pool[k] = pool[k] || []).push({ names: [imp2_norm_(raw), imp2_norm_(vend)], used: false });
+  });
+  const proof = {}; D.invoices.forEach(function (i) { if (i.cname) proof[imp2_norm_(i.cname) + '|' + (Number(i.total) || (Number(i.supply) + Number(i.vat)))] = i.doc || '세금계산서'; });
+  let added = 0, dup = 0;
+  for (let i = hi + 1; i < rows.length; i++) {
+    const r = rows[i], d = imp2_date_(r[c.date]); if (!d) continue;
+    let inn, outAmt;
+    if (c.inn >= 0 && c.out >= 0) { inn = imp2_num_(r[c.inn]); outAmt = imp2_num_(r[c.out]); }
+    else { const a = imp2_num_(r[c.amt]), kd = String(r[c.kind] || ''); inn = /입금/.test(kd) ? a : 0; outAmt = /입금/.test(kd) ? 0 : a; }
+    if (!inn && !outAmt) continue;
+    const raw = String(c.name >= 0 ? r[c.name] : '').trim(), jeok = String(c.jeok >= 0 ? r[c.jeok] : '').trim(), memo = String(c.memo >= 0 ? r[c.memo] : '').trim();
+    const nr = imp2_norm_(raw), dir = inn > 0 ? 'in' : 'out', vend = nameMap[nr] || raw || '(표시 없음)';
+    const cand = pool[d + '|' + inn + '|' + outAmt + '|' + bank] || [];
+    const hit = cand.filter(function (x) { return !x.used && (x.names.indexOf(nr) >= 0 || x.names.indexOf(imp2_norm_(vend)) >= 0); })[0] || cand.filter(function (x) { return !x.used; })[0];
+    if (hit) { hit.used = true; dup++; continue; }
+    const notes = [];
+    let acct = acctMap[dir + '|' + nr] || acctMap[dir + '|' + imp2_norm_(vend)] || '';
+    if (!acct) { if (dir === 'in') { acct = '공사대금'; notes.push('개인 고객 입금 추정 — 확인'); } else { acct = '계정과목 확인 필요'; notes.push('계정과목 확인 필요'); } }
+    if (raw && vend !== raw) notes.push('통장 표기: ' + raw);
+    const amount = inn || outAmt, cl = D.byName[vend];
+    D.vouchers.push(imp2_clean_({ id: imp2_id_(D, 'v'), ts: ++D.ts, date: d, type: dir === 'in' ? '입금' : '출금', account: acct, wallet: bank,
+      client: cl ? cl.id : '', cname: vend, desc: (memo && imp2_norm_(memo) !== nr) ? memo : jeok, amount: amount,
+      method: /현금/.test(jeok) ? '현금' : '계좌이체', evid: proof[imp2_norm_(vend) + '|' + amount] || proof[nr + '|' + amount] || '',
+      memo: notes.join(' / '), src: '통장', auto: 1 }));
+    added++;
+  }
+  if (added) D.dirty.vouchers = 1;
+  return { added: added, dup: dup, memo: bank };
+}
+function imp2_bankName_(rows, hi) {
+  const h = rows[hi].map(imp2_h_).join('|');
+  if (h.indexOf('거래기록사항') < 0) return '국민은행';
+  const top = rows.slice(0, hi).map(function (r) { return r.join(' '); }).join(' '), m = top.match(/(\d{3,4})-(\d{4})-(\d{4})-(\d{2})/);
+  return m ? '농협 ' + m[3] + '-' + m[4] : '농협';
+}
+
+/* ── 홈택스 세금계산서 → 세금계산서 ── */
+function imp2_tax_(D, rows, fileName) {
+  const hi = imp2_findHeader_(rows, [['승인번호'], ['등록번호']]), h = rows[hi], regs = [];
+  h.forEach(function (v, i) { if (/등록번호/.test(imp2_h_(v)) && !/종사업장/.test(imp2_h_(v))) regs.push(i); });
+  if (regs.length < 2) throw new Error('공급자·공급받는자 등록번호 칸을 찾지 못했습니다');
+  const c = { date: imp2_col_(h, ['작성일자', '작성일', '발급일자']), appr: imp2_col_(h, ['승인번호']), sReg: regs[0], bReg: regs[1],
+    sName: imp2_colAfter_(h, ['상호'], regs[0]), bName: imp2_colAfter_(h, ['상호'], regs[1]), total: imp2_col_(h, ['합계금액', '합계']),
+    supply: imp2_col_(h, ['공급가액'], ['품목']), vat: imp2_col_(h, ['세액'], ['품목']), item: imp2_col_(h, ['품목명']), cls: imp2_col_(h, ['계산서분류', '분류']) };
+  const props = PropertiesService.getScriptProperties();
+  let ours = String(props.getProperty('IMP_OUR_BIZNO') || '').replace(/\D/g, '');
+  const data = rows.slice(hi + 1).filter(function (r) { return String(r[c.appr] || '').trim(); });
+  const title = rows.slice(0, hi).map(function (r) { return r.join(' '); }).join(' ') + ' ' + (fileName || '');
+  if (!ours && data.length && /매출/.test(title)) ours = String(data[0][c.sReg]).replace(/\D/g, '');
+  if (!ours && data.length && /매입/.test(title)) ours = String(data[0][c.bReg]).replace(/\D/g, '');
+  if (!ours) {
+    const cnt = {}; data.forEach(function (r) { [r[c.sReg], r[c.bReg]].forEach(function (v) { v = String(v).replace(/\D/g, ''); if (v) cnt[v] = (cnt[v] || 0) + 1; }); });
+    const top = Object.keys(cnt).sort(function (a, b) { return cnt[b] - cnt[a]; });
+    if (!top.length || (top.length > 1 && cnt[top[0]] === cnt[top[1]])) throw new Error('우리 회사 사업자번호를 알아내지 못했습니다');
+    ours = top[0];
+  }
+  props.setProperty('IMP_OUR_BIZNO', ours);
+  const seen = imp2_seenAppr_(D); let added = 0, dup = 0;
+  data.forEach(function (r) {
+    const appr = String(r[c.appr]).trim(); if (seen[appr]) { dup++; return; } seen[appr] = 1;
+    const sale = String(r[c.sReg]).replace(/\D/g, '') === ours, cls = c.cls >= 0 ? String(r[c.cls]) : '';
+    const supply = imp2_num_(r[c.supply]), vat = imp2_num_(r[c.vat]), total = c.total >= 0 ? imp2_num_(r[c.total]) : supply + vat;
+    const name = String(r[sale ? c.bName : c.sName] || '').trim(), reg = imp2_bizno_(r[sale ? c.bReg : c.sReg]);
+    const item = c.item >= 0 ? String(r[c.item] || '').trim() : '', d = imp2_date_(r[c.date]);
+    const cl = imp2_client_(D, name, reg, sale ? '매출' : '매입', item, d);
+    D.invoices.push(imp2_clean_({ id: imp2_id_(D, 'i'), kind: sale ? '매출' : '매입', doc: (cls && !/세금/.test(cls) && /계산서/.test(cls)) ? '계산서' : '세금계산서',
+      date: d, client: cl ? cl.id : '', cname: name, desc: item, supply: supply, vat: vat, total: total, idno: reg, approval: appr, nts: true, auto: 1 }));
+    added++;
+  });
+  if (added) D.dirty.invoices = 1;
+  return { added: added, dup: dup, memo: '' };
+}
+
+/* ── 홈택스 현금영수증 → 세금계산서(증빙종류 현금영수증) ── */
+function imp2_cash_(D, rows, fileName) {
+  const hi = imp2_findHeader_(rows, [['승인번호'], ['총금액', '합계', '거래금액', '공급가액']]), h = rows[hi];
+  const c = { date: imp2_col_(h, ['거래일시', '매출일시', '매입일시', '거래일자', '발행일자', '일시', '일자']), appr: imp2_col_(h, ['승인번호']),
+    name: imp2_col_(h, ['가맹점명', '상호']), biz: imp2_col_(h, ['가맹점사업자', '사업자등록번호', '사업자번호']), id4: imp2_col_(h, ['신분확인', '뒷4자리', '식별']),
+    supply: imp2_col_(h, ['공급가액']), vat: imp2_col_(h, ['부가세', '세액']), total: imp2_col_(h, ['총금액', '합계', '거래금액']),
+    cancel: imp2_col_(h, ['거래구분', '승인구분']), use: imp2_col_(h, ['용도']), deduct: imp2_col_(h, ['공제여부', '공제'], ['용도']),
+    item: imp2_col_(h, ['업종', '품목']), memo: imp2_col_(h, ['메모', '비고']), phone: imp2_col_(h, ['발급수단']) };
+  const title = rows.slice(0, hi).map(function (r) { return r.join(' '); }).join(' ') + ' ' + fileName;
+  const sale = /매출/.test(title) ? true : /매입/.test(title) ? false : c.name < 0;
+  const seen = imp2_seenAppr_(D), deposits = {};
+  if (sale) D.vouchers.forEach(function (v) { if (v.type === '입금' && v.wallet !== '법인카드') { const k = v.date + '|' + Number(v.amount); (deposits[k] = deposits[k] || []).push(v.cname || ''); } });
+  let added = 0, dup = 0;
+  rows.slice(hi + 1).forEach(function (r) {
+    const appr = String(r[c.appr] || '').trim(); if (!appr) return;
+    const cancel = c.cancel >= 0 && /취소/.test(String(r[c.cancel])), key = appr + (cancel ? '-취소' : '');
+    if (seen[key]) { dup++; return; } seen[key] = 1;
+    const sg = cancel ? -1 : 1, total = Math.abs(imp2_num_(r[c.total])), vat = c.vat >= 0 ? Math.abs(imp2_num_(r[c.vat])) : Math.round(total / 11);
+    const supply = c.supply >= 0 ? Math.abs(imp2_num_(r[c.supply])) : total - vat, d = imp2_date_(r[c.date]);
+    let vend = '', id = '', site = '', item = '', mname = ''; const notes = [];
+    if (sale) {
+      id = c.id4 >= 0 && r[c.id4] ? '뒷4자리 ' + String(r[c.id4]).trim() : '';
+      if (c.use >= 0 && r[c.use]) notes.push(/지출/.test(r[c.use]) ? '지출증빙용' : '소비자소득공제용');
+      if (!id && c.phone >= 0 && r[c.phone]) { let ph = String(r[c.phone]).replace(/\D/g, ''); if (ph.length === 10 && ph.charAt(0) === '1') ph = '0' + ph; if (ph.length >= 8) id = ph.slice(0, 3) + '****' + ph.slice(-4); }
+      const mm = c.memo >= 0 ? String(r[c.memo] || '').trim() : '';
+      if (mm) { const up = mm.indexOf('_'), pre = up >= 0 ? mm.slice(0, up) : mm; site = up >= 0 ? mm.slice(up + 1).trim() : ''; item = pre.trim(); const segs = pre.split('/'); mname = segs[segs.length - 1].trim(); }
+      const who = deposits[d + '|' + total];
+      if (mname) { vend = mname; notes.push('이름·현장은 영수증 메모에서'); }
+      else if (who && who.length === 1) { vend = who[0]; notes.push('이름은 같은 날 같은 금액 통장 입금으로 추정 — 확인 필요'); }
+      else { vend = '(개인 — 이름 입력)'; notes.push(who ? '같은 날 같은 금액 입금이 여러 건 — 확인 필요' : '같은 금액 입금 확인 안 됨'); }
+    } else {
+      vend = c.name >= 0 ? String(r[c.name] || '').trim() : ''; id = c.biz >= 0 ? imp2_bizno_(r[c.biz]) : '';
+      if (c.deduct >= 0 && r[c.deduct]) notes.push(/불/.test(r[c.deduct]) ? '불공제' : '공제');
+      item = c.item >= 0 ? String(r[c.item] || '').trim() : '';
+    }
+    if (cancel) notes.push('취소 거래');
+    const cl = (!sale || mname) ? imp2_client_(D, vend, id, sale ? '매출' : '매입', item, d) : D.byName[vend];
+    D.invoices.push(imp2_clean_({ id: imp2_id_(D, 'i'), kind: sale ? '매출' : '매입', doc: '현금영수증', date: d, client: cl ? cl.id : '', cname: vend, place: site,
+      desc: item, supply: sg * supply, vat: sg * vat, total: sg * total, idno: id, approval: key, nts: true, memo: notes.join(' / '), auto: 1 }));
+    added++;
+  });
+  if (added) D.dirty.invoices = 1;
+  return { added: added, dup: dup, memo: sale ? '매출' : '매입' };
+}
+
+/* ── 국민카드 승인내역 → 전표(법인카드), 분류 규칙으로 계정과목·공제여부 ── */
+function imp2_card_(D, rows) {
+  const hi = imp2_findHeader_(rows, [['승인일'], ['가맹점명'], ['승인금액']]), h = rows[hi];
+  const c = { date: imp2_col_(h, ['승인일자', '승인일'], ['시간']), shop: imp2_col_(h, ['가맹점명']), ind: imp2_col_(h, ['업종']),
+    amt: imp2_col_(h, ['승인금액', '이용금액']), vat: imp2_col_(h, ['부가세', '세액']), card: imp2_col_(h, ['카드번호']),
+    biz: imp2_col_(h, ['가맹점사업자등록번호', '사업자번호', '사업자등록번호']), st: imp2_col_(h, ['상태'], ['가맹점', '과세']) };
+  if (c.date < 0 || c.shop < 0 || c.amt < 0) throw new Error('카드 승인내역의 날짜·가맹점명·승인금액 칸을 찾지 못했습니다');
+  const key = function (d, shop, amt, card) { return d + '|' + imp2_norm_(shop) + '|' + Math.round(amt) + '|' + card; }, seen = {};
+  D.vouchers.forEach(function (v) {
+    if (v.wallet !== '법인카드') return;
+    const amt = v.type === '입금' ? -Number(v.amount) : Number(v.amount), k = key(v.date, v.desc, amt, String(v.card || '').replace(/\D/g, '').slice(-4));
+    seen[k] = (seen[k] || 0) + 1;
+  });
+  const rules = D.cardRules.slice().sort(function (a, b) { return Number(a.rank) - Number(b.rank); }), ded = {};
+  D.deductions.forEach(function (x) { ded[x.account] = x.deduct; });
+  let added = 0, dup = 0, cancels = 0;
+  rows.slice(hi + 1).forEach(function (r) {
+    const d = imp2_date_(r[c.date]), shop = String(r[c.shop] == null ? '' : r[c.shop]).trim(); if (!d || !shop) return;
+    const cancel = c.st >= 0 && /취소/.test(String(r[c.st]));
+    let amt = Math.abs(imp2_num_(r[c.amt])), vat = c.vat >= 0 ? Math.abs(imp2_num_(r[c.vat])) : 0;
+    if (cancel) { amt = -amt; vat = -vat; }
+    const card = c.card >= 0 ? String(r[c.card]).replace(/\D/g, '').slice(-4) : '', k = key(d, shop, amt, card);
+    if (seen[k] > 0) { seen[k]--; dup++; return; }
+    const ind = c.ind >= 0 ? String(r[c.ind] || '') : '', txt = imp2_norm_(shop + ' ' + ind);
+    const rule = rules.filter(function (x) { return x.kw && x.account && txt.indexOf(imp2_norm_(x.kw)) >= 0; })[0];
+    const acct = rule ? rule.account : '계정 미지정';
+    D.vouchers.push(imp2_clean_({ id: imp2_id_(D, 'v'), ts: ++D.ts, date: d, type: amt >= 0 ? '출금' : '입금', account: acct, wallet: '법인카드',
+      desc: shop, amount: Math.abs(amt), supply: amt - vat, vat: vat, deduct: ded[acct] || '불공제', biz: ind, card: card ? '****' + card : '',
+      bizno: c.biz >= 0 ? imp2_bizno_(r[c.biz]) : '', memo: cancel ? '승인취소' : (rule && rule.memo ? rule.memo : ''), status: cancel ? '취소' : '정상', src: '법인카드', auto: 1 }));
+    if (cancel) cancels++;
+    added++;
+  });
+  if (added) D.dirty.vouchers = 1;
+  return { added: added, dup: dup, memo: cancels ? '승인취소 ' + cancels + '건 포함' : '' };
+}
+
+/* ── 화물 사이트(24시콜·원콜) 운송료 → 운송료 + 전표(사이트 예치금) ── */
+function imp2_freight_(D, rows, name) {
+  const site = /원콜/.test(name) ? '원콜' : (/24/.test(name) ? '24시콜' : String(name).replace(/\.[^.]+$/, '').split(/[\s_]+/)[0]);
+  let hi = -1, H = null;
+  for (let i = 0; i < Math.min(rows.length, 20); i++) { const hs = rows[i].map(imp2_h_); if (hs.indexOf('처리번호') >= 0 || hs.indexOf('차주지급일자') >= 0) { hi = i; H = hs; break; } }
+  if (hi < 0) throw new Error('운송료 내역의 머리줄을 찾지 못했습니다');
+  const g = function (x, k) { const j = H.indexOf(k); return j < 0 || x[j] == null ? '' : x[j]; }, one = H.indexOf('차주지급일자') >= 0;
+  const seen = {}; D.freight.forEach(function (f) { seen[(f.site || '') + '|' + (f.no || f.cargo || '')] = 1; });
+  const invBiz = {}; D.invoices.forEach(function (i) { if (i.kind === '매입') invBiz[String(i.idno || '').replace(/\D/g, '')] = i.cname || ''; });
+  let added = 0, dup = 0;
+  for (let r = hi + 1; r < rows.length; r++) {
+    const x = rows[r]; if (!String(x[0] == null ? '' : x[0]).trim()) continue;
+    let f;
+    if (one) {
+      const st = String(g(x, '상태'));
+      f = { date: imp2_fdt_(g(x, '차주지급일자'), false), no: '', account: st === '지급완료' ? '운송료정산' : '운송료(' + st + ')', in: 0, out: imp2_num_(g(x, '지급금액')), fee: 0,
+        desc: st + '(' + g(x, '차량번호') + ') ' + g(x, '차주명') + ' / ' + g(x, '상차지') + ' → ' + g(x, '하차지'), cargo: String(g(x, '오더일련번호')),
+        feeType: '인수증 ' + (g(x, '인수증') || '없음'), bizno: imp2_bizno_(g(x, '차주_사업자번호')), orderDate: imp2_fdt_(g(x, '상차일자'), false), site: site };
+    } else {
+      f = { date: imp2_fdt_(g(x, '일시'), true), no: String(g(x, '처리번호')), account: String(g(x, '계정과목')), in: imp2_num_(g(x, '입금액')), out: imp2_num_(g(x, '출금액')),
+        fee: imp2_num_(g(x, '수수료')), bal: imp2_num_(g(x, '처리후잔고')), desc: String(g(x, '적요')), cargo: String(g(x, '화물번호')), feeType: String(g(x, '요금구분')),
+        shared: String(g(x, '공유오더')), bizno: imp2_bizno_(g(x, '사업자번호')), orderDate: imp2_fdt_(g(x, '오더일자'), false), site: site };
+    }
+    const k = site + '|' + (f.no || f.cargo); if (seen[k]) { dup++; continue; } seen[k] = 1;
+    const biz = String(f.bizno || '').replace(/\D/g, ''); f.payee = invBiz[biz] || '';
+    f.id = imp2_id_(D, 'f'); D.freight.push(imp2_clean_(f)); added++;
+    // 사이트 예치금 전표 (회계장부 거래내역의 24시콜·원콜 줄과 같은 방식)
+    const day = String(f.date).slice(0, 10), car = (String(f.desc).match(/\(([^)]+)\)/) || [])[1] || '';
+    const base = { date: day, wallet: site, method: '사이트 정산', src: '통장', auto: 1 };
+    if (/예치/.test(f.account)) {
+      if (f.in) D.vouchers.push(imp2_clean_(Object.assign({ id: imp2_id_(D, 'v'), ts: ++D.ts, type: '입금', account: '계좌간 이체', cname: site, desc: '예치금 충전', amount: f.in, memo: site + ' #' + (f.no || f.cargo) }, base, { method: '계좌이체' })));
+    } else if (/산재/.test(f.account)) {
+      if (f.in) D.vouchers.push(imp2_clean_(Object.assign({ id: imp2_id_(D, 'v'), ts: ++D.ts, type: '입금', account: '기타수입', cname: '화물차주', desc: '산재보험료 공제' + (car ? '(' + car + ')' : ''), amount: f.in, memo: site + ' #산재 ' + (f.no || f.cargo) }, base)));
+    } else if (f.out) {
+      const pc = biz.length === 10 ? D.byBiz[biz] : null;
+      D.vouchers.push(imp2_clean_(Object.assign({ id: imp2_id_(D, 'v'), ts: ++D.ts, type: '출금', account: '운반비', client: pc ? pc.id : '', cname: f.payee || (pc && pc.name) || '화물차주',
+        desc: String(f.desc).split(' ')[0], amount: f.out, evid: f.payee ? '세금계산서' : '', memo: site + ' #' + (f.no || f.cargo) }, base)));
+    }
+    if (f.fee) D.vouchers.push(imp2_clean_(Object.assign({ id: imp2_id_(D, 'v'), ts: ++D.ts, type: '출금', account: '지급수수료', cname: site, desc: '수수료', amount: f.fee, memo: site + ' #' + (f.no || f.cargo) }, base)));
+  }
+  if (added) { D.dirty.freight = 1; D.dirty.vouchers = 1; }
+  return { added: added, dup: dup, memo: site };
+}
+
+/* ── 폴더 · 기록 · 파일 읽기 ── */
+function imp2_inbox_() {
+  const props = PropertiesService.getScriptProperties(), id = props.getProperty('ERP_INBOX_ID');
+  if (id) { try { const f = DriveApp.getFolderById(id); if (!f.isTrashed()) return f; } catch (e) {} }
+  const it = DriveApp.getFoldersByName(IMP.INBOX_NAME);
+  while (it.hasNext()) { const f = it.next(); if (!f.isTrashed()) { props.setProperty('ERP_INBOX_ID', f.getId()); return f; } }
+  const f = DriveApp.createFolder(IMP.INBOX_NAME); props.setProperty('ERP_INBOX_ID', f.getId()); return f;
+}
+function imp2_log_(ss) {
+  let sh = ss.getSheetByName(IMP.LOG);
+  if (!sh) { sh = ss.insertSheet(IMP.LOG); sh.appendRow(['처리 일시', '파일명', '폴더', '자료 종류', '추가 건수', '중복 건너뜀', '결과', '파일ID']); sh.setFrozenRows(1); }
+  return sh;
+}
+function imp2_doneIds_(log) {
+  const m = {}, n = log.getLastRow(); if (n < 2) return m;
+  log.getRange(2, 7, n - 1, 2).getValues().forEach(function (r) { if (/^완료/.test(r[0])) m[r[1]] = true; });
+  return m;
+}
+function imp2_walk_(folder, path, fn) {
+  const files = folder.getFiles(); while (files.hasNext()) fn(files.next(), path);
+  const subs = folder.getFolders(); while (subs.hasNext()) { const s = subs.next(); imp2_walk_(s, path ? path + '/' + s.getName() : s.getName(), fn); }
+}
+function imp2_readTable_(file) {
+  const mime = file.getMimeType(), name = file.getName();
+  if (mime === MimeType.GOOGLE_SHEETS) return imp2_biggest_(SpreadsheetApp.openById(file.getId()));
+  if (/\.csv$|\.txt$/i.test(name) || mime === MimeType.CSV || mime === MimeType.PLAIN_TEXT) {
+    const blob = file.getBlob(); let txt = blob.getDataAsString('UTF-8');
+    if (txt.indexOf('�') >= 0) txt = blob.getDataAsString('EUC-KR');
+    return Utilities.parseCsv(txt.replace(/^﻿/, ''));
+  }
+  if (/\.xlsx?$|\.xlsm$|\.htm/i.test(name) || /excel|spreadsheet|html/.test(mime)) {
+    const tmp = imp2_convert_(file);
+    try { return imp2_biggest_(SpreadsheetApp.openById(tmp)); } finally { DriveApp.getFileById(tmp).setTrashed(true); }
+  }
+  throw new Error('엑셀·CSV 파일이 아닙니다 (' + mime + ')');
+}
+function imp2_convert_(file) {
+  const blob = file.getBlob(), boundary = 'impB' + Date.now(), meta = { name: '_변환임시_' + file.getName(), mimeType: MimeType.GOOGLE_SHEETS };
+  const head = '--' + boundary + '\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n' + JSON.stringify(meta) + '\r\n--' + boundary + '\r\nContent-Type: ' + (blob.getContentType() || 'application/vnd.ms-excel') + '\r\n\r\n';
+  const payload = Utilities.newBlob(head).getBytes().concat(blob.getBytes()).concat(Utilities.newBlob('\r\n--' + boundary + '--').getBytes());
+  const res = UrlFetchApp.fetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart', { method: 'post', contentType: 'multipart/related; boundary=' + boundary,
+    payload: payload, headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken() }, muteHttpExceptions: true });
+  if (res.getResponseCode() >= 300) throw new Error('엑셀 변환 실패 (' + res.getResponseCode() + ')');
+  return JSON.parse(res.getContentText()).id;
+}
+function imp2_biggest_(book) {
+  const best = book.getSheets().sort(function (a, b) { return b.getLastRow() - a.getLastRow(); })[0];
+  if (!best || best.getLastRow() === 0) return [];
+  return best.getRange(1, 1, best.getLastRow(), best.getLastColumn()).getDisplayValues();
+}
+function imp2_detect_(rows) {
+  for (let i = 0; i < Math.min(rows.length, 40); i++) {
+    const t = rows[i].map(imp2_h_).join('|');
+    if (/처리번호/.test(t) && /계정과목/.test(t) && /화물번호/.test(t)) return 'freight';
+    if (/차주지급일자/.test(t) && /지급금액/.test(t)) return 'freight';
+    if (/잔액/.test(t) && /(입금|맡기신|거래금액)/.test(t) && /(거래일|일자|일시)/.test(t)) return 'bank';
+    if (/승인번호/.test(t) && /공급받는자/.test(t)) return 'tax';
+    if (/가맹점명/.test(t) && /승인금액/.test(t) && /(카드번호|승인일)/.test(t)) return 'card';
+    if (/승인번호/.test(t) && /(총금액|합계|거래금액|공급가액)/.test(t)) return 'cash';
+  }
+  return '';
+}
+function imp2_seenAppr_(D) { const s = {}; D.invoices.forEach(function (i) { const a = String(i.approval || '').trim(); if (a) s[a] = 1; }); return s; }
+
+/* ── 작은 도우미 ── */
+function imp2_clean_(o) { const r = {}; Object.keys(o).forEach(function (k) { if (o[k] !== '' && o[k] !== null && o[k] !== undefined) r[k] = o[k]; }); return r; }
+function imp2_h_(v) { return String(v == null ? '' : v).replace(/[\s\r\n]/g, '').replace(/\(원\)/g, ''); }
+function imp2_findHeader_(rows, groups) {
+  for (let i = 0; i < Math.min(rows.length, 40); i++) {
+    const hs = rows[i].map(imp2_h_);
+    if (groups.every(function (g) { return hs.some(function (x) { return g.some(function (k) { return x.indexOf(k) >= 0; }); }); })) return i;
+  }
+  throw new Error('머리글(제목 줄)을 찾지 못했습니다');
+}
+function imp2_col_(header, kws, excl) {
+  const hs = header.map(imp2_h_);
+  for (let k = 0; k < kws.length; k++) for (let i = 0; i < hs.length; i++)
+    if (hs[i].indexOf(kws[k]) >= 0 && !(excl || []).some(function (x) { return hs[i].indexOf(x) >= 0; })) return i;
+  return -1;
+}
+function imp2_colAfter_(header, kws, start) {
+  const hs = header.map(imp2_h_);
+  for (let i = start + 1; i < hs.length; i++) if (kws.some(function (k) { return hs[i] === k || hs[i].indexOf(k) === 0; })) return i;
+  return -1;
+}
+function imp2_num_(v) {
+  if (typeof v === 'number') return v;
+  const s = String(v == null ? '' : v).trim(); if (!s) return 0;
+  const neg = /^\(.*\)$/.test(s) || /^-/.test(s), n = Number(s.replace(/[^\d.]/g, ''));
+  return isNaN(n) ? 0 : (neg ? -n : n);
+}
+function imp2_date_(v) {
+  let d = null;
+  if (v instanceof Date) d = isNaN(v) ? null : v;
+  else { const m = String(v == null ? '' : v).trim().match(/^(\d{4})[.\-\/년\s]*(\d{1,2})[.\-\/월\s]*(\d{1,2})/); if (m) { d = new Date(+m[1], +m[2] - 1, +m[3]); if (d.getFullYear() < 2000 || d.getMonth() !== +m[2] - 1) d = null; } }
+  return d ? Utilities.formatDate(d, 'Asia/Seoul', 'yyyy-MM-dd') : '';
+}
+function imp2_fdt_(v, withTime) {
+  if (v instanceof Date) return Utilities.formatDate(v, 'Asia/Seoul', withTime ? 'yyyy-MM-dd HH:mm' : 'yyyy-MM-dd');
+  const s = String(v == null ? '' : v).trim(), p = function (x) { return ('0' + x).slice(-2); };
+  if (/^\d{8}$/.test(s)) return s.slice(0, 4) + '-' + s.slice(4, 6) + '-' + s.slice(6);
+  const mm = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{2,4})(?:\s+(\d{1,2}):(\d{2}))?/);
+  if (mm) { const y = mm[3].length === 2 ? '20' + mm[3] : mm[3]; return y + '-' + p(mm[1]) + '-' + p(mm[2]) + (withTime && mm[4] ? ' ' + p(mm[4]) + ':' + mm[5] : ''); }
+  return s;
+}
+function imp2_norm_(s) { return String(s == null ? '' : s).replace(/주식회사|\(주\)|㈜|\s/g, '').toLowerCase(); }
+function imp2_bizno_(v) { const d = String(v == null ? '' : v).replace(/\D/g, ''); return d.length === 10 ? d.slice(0, 3) + '-' + d.slice(3, 5) + '-' + d.slice(5) : String(v == null ? '' : v).trim(); }

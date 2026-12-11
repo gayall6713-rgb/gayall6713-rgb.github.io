@@ -112,6 +112,7 @@ footer{color:var(--muted);font-size:13px;text-align:center;padding:10px}
   </nav>
   <div class="hdr-right">
     <button id="syncBtn" onclick="syncClick()" title="구글 드라이브 업무관리 DB 저장 상태">☁️ 연결 중…</button>
+    <button onclick="impOpen()" title="국민은행·홈택스·카드·운송료 파일 자동입력">📥 자료 자동입력</button>
     <button id="cloudBtn" onclick="cloudClick()" style="display:none">☁️ 자동 백업: 꺼짐</button>
     <button onclick="exportXlsx()" title="모든 자료를 엑셀 파일 하나로 저장">📊 엑셀 내보내기</button>
     <button onclick="backup()" title="모든 자료를 백업 파일로 저장">💾 백업 저장</button>
@@ -151,7 +152,7 @@ const AUTH_KEY = 'wnWorkAuth';
 const SYNC_KEYS = Object.keys(emptyDB());
 const SNAP_KEY = 'worldnetworks_erp_snap';
 let syncSnap = (()=>{ try{ return JSON.parse(localStorage.getItem(SNAP_KEY)) || null; }catch(e){ return null; } })();
-let syncState = 'start', syncTimer = null, syncBusy = false, syncAgain = false, syncUrl = '';
+let syncState = 'start', syncTimer = null, syncBusy = false, syncAgain = false, syncUrl = '', syncRevs = null;
 function auth(){ try{ return JSON.parse(localStorage.getItem(AUTH_KEY) || 'null'); }catch(e){ return null; } }
 async function api(body){
   let r;
@@ -194,9 +195,19 @@ async function syncPush(all){
   if(!Object.keys(parts).length){ syncState='ok'; syncUI(); return; }
   syncBusy = true; syncState = 'saving'; syncUI();
   try{
-    await call('app_erp_save', parts);
-    const snap = syncSnap || {}; Object.keys(parts).forEach(k => snap[k] = JSON.stringify(parts[k])); syncSnap = snap;
-    try{ localStorage.setItem(SNAP_KEY, JSON.stringify(snap)); }catch(e){}
+    const res = await call('app_erp_save', parts, syncRevs);
+    const snap = syncSnap || {};
+    if(res && res.conflict){
+      // 그 사이 자동입력 등으로 서버 자료가 바뀜 → 서버에 새로 생긴 것은 받아 오고, 내가 고친 것은 그대로 두고 다시 저장
+      res.conflict.forEach(k => { db[k] = syncMerge(k, res.latest[k]); snap[k] = JSON.stringify(res.latest[k]); });
+      syncRevs = res.revs; syncSnap = snap; try{ localStorage.setItem(KEY, JSON.stringify(db)); localStorage.setItem(SNAP_KEY, JSON.stringify(snap)); }catch(e){}
+      render(); syncBusy = false; syncAgain = true;
+      toast('자동입력으로 새로 들어온 자료를 합쳤어요');
+    } else {
+      if(res && res.revs) syncRevs = res.revs;
+      Object.keys(parts).forEach(k => snap[k] = JSON.stringify(parts[k])); syncSnap = snap;
+      try{ localStorage.setItem(SNAP_KEY, JSON.stringify(snap)); }catch(e){}
+    }
     syncState = Object.keys(syncParts()).length ? 'dirty' : 'ok';
   }catch(e){
     syncState = e.message==='LOGIN' ? 'login' : e.message==='NET' ? 'off' : 'err';
@@ -216,7 +227,7 @@ async function syncStart(){
     if(syncState==='login') showLogin(); else toast('구글 드라이브 DB를 열지 못했어요. 이 PC 자료로 계속 쓸 수 있어요.');
     return;
   }
-  syncUrl = r.url || '';
+  syncUrl = r.url || ''; syncRevs = r.revs || null;
   const localHas = !dbEmpty();
   const localDirty = syncSnap && Object.keys(syncParts()).length;
   if(r.empty){
@@ -231,6 +242,36 @@ async function syncStart(){
     db = Object.assign(emptyDB(), r.db); ensureDefaults(); localStorage.setItem(KEY, JSON.stringify(db)); syncMark(); syncState='ok'; render();
   }
   syncUI();
+}
+function syncMerge(k, server){
+  if(!Array.isArray(server)) return Object.assign({}, server||{}, db[k]||{});
+  const local = Array.isArray(db[k]) ? db[k] : [];
+  let old = []; try{ old = JSON.parse((syncSnap||{})[k] || '[]'); }catch(e){}
+  const keyOf = o => o && o.id ? 'id:'+o.id : 'j:'+JSON.stringify(o);
+  const have = new Set(local.map(keyOf)), was = new Set(old.map(keyOf));
+  return local.concat(server.filter(o => !have.has(keyOf(o)) && !was.has(keyOf(o))));
+}
+async function impOpen(){
+  modal('📥 자료 자동입력', '<p>불러오는 중…</p>', null, true);
+  let r; try{ r = await call('app_imp_info'); }catch(e){ $('#modal .mbody').innerHTML = `<p>서버에 연결하지 못했어요: ${esc(e.message==='LOGIN'?'로그인이 필요해요':e.message)}</p>`; return; }
+  $('#modal .mbody').innerHTML = `
+    <p style="font-size:16px;line-height:1.7">구글 드라이브 <a href="${esc(r.folder)}" target="_blank" rel="noopener"><b>📁 ${esc(r.folderName)}</b></a> 폴더(날짜별 하위 폴더 포함)에
+    <b>국민은행·농협 통장, 홈택스 세금계산서·현금영수증, 국민카드 승인내역, 24시콜·원콜 운송료</b> 엑셀을 넣으면
+    ${r.trigger ? '<b>매일 오전 9시</b>에' : '[지금 가져오기]를 누를 때'} 업무관리에 자동으로 들어가요. 이미 있는 거래는 건너뛰어요.</p>
+    <div class="bar"><button class="btn pri big" id="impBtn" onclick="impRun()">지금 가져오기</button><span id="impMsg" class="hint"></span></div>
+    <h3 style="margin:14px 0 6px">처리 기록 (최근 30개)</h3>
+    ${tbl([{l:'처리 일시',f:x => esc(x.at)},{l:'파일',f:x => esc(x.file)},{l:'종류',f:x => esc(x.kind)},{l:'추가',n:1,f:x => won(x.added)},{l:'중복',n:1,f:x => won(x.dup)},
+      {l:'결과',f:x => `<span style="color:${/^오류/.test(x.result)?'#c62828':'inherit'}">${esc(x.result)}</span>`}], r.log, '아직 처리한 파일이 없어요.')}`;
+}
+async function impRun(){
+  const b = $('#impBtn'), m = $('#impMsg'); b.disabled = true; m.textContent = '가져오는 중… (파일이 많으면 1~2분 걸려요)';
+  try{
+    if(Object.keys(syncParts()).length) await syncPush();
+    const r = await call('app_imp_run');
+    m.textContent = r.msg || `새 파일 ${r.files}개 · 통장 ${r.bank} · 세금계산서 ${r.tax} · 현금영수증 ${r.cash} · 카드 ${r.card} · 운송료 ${r.freight}건 추가 · 중복 ${r.dup}건 건너뜀` + (r.errors ? ` · ⚠ 읽지 못한 파일 ${r.errors}개` : '');
+    await syncStart(); setTimeout(impOpen, 1500);
+  }catch(e){ m.textContent = '가져오지 못했어요: ' + e.message; }
+  b.disabled = false;
 }
 function syncClick(){
   if(syncState==='login'){ showLogin(); return; }
