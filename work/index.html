@@ -289,11 +289,11 @@ async function syncStart(){
     if(localHas && confirm('구글 드라이브 업무관리 DB가 비어 있어요.\n이 PC에 있는 자료를 DB로 올릴까요?')){ syncState='dirty'; await syncPush(true); }
     else { syncState = 'ok'; syncMark(); }
   } else if(localDirty && !confirm('이 PC에 아직 DB로 못 올린 자료가 있어요.\n[확인] 이 PC 자료를 DB에 올리기\n[취소] DB 자료로 바꾸기')){
-    db = Object.assign(emptyDB(), r.db); ensureDefaults(); localStorage.setItem(KEY, JSON.stringify(db)); syncMark(); syncState='ok'; render();
+    db = Object.assign(emptyDB(), r.db); ensureDefaults(); csReload(); localStorage.setItem(KEY, JSON.stringify(db)); syncMark(); syncState='ok'; render();
   } else if(localDirty){
     syncState='dirty'; await syncPush();
   } else {
-    db = Object.assign(emptyDB(), r.db); ensureDefaults(); localStorage.setItem(KEY, JSON.stringify(db)); syncMark(); syncState='ok'; render();
+    db = Object.assign(emptyDB(), r.db); ensureDefaults(); csReload(); localStorage.setItem(KEY, JSON.stringify(db)); syncMark(); syncState='ok'; render();
   }
   syncUI();
 }
@@ -1626,6 +1626,7 @@ function vClients(){
 }
 
 /* ===== 카드매출 (카드매출 관리 프로그램을 안에 넣음, 자료는 업무관리 DB '업무_카드매출') ===== */
+function csReload(){ const f = document.getElementById('csFrame'); if(f) try{ f.contentWindow.location.reload(); }catch(e){} }
 function csGet(){ return {sales: db.cardSales || [], imports: (db.company && db.company.csImports) || [], settings: (db.company && db.company.csSettings) || {payDays:3, lastBackup:''}}; }
 function csPut(d){
   db.cardSales = Array.isArray(d.sales) ? d.sales : [];
