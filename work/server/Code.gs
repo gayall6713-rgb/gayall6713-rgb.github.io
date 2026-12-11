@@ -753,3 +753,32 @@ function app_file_upload(dataUrl, folder, name) {
   const f = sub.createFile(Utilities.newBlob(bytes, m[1], safe));
   return { id: f.getId(), url: f.getUrl(), name: f.getName(), folder: sub.getUrl() };
 }
+
+/* =====================================================================
+   자동 백업 — 매일 새벽 6시, 업무관리 DB 시트를 통째로 복사
+   (내 드라이브 / 월드네트웍스 업무관리 자료 / 백업, 최근 60개만 남김)
+   ===================================================================== */
+API_FNS.push('app_backup_info', 'app_backup_now');
+function bak_folder_() { return file_folder_('백업', file_folder_('월드네트웍스 업무관리 자료', DriveApp.getRootFolder())); }
+function bak_ensure_() {
+  const has = ScriptApp.getProjectTriggers().some(function (t) { return t.getHandlerFunction() === 'bak_run'; });
+  if (!has) ScriptApp.newTrigger('bak_run').timeBased().everyDays(1).atHour(6).nearMinute(0).inTimezone('Asia/Seoul').create();
+}
+function bak_run() {
+  const ss = erp_ss_(), folder = bak_folder_();
+  const name = '업무관리 DB 백업 ' + Utilities.formatDate(new Date(), 'Asia/Seoul', 'yyyy-MM-dd HH:mm');
+  const copy = DriveApp.getFileById(ss.getId()).makeCopy(name, folder);
+  const files = [], it = folder.getFiles();
+  while (it.hasNext()) { const f = it.next(); if (f.getName().indexOf('업무관리 DB 백업 ') === 0) files.push(f); }
+  files.sort(function (a, b) { return b.getDateCreated() - a.getDateCreated(); });
+  files.slice(60).forEach(function (f) { f.setTrashed(true); });
+  PropertiesService.getScriptProperties().setProperty('BAK_LAST', name);
+  return { name: name, url: copy.getUrl(), kept: Math.min(files.length, 60) };
+}
+function app_backup_info() {
+  bak_ensure_();
+  const f = bak_folder_();
+  return { last: PropertiesService.getScriptProperties().getProperty('BAK_LAST') || '', folder: f.getUrl(),
+    trigger: ScriptApp.getProjectTriggers().some(function (t) { return t.getHandlerFunction() === 'bak_run'; }) };
+}
+function app_backup_now() { bak_ensure_(); return bak_run(); }

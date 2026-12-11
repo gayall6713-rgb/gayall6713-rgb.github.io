@@ -174,6 +174,7 @@ tbody tr:has(.t-red) td a,tbody tr:has(.t-red) td .link{color:#c62828}
     <button onclick="impOpen()" title="국민은행·홈택스·카드·운송료 파일 자동입력">📥 자료 자동입력</button>
     <button id="cloudBtn" onclick="cloudClick()" style="display:none">☁️ 자동 백업: 꺼짐</button>
     <button onclick="exportXlsx()" title="모든 자료를 엑셀 파일 하나로 저장">📊 엑셀 내보내기</button>
+    <button onclick="bakOpen()" title="구글 드라이브 자동 백업 (매일 새벽 6시)">🗄️ 자동 백업</button>
     <button onclick="backup()" title="모든 자료를 백업 파일로 저장">💾 백업 저장</button>
     <button onclick="document.getElementById('restoreFile').click()">📂 백업 불러오기</button>
     <input type="file" id="restoreFile" accept=".json" style="display:none" onchange="restore(this)">
@@ -238,7 +239,7 @@ function syncUI(){
 }
 function syncParts(all){
   const parts = {}, snap = syncSnap || {};
-  SYNC_KEYS.forEach(k => { const s = JSON.stringify(db[k]); if(all || snap[k] !== s) parts[k] = db[k]; });
+  SYNC_KEYS.forEach(k => { const s = JSON.stringify(db[k]); if(!all && snap[k] === undefined && (s === '[]' || s === '{}' || s === undefined)) return; if(all || snap[k] !== s) parts[k] = db[k]; });
   return parts;
 }
 function syncMark(){ const s = {}; SYNC_KEYS.forEach(k => s[k] = JSON.stringify(db[k])); syncSnap = s; try{ localStorage.setItem(SNAP_KEY, JSON.stringify(s)); }catch(e){} }
@@ -301,6 +302,17 @@ async function syncStart(){
     db = Object.assign(emptyDB(), r.db); ensureDefaults(); csReload(); localStorage.setItem(KEY, JSON.stringify(db)); syncMark(); syncState='ok'; render();
   }
   syncUI();
+  call('app_backup_info').catch(() => {});   // 매일 새벽 6시 자동 백업 예약 확인
+}
+async function bakOpen(){
+  modal('🗄️ 구글 드라이브 자동 백업', '<p>불러오는 중…</p>');
+  let i; try{ i = await call('app_backup_info'); }catch(e){ $('#modal .mbody').innerHTML = '<p>서버를 새 버전으로 올리면 쓸 수 있어요. ('+esc(e.message)+')</p>'; return; }
+  $('#modal .mbody').innerHTML = `<div class="info"><div><span>자동 백업</span>${i.trigger?'✅ 매일 새벽 6시':'⚠️ 예약 안 됨'}</div><div><span>마지막 백업</span>${esc(i.last||'아직 없음')}</div>
+    <div><span>보관 위치</span><a class="link" href="${esc(i.folder)}" target="_blank">내 드라이브 / 월드네트웍스 업무관리 자료 / 백업</a></div></div>
+    <p class="hint">업무관리 DB 시트를 통째로 복사해 두고, 최근 60개만 남겨요. 자료는 입력할 때마다 DB에 바로 저장되고, 백업은 그 DB의 하루치 사본이에요.</p>
+    <button class="btn pri" id="bakNow">지금 백업하기</button>`;
+  $('#bakNow').onclick = async () => { $('#bakNow').disabled = true; $('#bakNow').textContent = '백업 중…';
+    try{ const r = await call('app_backup_now'); toast('백업했어요: ' + r.name); bakOpen(); }catch(e){ toast('백업 실패: ' + e.message); $('#bakNow').disabled = false; } };
 }
 function syncMerge(k, server){
   if(!Array.isArray(server)) return Object.assign({}, server||{}, db[k]||{});
