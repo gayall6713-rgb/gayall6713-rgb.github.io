@@ -606,3 +606,131 @@ function imp2_fdt_(v, withTime) {
 }
 function imp2_norm_(s) { return String(s == null ? '' : s).replace(/주식회사|\(주\)|㈜|\s/g, '').toLowerCase(); }
 function imp2_bizno_(v) { const d = String(v == null ? '' : v).replace(/\D/g, ''); return d.length === 10 ? d.slice(0, 3) + '-' + d.slice(3, 5) + '-' + d.slice(5) : String(v == null ? '' : v).trim(); }
+
+/* ───────────── 자재·재고 (자재 재고 프로그램 DB '월드네트웍스 재고관리 시트'를 같이 씀) ─────────────
+ * 자재 재고 프로그램(worldnetworks_inventory)과 같은 시트·같은 규칙으로 읽고 씁니다.
+ * 품목의 '현재재고'를 입출고 때 함께 고치고, 직원 출고는 '직원재고'에도 남기고, '변경기록'에 누가 했는지 남깁니다.
+ */
+API_FNS.push('app_inv_list', 'app_inv_saveItem', 'app_inv_addLog', 'app_inv_cancelLog');
+const INV_DEFAULT_ID = '1oNOcvd1VNHAOft590e73bwtRWtadLJD4r582FmIo1iQ';
+function inv_ss_() { return SpreadsheetApp.openById(PropertiesService.getScriptProperties().getProperty('INV_SHEET_ID') || INV_DEFAULT_ID); }
+function inv_sh_(name) { const sh = inv_ss_().getSheetByName(name); if (!sh) throw new Error("재고관리 시트에 '" + name + "' 탭이 없습니다"); return sh; }
+function inv_time_(d) { return Utilities.formatDate(d || new Date(), 'Asia/Seoul', 'yyyy-MM-dd HH:mm:ss'); }
+function inv_day_(v) { return v instanceof Date ? Utilities.formatDate(v, 'Asia/Seoul', 'yyyy-MM-dd') : String(v || ''); }
+function inv_num_(v) { const n = Number(v); return isFinite(n) ? n : 0; }
+function inv_clean_(v, max) { return String(v == null ? '' : v).replace(/[\r\n\t]+/g, ' ').trim().slice(0, max || 80); }
+function inv_id_(p) { return p + Utilities.formatDate(new Date(), 'Asia/Seoul', 'yyMMddHHmmss') + Math.floor(Math.random() * 1e4); }
+function inv_label_(it) { return [it.name, it.spec, it.color].filter(String).join(' · '); }
+function inv_who_() { return inv_clean_((API_USER_ || '업무관리') + ' · 업무관리', 60); }
+function inv_audit_(action, detail) { try { inv_sh_('변경기록').appendRow([inv_time_(), API_USER_ || '', '관리자', '업무관리', action, inv_clean_(detail, 300)]); } catch (e) {} }
+
+function inv_items_() {
+  const v = inv_sh_('품목').getDataRange().getValues(), out = [];
+  for (let r = 1; r < v.length; r++) { const x = v[r]; if (!x[0]) continue;
+    out.push({ id: String(x[0]), category: String(x[1] || '기타'), name: String(x[2] || ''), spec: String(x[3] || ''), color: String(x[4] || ''),
+      unit: String(x[5] || '개'), minStock: inv_num_(x[6]), stock: inv_num_(x[7]), row: r + 1 }); }
+  return out;
+}
+function inv_logs_() {
+  const v = inv_sh_('입출고').getDataRange().getValues(), out = [];
+  for (let r = 1; r < v.length; r++) { const x = v[r]; if (!x[0]) continue;
+    out.push({ id: String(x[0]), date: inv_day_(x[1]), type: x[2] === '출고' ? 'out' : 'in', itemId: String(x[3]), itemName: String(x[4] || ''), qty: inv_num_(x[5]),
+      memo: String(x[6] || ''), at: x[7] instanceof Date ? inv_time_(x[7]) : String(x[7] || ''), device: String(x[8] || ''), price: inv_num_(x[9]),
+      amount: x[10] !== '' && x[10] != null ? inv_num_(x[10]) : Math.round(inv_num_(x[5]) * inv_num_(x[9])), row: r + 1 }); }
+  return out;
+}
+function inv_emps_() {
+  const v = inv_sh_('직원').getDataRange().getValues(), out = [];
+  for (let r = 1; r < v.length; r++) { const x = v[r]; if (!x[0]) continue; out.push({ id: String(x[0]), name: String(x[1] || ''), phone: String(x[2] || '') }); }
+  return out;
+}
+const INV_ET = { '입고': 'in', '사용': 'use', '반납': 'return' };
+function inv_elogs_() {
+  const v = inv_sh_('직원재고').getDataRange().getValues(), out = [];
+  for (let r = 1; r < v.length; r++) { const x = v[r]; if (!x[0]) continue;
+    out.push({ id: String(x[0]), date: inv_day_(x[1]), type: INV_ET[x[2]] || 'use', empId: String(x[3]), empName: String(x[4] || ''), itemId: String(x[5]),
+      itemName: String(x[6] || ''), qty: inv_num_(x[7]), memo: String(x[8] || ''), link: String(x[9] || ''), row: r + 1 }); }
+  return out;
+}
+function inv_empBal_(elogs) {
+  const m = {};
+  elogs.forEach(function (l) {
+    const k = l.empId + '|' + l.itemId, b = m[k] || (m[k] = { empId: l.empId, empName: l.empName, itemId: l.itemId, itemName: l.itemName, inQty: 0, used: 0, returned: 0, bal: 0 });
+    if (l.type === 'in') b.inQty += l.qty; else if (l.type === 'return') b.returned += l.qty; else b.used += l.qty;
+    b.bal = b.inQty - b.used - b.returned;
+  });
+  return Object.keys(m).map(function (k) { return m[k]; });
+}
+
+function app_inv_list() {
+  const items = inv_items_().map(function (i) { delete i.row; return i; });
+  const logs = inv_logs_().sort(function (a, b) { return b.row - a.row; }).slice(0, 1000).map(function (l) { delete l.row; return l; });
+  const elogs = inv_elogs_();
+  return { items: items, logs: logs, emps: inv_emps_(), empStock: inv_empBal_(elogs), empLogs: elogs.sort(function (a, b) { return b.row - a.row; }).slice(0, 500).map(function (l) { delete l.row; return l; }),
+    sheetUrl: inv_ss_().getUrl() };
+}
+
+function app_inv_saveItem(it) {
+  const lock = LockService.getScriptLock(); lock.waitLock(20000);
+  try {
+    const sh = inv_sh_('품목');
+    const d = { category: inv_clean_(it.category, 10) || '기타', name: inv_clean_(it.name, 40), spec: inv_clean_(it.spec, 40), color: inv_clean_(it.color, 20),
+      unit: inv_clean_(it.unit, 6) || '개', minStock: Math.max(0, Math.floor(inv_num_(it.minStock))) };
+    if (!d.name) throw new Error('품목명을 입력해 주세요.');
+    const now = inv_time_();
+    if (it.id) {
+      const cur = inv_items_().find(function (x) { return x.id === it.id; });
+      if (!cur) throw new Error('품목을 찾지 못했습니다. 다른 곳에서 삭제했을 수 있습니다.');
+      sh.getRange(cur.row, 2, 1, 6).setValues([[d.category, d.name, d.spec, d.color, d.unit, d.minStock]]);
+      sh.getRange(cur.row, 10).setValue(now);
+      inv_audit_('품목 수정', inv_label_(cur) + ' → ' + inv_label_(d) + ' · 최소재고 ' + d.minStock);
+      return { ok: true };
+    }
+    const init = Math.max(0, Math.floor(inv_num_(it.initStock))), id = inv_id_('I');
+    sh.appendRow([id, d.category, d.name, d.spec, d.color, d.unit, d.minStock, init, now, now]);
+    if (init > 0) inv_sh_('입출고').appendRow([inv_id_('L'), Utilities.formatDate(new Date(), 'Asia/Seoul', 'yyyy-MM-dd'), '입고', id, inv_label_(d), init, '처음 등록 (기초 재고)', now, inv_who_()]);
+    inv_audit_('품목 추가', '[' + d.category + '] ' + inv_label_(d) + (init ? ' · 기초 재고 ' + init + d.unit : ''));
+    return { ok: true, id: id };
+  } finally { lock.releaseLock(); }
+}
+
+function app_inv_addLog(l) {
+  const lock = LockService.getScriptLock(); lock.waitLock(20000);
+  try {
+    const it = inv_items_().find(function (x) { return x.id === l.itemId; });
+    if (!it) throw new Error('품목을 찾지 못했습니다. 화면을 새로고침해 주세요.');
+    const qty = Math.floor(inv_num_(l.qty)); if (!(qty > 0)) throw new Error('수량을 1 이상으로 입력해 주세요.');
+    const type = l.type === 'out' ? 'out' : 'in';
+    if (type === 'out' && qty > it.stock) throw new Error('현재 재고가 ' + it.stock + it.unit + '라서 ' + qty + ' 출고할 수 없습니다.');
+    let emp = null;
+    if (type === 'out' && l.empId) { emp = inv_emps_().find(function (x) { return x.id === l.empId; }); if (!emp) throw new Error('직원을 찾지 못했습니다.'); }
+    const next = type === 'in' ? it.stock + qty : it.stock - qty, day = /^\d{4}-\d{2}-\d{2}$/.test(String(l.date || '')) ? l.date : Utilities.formatDate(new Date(), 'Asia/Seoul', 'yyyy-MM-dd');
+    const now = inv_time_(), lid = inv_id_('L'), memo = inv_clean_(l.memo, 80);
+    const price = type === 'in' ? Math.max(0, Math.round(inv_num_(l.price) * 100) / 100) : 0, amount = Math.round(qty * price);
+    inv_sh_('입출고').appendRow([lid, day, type === 'in' ? '입고' : '출고', it.id, inv_label_(it), qty, emp ? inv_clean_('[직원 출고] ' + emp.name + (memo ? ' · ' + memo : ''), 80) : memo, now, inv_who_(), price ? price : '', price ? amount : '']);
+    const sh = inv_sh_('품목'); sh.getRange(it.row, 8).setValue(next); sh.getRange(it.row, 10).setValue(now);
+    if (emp) inv_sh_('직원재고').appendRow([inv_id_('E'), day, '입고', emp.id, emp.name, it.id, inv_label_(it), qty, memo || '본사 출고', lid, now, inv_who_()]);
+    inv_audit_(type === 'in' ? '입고' : '출고', inv_label_(it) + ' ' + qty + it.unit + (emp ? ' → ' + emp.name : '') + (memo ? ' (' + memo + ')' : '') + ' · 현재 ' + next + it.unit);
+    return { ok: true, stock: next, id: lid };
+  } finally { lock.releaseLock(); }
+}
+
+function app_inv_cancelLog(id) {
+  const lock = LockService.getScriptLock(); lock.waitLock(20000);
+  try {
+    const lg = inv_logs_().find(function (x) { return x.id === id; }); if (!lg) return { ok: true };
+    const it = inv_items_().find(function (x) { return x.id === lg.itemId; });
+    const el = inv_elogs_().find(function (x) { return x.link === id; });
+    if (el) {
+      const bal = (inv_empBal_(inv_elogs_().filter(function (x) { return x.empId === el.empId && x.itemId === el.itemId; }))[0] || { bal: 0 }).bal;
+      if (el.type === 'in' && bal < el.qty) throw new Error(el.empName + '님이 이미 일부를 사용·반납해서 이 출고를 취소할 수 없습니다. (남은 ' + bal + ')');
+      if (el.type === 'return' && it && it.stock < lg.qty) throw new Error('본사 재고가 ' + it.stock + '라서 이 반납을 취소할 수 없습니다.');
+    }
+    if (it) { const back = lg.type === 'in' ? it.stock - lg.qty : it.stock + lg.qty, sh = inv_sh_('품목'); sh.getRange(it.row, 8).setValue(Math.max(0, back)); sh.getRange(it.row, 10).setValue(inv_time_()); }
+    // 행 번호가 바뀌지 않게 아래쪽부터 지움
+    if (el) inv_sh_('직원재고').deleteRow(el.row);
+    inv_sh_('입출고').deleteRow(lg.row);
+    inv_audit_('기록 취소', lg.date + ' ' + (lg.type === 'in' ? '입고' : '출고') + ' ' + lg.itemName + ' ' + lg.qty + (lg.memo ? ' (' + lg.memo + ')' : ''));
+    return { ok: true };
+  } finally { lock.releaseLock(); }
+}

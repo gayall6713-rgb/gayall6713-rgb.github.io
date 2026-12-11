@@ -488,7 +488,7 @@ function siteStats(sid){
 /* ===== 입력 양식 정의 ===== */
 const clientOpts = () => db.clients.slice().sort(byName).map(c => [c.id, c.name]);
 const siteOpts = () => db.sites.slice().sort(byName).map(s => [s.id, s.name]);
-const itemOpts = () => db.items.slice().sort(byName).map(i => [i.id, i.name + (i.spec?' ('+i.spec+')':'')]);
+const itemOpts = () => (INV && INV.items ? INV.items.map(i => [i.id, `[${i.category}] ${invLabel(i)}`]) : db.items.slice().sort(byName).map(i => [i.id, i.name + (i.spec?' ('+i.spec+')':'')]));
 const SCHEMA = {
   clients:{title:'거래처', fields:[
     {k:'name',l:'상호',req:1},
@@ -638,7 +638,8 @@ function vHome(){
   const ar = sumBy(db.invoices.filter(i => i.kind==='매출'), invBal);
   const ap = sumBy(db.invoices.filter(i => i.kind==='매입'), invBal);
   const active = db.sites.filter(s => s.status==='진행').length;
-  const low = db.items.filter(it => N(it.safe)>0 && stockOf(it.id) < N(it.safe));
+  if(!INV && auth()) invLoad();
+  const low = INV && INV.items ? invLow() : db.items.filter(it => N(it.safe)>0 && stockOf(it.id) < N(it.safe));
   const topAr = db.clients.map(c => ({c, b:clientBal(c.id,'매출')})).filter(x => x.b>0).sort((a,b) => b.b-a.b).slice(0,6);
   const recent = db.invoices.slice().sort(byDateDesc).slice(0,6);
   const isEmpty = dbEmpty();
@@ -806,32 +807,58 @@ function payFull(id, after){
 }
 
 /* ===== 자재·발주 ===== */
+/* ===== 자재·재고 — 자재 재고 프로그램 DB(월드네트웍스 재고관리 시트)를 같이 씀 ===== */
+let INV = null, invLoading = false;
+async function invLoad(force){
+  if(invLoading || (INV && !force)) return;
+  invLoading = true;
+  try{ INV = await call('app_inv_list'); }
+  catch(e){ INV = {error: e.message==='LOGIN' ? '로그인이 필요해요' : e.message==='NET' ? '인터넷 연결을 확인해 주세요' : e.message}; }
+  invLoading = false; if(view==='stock' || view==='home') render();
+}
+const invItem = id => (INV && INV.items || []).find(i => i.id===id);
+const invLabel = i => [i.name, i.spec, i.color].filter(Boolean).join(' · ');
+const invLow = () => (INV && INV.items || []).filter(i => N(i.minStock)>0 && N(i.stock) <= N(i.minStock));
 function vStock(){
-  const t = tabs('stock', [['stock','📦 현재 재고'],['moves','🔄 입출고 내역'],['orders','📝 발주서'],['items','🏷️ 품목 관리']]);
+  const t = tabs('stock', [['stock','📦 현재 재고'],['moves','🔄 입출고 기록'],['emp','👷 직원 재고'],['orders','📝 발주서'],['items','🏷️ 품목 관리']]);
+  if(!INV){ invLoad(); return `<h2 class="title">자재·재고·발주</h2>${t}<div class="empty">자재 재고 DB를 불러오는 중…</div>`; }
+  if(INV.error) return `<h2 class="title">자재·재고·발주</h2>${t}<div class="empty">자재 재고 DB를 열지 못했어요: ${esc(INV.error)} <button class="btn" onclick="INV=null;render()">다시 시도</button></div>`;
+  const items = INV.items, cats = [...new Set(items.map(i => i.category))];
+  const head = `<div class="bar"><span class="hint" style="margin:0">자재 재고 프로그램과 같은 DB(<a href="${esc(INV.sheetUrl)}" target="_blank" rel="noopener">재고관리 시트</a>)를 써요. 어느 쪽에서 입력해도 똑같이 보여요.</span><span class="grow"></span><button class="btn sm" onclick="invLoad(true)">↻ 새로고침</button></div>`;
   let body = '';
   if(sub.stock==='stock'){
-    const rows = db.items.filter(i => matchQ(F.q, i.name, i.spec)).sort(byName);
-    body = `<div class="bar">${searchBox('품명, 규격')}<span class="grow"></span>
-      <button class="btn big" onclick="edit('moves',null,{type:'출고'})">➖ 출고</button><button class="btn pri big" onclick="edit('moves',null,{type:'입고'})">➕ 입고</button></div>
+    const rows = items.filter(i => matchQ(F.q, i.name, i.spec, i.color, i.category) && (!F.kind || i.category===F.kind));
+    const low = invLow();
+    body = `<div class="cards">${card('품목 수', items.length+'개')}${card('재고 부족 (최소재고 이하)', low.length+'개', low.length?'red':'')}${card('입출고 기록', INV.logs.length+'건')}${card('직원 보유 품목', INV.empStock.filter(b => b.bal>0).length+'건')}</div>
+    <div class="bar">${searchBox('품목명, 규격, 색상')}
+      <select onchange="setF('kind',this)"><option value="">전체 구분</option>${cats.map(c => `<option${F.kind===c?' selected':''}>${esc(c)}</option>`).join('')}</select>
+      <span class="grow"></span><button class="btn big" onclick="invMove('out')">➖ 출고</button><button class="btn pri big" onclick="invMove('in')">➕ 입고</button></div>
     ${tbl([
-      {l:'품명',f:i => esc(i.name)},{l:'규격',f:i => esc(i.spec)},{l:'단위',f:i => esc(i.unit)},{l:'단가',n:1,f:i => won(i.price)},
-      {l:'현재고',n:1,f:i => { const s=stockOf(i.id); return `<b>${wonc(s)}</b>`; }},
-      {l:'재고 금액',n:1,f:i => won(stockOf(i.id)*N(i.price))},
-      {l:'안전재고',n:1,f:i => N(i.safe)?won(i.safe):'-'},
-      {l:'상태',f:i => N(i.safe)>0 && stockOf(i.id)<N(i.safe) ? '<span class="tag t-red">부족</span>' : '<span class="tag t-green">정상</span>'}
-    ], rows, '자재 품목이 없어요. [🏷️ 품목 관리] 탭에서 먼저 품목을 등록하세요.',
-    rows.length?['합계','','','','',won(sumBy(rows,i => stockOf(i.id)*N(i.price))),'','']:null)}`;
+      {l:'구분',f:i => esc(i.category)},{l:'품목명',f:i => `<b>${esc(i.name)}</b>`},{l:'규격',f:i => esc(i.spec)},{l:'색상',f:i => esc(i.color)},{l:'단위',f:i => esc(i.unit)},
+      {l:'최소재고',n:1,f:i => N(i.minStock)?won(i.minStock):'-'},
+      {l:'현재재고',n:1,f:i => `<b style="font-size:16px">${won(i.stock)}</b>`},
+      {l:'상태',f:i => N(i.minStock)>0 && N(i.stock)<=N(i.minStock) ? '<span class="tag t-red">부족</span>' : N(i.stock)===0 ? '<span class="tag t-gray">없음</span>' : '<span class="tag t-green">정상</span>'},
+      {l:'',a:1,f:i => `<button class="btn sm" onclick="invMove('in','${i.id}')">입고</button><button class="btn sm" onclick="invMove('out','${i.id}')">출고</button>`}
+    ], rows, '품목이 없어요.', ['합계','','','','','',won(sumBy(rows,'stock')),'',''])}`;
   } else if(sub.stock==='moves'){
-    const rows = db.moves.filter(m => matchQ(F.q, iName(m.item), sName(m.site), cName(m.client), m.memo) && (!F.kind || m.type===F.kind)).sort(byDateDesc);
-    body = `<div class="bar">${searchBox('품목, 현장, 거래처')}
-      <select id="k_mv" onchange="setF('kind',this)"><option value="">입고·출고 모두</option><option${F.kind==='입고'?' selected':''}>입고</option><option${F.kind==='출고'?' selected':''}>출고</option></select>
-      <span class="grow"></span><button class="btn big" onclick="edit('moves',null,{type:'출고'})">➖ 출고</button><button class="btn pri big" onclick="edit('moves',null,{type:'입고'})">➕ 입고</button></div>
+    const rows = INV.logs.filter(l => matchQ(F.q, l.itemName, l.memo, l.device) && (!F.kind || l.type===F.kind) && (!F.month || (l.date||'').startsWith(F.month)));
+    body = `${head}<div class="bar">${searchBox('품목, 메모, 기록자')}
+      <select onchange="setF('kind',this)"><option value="">입고·출고 모두</option><option value="in"${F.kind==='in'?' selected':''}>입고</option><option value="out"${F.kind==='out'?' selected':''}>출고</option></select>
+      <input type="month" value="${esc(F.month||'')}" onchange="setF('month',this)">
+      <span class="grow"></span><button class="btn big" onclick="invMove('out')">➖ 출고</button><button class="btn pri big" onclick="invMove('in')">➕ 입고</button></div>
     ${tbl([
-      {l:'날짜',f:m => esc(m.date)},{l:'구분',f:m => m.type==='입고'?'<span class="tag t-green">입고</span>':'<span class="tag t-orange">출고</span>'},
-      {l:'품목',f:m => esc(iName(m.item))},{l:'수량',n:1,f:m => won(m.qty)},
-      {l:'현장 / 거래처',f:m => esc(m.type==='출고'?sName(m.site):cName(m.client))},{l:'메모',f:m => esc(m.memo)},
-      {l:'',a:1,f:m => `<button class="btn sm" onclick="edit('moves','${m.id}')">수정</button><button class="btn sm red" onclick="del('moves','${m.id}')">삭제</button>`}
-    ], rows, '입출고 기록이 없어요')}`;
+      {l:'날짜',f:l => esc(l.date)},{l:'구분',f:l => l.type==='in'?'<span class="tag t-green">입고</span>':'<span class="tag t-orange">출고</span>'},
+      {l:'품목',f:l => esc(l.itemName)},{l:'수량',n:1,f:l => won(l.qty)},{l:'단가',n:1,f:l => l.price?won(l.price):''},{l:'금액',n:1,f:l => l.amount?won(l.amount):''},
+      {l:'메모',f:l => esc(l.memo)},{l:'기록',f:l => `<small>${esc(l.at)}<br>${esc(l.device)}</small>`},
+      {l:'',a:1,f:l => `<button class="btn sm red" onclick="invCancel('${l.id}')">취소</button>`}
+    ], rows, '입출고 기록이 없어요.', rows.length?['합계','','',`입고 ${won(sumBy(rows.filter(l=>l.type==='in'),'qty'))} / 출고 ${won(sumBy(rows.filter(l=>l.type==='out'),'qty'))}`,'',won(sumBy(rows,'amount')),'','','']:null)}
+    <p class="hint">최근 1,000건까지 보여요. [취소]하면 재고 수량도 되돌아가요.</p>`;
+  } else if(sub.stock==='emp'){
+    const rows = INV.empStock.filter(b => matchQ(F.q, b.empName, b.itemName)).sort((a,b) => (a.empName||'').localeCompare(b.empName||'') || (a.itemName||'').localeCompare(b.itemName||''));
+    body = `${head}<div class="bar">${searchBox('직원, 품목')}</div>
+    ${tbl([{l:'직원',f:b => `<b>${esc(b.empName)}</b>`},{l:'품목',f:b => esc(b.itemName)},{l:'받은 수량',n:1,f:b => won(b.inQty)},{l:'사용',n:1,f:b => won(b.used)},{l:'반납',n:1,f:b => won(b.returned)},{l:'남은 수량',n:1,f:b => `<b>${won(b.bal)}</b>`}],
+      rows, '직원에게 출고한 자재가 없어요.')}
+    <p class="hint">직원이 쓴 것·반납한 것은 자재 재고 프로그램에서 직원이 입력해요. 출고할 때 직원을 고르면 그 직원 재고로 잡혀요.</p>`;
   } else if(sub.stock==='orders'){
     const rows = db.orders.filter(o => matchQ(F.q, o.no, cName(o.client), sName(o.site))).sort(byDateDesc);
     body = `<div class="bar">${searchBox('발주번호, 업체, 현장')}<span class="grow"></span><button class="btn pri big" onclick="editOrder()">➕ 새 발주서</button></div>
@@ -842,21 +869,57 @@ function vStock(){
       {l:'상태',f:o => ({작성:'<span class="tag t-gray">작성</span>',발주완료:'<span class="tag t-blue">발주완료</span>',입고완료:'<span class="tag t-green">입고완료</span>'})[o.status]||esc(o.status)},
       {l:'',a:1,f:o => `<button class="btn sm" onclick="printOrder('${o.id}')">🖨️ 인쇄</button>${o.status!=='입고완료'?`<button class="btn sm green" onclick="receiveOrder('${o.id}')">입고 처리</button>`:''}<button class="btn sm red" onclick="del('orders','${o.id}')">삭제</button>`}
     ], rows, '발주서가 없어요. [➕ 새 발주서]를 눌러 작성하세요.')}
-    <p class="hint">[입고 처리]를 누르면 발주서의 품목이 재고에 입고로 자동 기록돼요.</p>`;
+    <p class="hint">발주 품목을 재고 품목에서 고르면 [입고 처리] 때 자재 재고 DB에 입고로 기록돼요 (단가·금액 포함).</p>`;
   } else {
-    const rows = db.items.filter(i => matchQ(F.q, i.name, i.spec, i.memo)).sort(byName);
-    body = `<div class="bar">${searchBox('품명, 규격')}<span class="grow"></span><button class="btn pri big" onclick="edit('items')">➕ 새 품목</button></div>
-    ${tbl([
-      {l:'품명',f:i => esc(i.name)},{l:'규격',f:i => esc(i.spec)},{l:'단위',f:i => esc(i.unit)},{l:'단가',n:1,f:i => won(i.price)},
-      {l:'안전재고',n:1,f:i => N(i.safe)?won(i.safe):'-'},{l:'메모',f:i => esc(i.memo)},
-      {l:'',a:1,f:i => `<button class="btn sm" onclick="edit('items','${i.id}')">수정</button><button class="btn sm red" onclick="del('items','${i.id}')">삭제</button>`}
-    ], rows, '품목이 없어요. [➕ 새 품목]을 눌러 창호·유리 자재를 등록하세요.')}`;
+    const rows = items.filter(i => matchQ(F.q, i.name, i.spec, i.color, i.category));
+    body = `${head}<div class="bar">${searchBox('품목명, 규격')}<span class="grow"></span><button class="btn pri big" onclick="invItemEdit()">➕ 새 품목</button></div>
+    ${tbl([{l:'구분',f:i => esc(i.category)},{l:'품목명',f:i => esc(i.name)},{l:'규격',f:i => esc(i.spec)},{l:'색상',f:i => esc(i.color)},{l:'단위',f:i => esc(i.unit)},{l:'최소재고',n:1,f:i => won(i.minStock)},{l:'현재재고',n:1,f:i => won(i.stock)},
+      {l:'',a:1,f:i => `<button class="btn sm" onclick="invItemEdit('${i.id}')">수정</button>`}], rows, '품목이 없어요.')}
+    <p class="hint">품목 삭제는 자재 재고 프로그램에서 해 주세요 (기록이 남아 있는 품목을 실수로 지우지 않게).</p>`;
   }
   return `<h2 class="title">자재·재고·발주</h2>${t}${body}`;
+}
+function invMove(type, itemId){
+  const it = itemId ? invItem(itemId) : null;
+  modal(type==='in' ? '➕ 자재 입고' : '➖ 자재 출고', `<div class="form">
+    <label class="w req">품목<select id="iv_item">${INV.items.map(i => `<option value="${i.id}"${i.id===itemId?' selected':''}>[${esc(i.category)}] ${esc(invLabel(i))} — 현재 ${won(i.stock)}${esc(i.unit)}</option>`).join('')}</select></label>
+    <label class="req">날짜<input type="date" id="iv_date" value="${today()}"></label>
+    <label class="req">수량<input id="iv_qty" inputmode="numeric" style="text-align:right"></label>
+    ${type==='in' ? `<label>단가 (원, 없으면 비워 두세요)<input id="iv_price" inputmode="numeric" style="text-align:right" oninput="fmtNum(this)"></label>`
+      : `<label>직원에게 출고 (고르면 그 직원 재고로)<select id="iv_emp"><option value="">— 본사에서 바로 사용 —</option>${INV.emps.map(e => `<option value="${e.id}">${esc(e.name)}</option>`).join('')}</select></label>`}
+    <label class="w">메모 (현장·고객 이름 등)<input id="iv_memo" placeholder="예: 김OO 고객 / 시흥 OO아파트"></label></div>`, async () => {
+      const b = $('#mSave'); b.disabled = true;
+      try{
+        await call('app_inv_addLog', {type, itemId:$('#iv_item').value, date:$('#iv_date').value, qty:N($('#iv_qty').value), price: type==='in' ? N(($('#iv_price').value||'').replace(/,/g,'')) : 0,
+          empId: type==='out' ? $('#iv_emp').value : '', memo:$('#iv_memo').value});
+        closeM(); toast(type==='in' ? '입고했어요' : '출고했어요'); await invLoad(true);
+      }catch(e){ b.disabled = false; toast(e.message==='LOGIN' ? '로그인이 필요해요' : e.message); }
+    });
+}
+async function invCancel(id){
+  const l = INV.logs.find(x => x.id===id); if(!l) return;
+  if(!confirm(`${l.date} ${l.type==='in'?'입고':'출고'} ${l.itemName} ${l.qty}개 기록을 취소할까요?\n재고 수량도 되돌아가요.`)) return;
+  try{ await call('app_inv_cancelLog', id); toast('취소했어요'); await invLoad(true); }catch(e){ toast(e.message); }
+}
+function invItemEdit(id){
+  const it = id ? invItem(id) : {category:'기타', unit:'개', minStock:0};
+  const cats = [...new Set(['호차','락킹기어','핸들','기타', ...INV.items.map(i => i.category)])];
+  modal(id ? '🏷️ 품목 수정' : '🏷️ 새 품목', `<div class="form">
+    <label class="req">구분<input id="ii_cat" list="ii_cats" value="${esc(it.category)}"><datalist id="ii_cats">${cats.map(c => `<option value="${esc(c)}">`).join('')}</datalist></label>
+    <label class="req">품목명<input id="ii_name" value="${esc(it.name||'')}"></label>
+    <label>규격<input id="ii_spec" value="${esc(it.spec||'')}"></label><label>색상<input id="ii_color" value="${esc(it.color||'')}"></label>
+    <label>단위<input id="ii_unit" value="${esc(it.unit||'개')}"></label><label>최소재고 (이하이면 '부족')<input id="ii_min" inputmode="numeric" value="${N(it.minStock)||''}"></label>
+    ${id ? '' : '<label>기초 재고 (지금 있는 수량)<input id="ii_init" inputmode="numeric"></label>'}</div>`, async () => {
+      try{
+        await call('app_inv_saveItem', {id, category:$('#ii_cat').value, name:$('#ii_name').value, spec:$('#ii_spec').value, color:$('#ii_color').value, unit:$('#ii_unit').value, minStock:N($('#ii_min').value), initStock: id ? 0 : N(($('#ii_init')||{}).value)});
+        closeM(); toast('저장했어요'); await invLoad(true);
+      }catch(e){ toast(e.message); }
+    });
 }
 const orderSum = o => sumBy(o.lines||[], l => N(l.qty)*N(l.price));
 let OL = [];
 function editOrder(id){
+  if(!INV) invLoad();
   const o = id ? find('orders',id) : {status:'작성'};
   OL = JSON.parse(JSON.stringify((o.lines && o.lines.length) ? o.lines : [{item:'',name:'',spec:'',unit:'',qty:'',price:''}]));
   modal(id ? '📝 발주서 — '+esc(o.no) : '📦 새 자재 발주서', `
@@ -896,8 +959,8 @@ function drawOL(){
   updOL();
 }
 function pickItem(i, id){
-  const it = find('items', id); OL[i].item = id;
-  if(it){ OL[i].name = it.name; OL[i].spec = it.spec||''; OL[i].unit = it.unit||''; OL[i].price = N(it.price); }
+  const it = invItem(id) || find('items', id); OL[i].item = id;
+  if(it){ OL[i].name = it.name; OL[i].spec = [it.spec, it.color].filter(Boolean).join(' ')||''; OL[i].unit = it.unit||''; if(it.price) OL[i].price = N(it.price); }
   drawOL();
 }
 function updOL(){
@@ -907,10 +970,14 @@ function updOL(){
 }
 function receiveOrder(id){
   const o = find('orders',id); if(!o) return;
-  const ok = (o.lines||[]).filter(l => l.item && N(l.qty)>0), skip = (o.lines||[]).length - ok.length;
-  if(!confirm(`발주서 ${o.no}의 품목 ${ok.length}개를 오늘 날짜로 입고 처리할까요?` + (skip?`\n(등록 안 된 품목 ${skip}개는 재고에 들어가지 않아요)`:''))) return;
-  ok.forEach(l => db.moves.push({id:uid(), date:today(), type:'입고', item:l.item, qty:N(l.qty), client:o.client, site:'', memo:'발주 '+o.no}));
-  o.status = '입고완료'; save(); render(); toast('입고 처리했어요');
+  if(!INV || INV.error){ toast('자재 재고 DB를 먼저 불러와야 해요. [현재 재고] 탭을 열어 주세요'); invLoad(); return; }
+  const ok = (o.lines||[]).filter(l => l.item && invItem(l.item) && N(l.qty)>0), skip = (o.lines||[]).length - ok.length;
+  if(!confirm(`발주서 ${o.no}의 품목 ${ok.length}개를 오늘 날짜로 자재 재고에 입고할까요?` + (skip?`\n(재고 품목에서 고르지 않은 ${skip}개는 재고에 들어가지 않아요)`:''))) return;
+  (async () => {
+    try{ for(const l of ok) await call('app_inv_addLog', {type:'in', itemId:l.item, date:today(), qty:N(l.qty), price:N(l.price), memo:'발주 '+o.no+(cName(o.client)?' · '+cName(o.client):'')}); }
+    catch(e){ toast('입고 중 문제가 생겼어요: '+e.message); await invLoad(true); return; }
+    o.status = '입고완료'; save(); await invLoad(true); render(); toast('자재 재고에 입고했어요');
+  })();
 }
 function printOrder(id){
   const o = find('orders',id); if(!o) return;
