@@ -142,6 +142,11 @@ tfoot td{background:var(--sheet-foot);font-weight:800;border-top:0}
 .form input,.form select,.form textarea{width:100%;min-width:0}
 @media(max-width:900px){.form{grid-template-columns:minmax(0,1fr)}}
 .tag{border-radius:4px}
+main{max-width:1680px}
+.ledger table{font-size:13.5px}.ledger th{white-space:normal;line-height:1.25;padding:6px 7px}.ledger td{padding:5px 7px}
+.ledger td:nth-child(2),.ledger td:nth-child(3),.ledger td:nth-child(4),.ledger td:nth-child(6){white-space:nowrap}
+.ledger td:nth-child(5){min-width:170px}.ledger td:nth-child(7){min-width:150px}.ledger td:nth-child(11){min-width:160px;word-break:break-all}.ledger table{min-width:1400px}.ledger th:nth-child(2){min-width:52px}
+.ledger td .btn.sm{padding:3px 6px;font-size:12px}
 td:first-child{white-space:nowrap}
 tbody tr:has(.t-red) td{background:#fde8e8 !important;color:#c62828}
 tbody tr:has(.t-red) td a,tbody tr:has(.t-red) td .link{color:#c62828}
@@ -516,12 +521,14 @@ const SCHEMA = {
     {k:'item',l:'품목',t:'select',o:itemOpts,req:1},{k:'qty',l:'수량',t:'num',req:1},
     {k:'site',l:'현장 (출고할 때)',t:'select',o:siteOpts},{k:'client',l:'거래처 (입고할 때)',t:'select',o:clientOpts},
     {k:'memo',l:'메모',w:1}]},
-  invoices:{title:'세금계산서', fields:[
-    {k:'kind',l:'구분',t:'select',o:['매출','매입'],def:'매출',req:1},{k:'date',l:'작성일자',t:'date',def:today,req:1},
+  invoices:{title:'세금계산서·영수증', fields:[
+    {k:'kind',l:'매출/매입',t:'select',o:['매출','매입'],def:'매출',req:1},{k:'date',l:'발행일',t:'date',def:today,req:1},
+    {k:'doc',l:'증빙종류',t:'select',o:['세금계산서','현금영수증','계산서'],def:'세금계산서',req:1},{k:'idno',l:'사업자번호 / 주민번호·휴대폰'},
     {k:'client',l:'거래처',t:'select',o:clientOpts,req:1},{k:'site',l:'현장',t:'select',o:siteOpts},
     {k:'desc',l:'품목·내용',w:1},
     {k:'supply',l:'공급가액',t:'num',req:1},{k:'vat',l:'세액 (공급가의 10% 자동, 고칠 수 있음)',t:'num'},
     {k:'paid',l:'결제액 (받은 돈 / 준 돈)',t:'num'},{k:'pdate',l:'결제일',t:'date'},
+    {k:'approval',l:'승인번호'},{k:'place',l:'현장명 (현장 목록에 없는 주소 등)'},
     {k:'memo',l:'메모',w:1}],
     extra:'<div class="totalbox" id="invTotal">합계 0원</div>'},
   receipts:{title:'현금영수증', fields:[
@@ -787,6 +794,42 @@ function siteDetail(id){
 }
 
 /* ===== 세금계산서 표 (공용) ===== */
+/* ===== 세금계산서·영수증 관리대장 (회계장부 시트와 같은 칸·찾기) ===== */
+const IF = {from:'', to:'', kind:'', client:'', site:'', kw:'', doc:''};
+const wonp = v => { const n = N(v); return n < 0 ? `<span class="neg">(${won(-n)})</span>` : won(n); };
+function ifSet(k, el){ IF[k] = el.value; render(); setTimeout(() => { const e = document.getElementById('if_'+k); if(e && e.tagName==='INPUT' && e.type==='text'){ e.focus(); e.setSelectionRange(e.value.length, e.value.length); } }, 0); }
+function invLedger(fixedDoc){
+  const doc = fixedDoc || IF.doc;
+  const has = (s, q) => !q || String(s||'').replace(/\s/g,'').toLowerCase().includes(q.replace(/\s/g,'').toLowerCase());
+  const rows = db.invoices.filter(i => (!IF.from || i.date >= IF.from) && (!IF.to || i.date <= IF.to) && (!IF.kind || i.kind===IF.kind)
+    && has(cNm(i), IF.client) && has(sNm(i), IF.site) && (!IF.kw || has([i.desc, i.memo, i.approval, i.idno].join(' '), IF.kw))
+    && (!doc || (i.doc||'세금계산서')===doc)).sort((a,b) => (b.date||'').localeCompare(a.date||''));
+  const sel = (k, opts) => `<select id="if_${k}" onchange="ifSet('${k}',this)">${opts.map(([v,l]) => `<option value="${v}"${IF[k]===v?' selected':''}>${l}</option>`).join('')}</select>`;
+  const txt = (k, ph) => `<input type="text" id="if_${k}" value="${esc(IF[k])}" placeholder="${ph}" onchange="ifSet('${k}',this)">`;
+  const any = IF.from || IF.to || IF.kind || IF.client || IF.site || IF.kw || (!fixedDoc && IF.doc);
+  return `<div class="qrow" style="margin-bottom:6px">
+    <label>시작일<input type="date" id="if_from" value="${esc(IF.from)}" onchange="ifSet('from',this)"></label>
+    <label>종료일<input type="date" id="if_to" value="${esc(IF.to)}" onchange="ifSet('to',this)"></label>
+    <label>매출/매입${sel('kind', [['','전체'],['매출','매출'],['매입','매입']])}</label>
+    <label>거래처${txt('client','거래처 이름')}</label>
+    <label class="grow2">현장명${txt('site','현장명·주소')}</label>
+    <label class="grow2">키워드(품목·비고)${txt('kw','품목, 비고, 승인번호')}</label>
+    ${fixedDoc ? '' : `<label>증빙종류${sel('doc', [['','전체'],['세금계산서','세금계산서'],['현금영수증','현금영수증'],['계산서','계산서']])}</label>`}
+    ${any ? `<button class="btn" onclick="Object.assign(IF,{from:'',to:'',kind:'',client:'',site:'',kw:'',doc:''});render()">조건 지우기</button>` : ''}
+    <span class="grow" style="flex:1"></span>
+    <button class="btn pri big" onclick="edit('invoices',null,{doc:'${fixedDoc||'세금계산서'}'})">➕ ${fixedDoc||'세금계산서'} 입력</button></div>
+  <div style="background:#fff;border-left:4px solid #c62828;padding:6px 12px;margin:6px 0 10px;font-weight:700;color:#c62828">
+    🔍 일치 ${rows.length}건 &nbsp;|&nbsp; 공급가액 ${won(sumBy(rows,'supply'))} &nbsp;|&nbsp; 세액 ${won(sumBy(rows,'vat'))} &nbsp;|&nbsp; 합계 ${won(sumBy(rows,invTotal))}</div>
+  <div class="ledger">${tbl([
+    {l:'발행일',f:i => esc(i.date)},{l:'매출/매입',f:i => i.kind==='매출' ? '<b>매출</b>' : '매입'},{l:'증빙종류',f:i => esc(i.doc||'세금계산서')},
+    {l:'거래처',f:i => `<a class="link" onclick="lookClient('${i.client}')">${esc(cNm(i))}</a>`},{l:'현장명',f:i => esc(sNm(i))},
+    {l:'사업자번호 / 주민번호·휴대폰',f:i => esc(i.idno||'')},{l:'품목',f:i => esc(i.desc||'')},
+    {l:'공급가액',n:1,f:i => wonp(i.supply)},{l:'부가세',n:1,f:i => wonp(i.vat)},{l:'합계',n:1,f:i => wonp(invTotal(i))},
+    {l:'승인번호',f:i => `<small>${esc(i.approval||'')}</small>`},{l:'결제',f:invStatus},
+    {l:'',a:1,f:i => `<button class="btn sm" onclick="edit('invoices','${i.id}')">수정</button><button class="btn sm red" onclick="del('invoices','${i.id}')">삭제</button>`}
+  ], rows.slice(0, 600), '조건에 맞는 자료가 없어요.', rows.length ? ['합계','','','','','','',won(sumBy(rows,'supply')),won(sumBy(rows,'vat')),won(sumBy(rows,invTotal)),'','',''] : null)}</div>
+  ${rows.length > 600 ? `<p class="hint">600건까지 보여요. 기간이나 거래처로 좁혀 주세요. (합계는 ${rows.length}건 전체)</p>` : ''}`;
+}
 function invTable(rows, after){
   window._invAfter = after || null;
   const a = after ? 'window._invAfter' : 'null';
@@ -1006,9 +1049,14 @@ function printOrder(id){
 
 /* ===== 회계·장부 ===== */
 function vAcct(){
-  const t = tabs('acct', [['inv','🧾 세금계산서'],['cash','💳 현금영수증'],['ar','💰 미수금·미지급금'],['vat','🏛️ 부가세 신고·납부'],['month','📅 월별 합계']]);
+  const t = tabs('acct', [['inv','🧾 세금계산서·영수증'],['cash','💳 현금영수증'],['ar','💰 미수금·미지급금'],['vat','🏛️ 부가세 신고·납부'],['month','📅 월별 합계']]);
   let body = '';
-  if(sub.acct==='inv'){
+  if(sub.acct==='inv' || sub.acct==='cash'){
+    body = invLedger(sub.acct==='cash' ? '현금영수증' : null);
+    if(sub.acct==='cash' && db.receipts.length) body += `<h3 style="margin:22px 0 6px">■ 예전 현금영수증 메모 (${db.receipts.length}건)</h3>` + tbl([
+      {l:'날짜',f:r => esc(r.date)},{l:'구분',f:r => esc(r.kind)},{l:'상호',f:r => esc(r.party)},{l:'현장',f:r => esc(sNm(r))},{l:'용도',f:r => esc(r.purpose)},{l:'금액',n:1,f:r => won(r.amount)},
+      {l:'',a:1,f:r => `<button class="btn sm" onclick="edit('receipts','${r.id}')">수정</button><button class="btn sm red" onclick="del('receipts','${r.id}')">삭제</button>`}], db.receipts.slice().sort(byDateDesc), '');
+  } else if(sub.acct==='inv_old'){
     const rows = db.invoices.filter(i => matchQ(F.q, cNm(i), sNm(i), i.desc, i.memo) && (!F.kind || i.kind===F.kind) && (!F.month || (i.date||'').startsWith(F.month))
       && (!F.status || (F.status==='미결' ? invBal(i)>0 : invBal(i)<=0))).sort(byDateDesc);
     body = `<div class="bar">${searchBox('거래처, 현장, 내용')}
