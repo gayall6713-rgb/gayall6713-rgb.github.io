@@ -59,7 +59,8 @@ const ERP_TABS = {
   clients: '업무_거래처', sites: '업무_현장', billings: '업무_기성청구', items: '업무_자재품목', moves: '업무_입출고',
   orders: '업무_발주', invoices: '업무_세금계산서', receipts: '업무_현금영수증', vouchers: '업무_전표',
   statements: '업무_거래명세표', rules: '업무_자동분류', accounts: '업무_계정과목', wallets: '업무_통장카드', company: '업무_회사정보',
-  cardRules: '업무_카드분류규칙', deductions: '업무_공제여부', freight: '업무_운송료', cardSales: '업무_카드매출'
+  cardRules: '업무_카드분류규칙', deductions: '업무_공제여부', freight: '업무_운송료', cardSales: '업무_카드매출',
+  ceoDocs: '업무_대표자료', issues: '업무_이슈기록'
 };
 const ERP_LOG = '업무_수정이력';
 
@@ -733,4 +734,22 @@ function app_inv_cancelLog(id) {
     inv_audit_('기록 취소', lg.date + ' ' + (lg.type === 'in' ? '입고' : '출고') + ' ' + lg.itemName + ' ' + lg.qty + (lg.memo ? ' (' + lg.memo + ')' : ''));
     return { ok: true };
   } finally { lock.releaseLock(); }
+}
+
+/* =====================================================================
+   파일 보관 — 사업자등록증·세금계산서 사본·대표 자료 사진을 내 구글 드라이브에 저장
+   (폴더: 내 드라이브 / 월드네트웍스 업무관리 자료 / <종류>, 공유하지 않음)
+   ===================================================================== */
+API_FNS.push('app_file_upload');
+function file_folder_(name, parent) { const it = parent.getFoldersByName(name); return it.hasNext() ? it.next() : parent.createFolder(name); }
+function app_file_upload(dataUrl, folder, name) {
+  const m = String(dataUrl || '').match(/^data:([^;,]+)(?:;[^,]*)?;base64,(.*)$/);
+  if (!m) throw new Error('파일을 읽지 못했어요.');
+  const bytes = Utilities.base64Decode(m[2]);
+  if (bytes.length > 15 * 1024 * 1024) throw new Error('파일이 너무 커요 (15MB까지).');
+  const safe = String(name || '파일').replace(/[\\/:*?"<>|]/g, '_').slice(0, 120);
+  const root = file_folder_('월드네트웍스 업무관리 자료', DriveApp.getRootFolder());
+  const sub = file_folder_(String(folder || '기타').replace(/[\\/]/g, '_'), root);
+  const f = sub.createFile(Utilities.newBlob(bytes, m[1], safe));
+  return { id: f.getId(), url: f.getUrl(), name: f.getName(), folder: sub.getUrl() };
 }
