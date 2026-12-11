@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#1f3a5f">
+<title>월드네트웍스 업무 포털</title>
+<style>
+  :root{
+    --bg:#f3f5f8; --card:#fff; --ink:#1b2430; --sub:#5b6675; --line:#e2e6ec;
+    --navy:#1f3a5f; --blue:#2f6fd6; --green:#1f8a5b; --amber:#c27a12; --gray:#6b7480;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;font-family:"Pretendard","Apple SD Gothic Neo","Malgun Gothic",system-ui,sans-serif;background:var(--bg);color:var(--ink)}
+  header{background:var(--navy);color:#fff;padding:22px 20px 26px}
+  .wrap{max-width:960px;margin:0 auto}
+  header h1{margin:0;font-size:22px;letter-spacing:-.3px}
+  header p{margin:6px 0 0;font-size:14px;opacity:.8}
+  .today{margin-top:12px;font-size:13px;opacity:.85}
+  main{padding:18px 16px 40px}
+  .search{width:100%;padding:12px 14px;border:1px solid var(--line);border-radius:10px;font-size:15px;margin:-34px 0 20px;box-shadow:0 2px 8px rgba(0,0,0,.06);background:#fff}
+  h2{font-size:15px;color:var(--sub);margin:22px 4px 10px;font-weight:600}
+  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:12px}
+  a.card{display:flex;gap:12px;align-items:flex-start;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;text-decoration:none;color:inherit;transition:transform .08s,box-shadow .12s}
+  a.card:hover{transform:translateY(-1px);box-shadow:0 4px 14px rgba(0,0,0,.08)}
+  .ic{flex:none;width:42px;height:42px;border-radius:10px;display:grid;place-items:center;color:#fff}
+  .ic svg{width:22px;height:22px}
+  .t{font-weight:700;font-size:15px}
+  .d{font-size:12.5px;color:var(--sub);margin-top:3px;line-height:1.45}
+  .tag{display:inline-block;font-size:11px;padding:1px 7px;border-radius:20px;margin-top:6px;background:#eef2f7;color:var(--sub)}
+  .app .ic{background:var(--blue)} .sheet .ic{background:var(--green)} .folder .ic{background:var(--amber)} .server .ic{background:var(--gray)}
+  .hidden{display:none!important}
+  footer{text-align:center;font-size:12px;color:var(--sub);padding:10px 0 30px}
+</style>
+</head>
+<body>
+<header><div class="wrap">
+  <h1>월드네트웍스 업무 포털</h1>
+  <p>회사 프로그램과 자료를 한곳에서</p>
+  <div class="today" id="today"></div>
+</div></header>
+
+<main class="wrap">
+  <input class="search" id="q" placeholder="찾기 (예: 재고, 거래처, 백업)" autocomplete="off">
+
+  <section>
+    <h2>업무 프로그램</h2>
+    <div class="grid">
+      <a class="card app" href="https://gayall6713-rgb.github.io/worldnetworks_schedule/" target="_blank" rel="noopener">
+        <div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg></div>
+        <div><div class="t">현장 방문 · 스케줄</div><div class="d">현장 일정, 방문 기록, 사진 보고서</div><span class="tag">앱</span></div>
+      </a>
+      <a class="card app" href="https://gayall6713-rgb.github.io/worldnetworks_clients/" target="_blank" rel="noopener">
+        <div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.5 3.3-5.5 6.5-5.5s5.7 2 6.5 5.5M16 4.5a3.5 3.5 0 010 7M18.5 14.8c1.6.8 2.6 2.6 3 5.2"/></svg></div>
+        <div><div class="t">거래처 · 세금계산서</div><div class="d">사업자등록증·세금계산서 자동 인식, 미수금</div><span class="tag">앱</span></div>
+      </a>
+      <a class="card app" href="https://gayall6713-rgb.github.io/worldnetworks_inventory/" target="_blank" rel="noopener">
+        <div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 7l9-4 9 4-9 4-9-4z"/><path d="M3 7v10l9 4 9-4V7M12 11v10"/></svg></div>
+        <div><div class="t">자재 재고</div><div class="d">호차·락킹기어·핸들 입고/출고, 현재 재고</div><span class="tag">앱</span></div>
+      </a>
+    </div>
+  </section>
+
+  <section>
+    <h2>장부 · 데이터 (구글 시트)</h2>
+    <div class="grid">
+      <a class="card sheet" href="https://docs.google.com/spreadsheets/d/1tMYBtqY6-VWo4imYtCdXSj8RYrBAmZ5DvcDpjuAu8ZI/edit" target="_blank" rel="noopener">
+        <div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M4 9h16M4 15h16M10 3v18"/></svg></div>
+        <div><div class="t">회계장부</div><div class="d">매입·매출, 현장별, 미수금</div><span class="tag">시트</span></div>
+      </a>
+      <a class="card sheet" href="https://docs.google.com/spreadsheets/d/1D_T-k6Ze6JUzF_RzDcNamZGndAqiLzv_Jmt8W1_CARY/edit" target="_blank" rel="noopener">
+        <div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M4 9h16M4 15h16M10 3v18"/></svg></div>
+        <div><div class="t">거래처관리대장</div><div class="d">거래처 / 세금계산서 탭</div><span class="tag">시트</span></div>
+      </a>
+      <a class="card sheet" href="https://docs.google.com/spreadsheets/d/1oNOcvd1VNHAOft590e73bwtRWtadLJD4r582FmIo1iQ/edit" target="_blank" rel="noopener">
+        <div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M4 9h16M4 15h16M10 3v18"/></svg></div>
+        <div><div class="t">재고관리 시트</div><div class="d">자재 재고 앱의 원본 데이터</div><span class="tag">시트</span></div>
+      </a>
+    </div>
+  </section>
+
+  <section>
+    <h2>자료 폴더 (구글 드라이브)</h2>
+    <div class="grid">
+      <a class="card folder" href="https://drive.google.com/drive/folders/1H8BaUjTPo4CFXZKEfonN6O2d_Ikd8VLV" target="_blank" rel="noopener">
+        <div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2V7z"/></svg></div>
+        <div><div class="t">거래처관리 폴더</div><div class="d">사업자등록증, 세금계산서, 백업</div><span class="tag">폴더</span></div>
+      </a>
+      <a class="card folder" href="https://drive.google.com/drive/folders/16BSv4ggjJcn-k1R0-fQaLAjll-VdS2xa" target="_blank" rel="noopener">
+        <div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2V7z"/></svg></div>
+        <div><div class="t">회계장부 앱 자료</div><div class="d">회계장부 관련 첨부 자료</div><span class="tag">폴더</span></div>
+      </a>
+      <a class="card folder" href="https://drive.google.com/drive/folders/1SUL-TDm_VxE1JK0P-_NFLapq_7PjsHIT" target="_blank" rel="noopener">
+        <div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2V7z"/></svg></div>
+        <div><div class="t">회계장부 백업</div><div class="d">평일 자동 백업본</div><span class="tag">폴더 · 백업</span></div>
+      </a>
+      <a class="card folder" href="https://drive.google.com/drive/folders/1M8kxjtwciUjeP5tl06dD-Qfz-2YFubOk" target="_blank" rel="noopener">
+        <div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2V7z"/></svg></div>
+        <div><div class="t">재고관리 백업</div><div class="d">매일 새벽 자동 백업본</div><span class="tag">폴더 · 백업</span></div>
+      </a>
+      <a class="card folder" href="https://drive.google.com/drive/folders/1Qi2mAgpj7rBIHBzmtXwwC6KQi9PjFdVH" target="_blank" rel="noopener">
+        <div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2V7z"/></svg></div>
+        <div><div class="t">결산자료</div><div class="d">기간별 결산 시트</div><span class="tag">폴더</span></div>
+      </a>
+    </div>
+  </section>
+
+  <section>
+    <h2>관리자용 (서버 · 코드)</h2>
+    <div class="grid">
+      <a class="card server" href="https://script.google.com/d/1IRHev2qcHZznOJ7J-d2YgeymwnZ0bQhSCutCMmQMapH48QYLZkoHGs_K/edit" target="_blank" rel="noopener">
+        <div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 7l-5 5 5 5M16 7l5 5-5 5"/></svg></div>
+        <div><div class="t">거래처관리 서버</div><div class="d">Apps Script</div><span class="tag">서버</span></div>
+      </a>
+      <a class="card server" href="https://script.google.com/d/1zpsJI5mZILuBrexT6jlQ9-uNr3ri46kkf5JM-cylx_kkFzVohZW2mR3w/edit" target="_blank" rel="noopener">
+        <div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 7l-5 5 5 5M16 7l5 5-5 5"/></svg></div>
+        <div><div class="t">재고관리 서버</div><div class="d">Apps Script</div><span class="tag">서버</span></div>
+      </a>
+      <a class="card server" href="https://script.google.com/d/1ZHbWJdhAeiTkmFE-Fps2MVq3zGD0MV2OnecfHmMcrfUzUDF50sccXkcr/edit" target="_blank" rel="noopener">
+        <div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 7l-5 5 5 5M16 7l5 5-5 5"/></svg></div>
+        <div><div class="t">회계장부 앱 서버</div><div class="d">Apps Script</div><span class="tag">서버</span></div>
+      </a>
+      <a class="card server" href="https://github.com/gayall6713-rgb?tab=repositories" target="_blank" rel="noopener">
+        <div class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="6" cy="6" r="2.5"/><circle cx="6" cy="18" r="2.5"/><circle cx="18" cy="8" r="2.5"/><path d="M6 8.5v7M18 10.5c0 4-6 3-11 5.5"/></svg></div>
+        <div><div class="t">GitHub 저장소</div><div class="d">앱 코드 전체</div><span class="tag">코드</span></div>
+      </a>
+    </div>
+  </section>
+</main>
+<footer>㈜월드네트웍스 · 시트와 폴더는 회사 구글 계정으로 로그인해야 열립니다</footer>
+
+<script>
+  var d=new Date(), w='일월화수목금토'[d.getDay()];
+  document.getElementById('today').textContent=d.getFullYear()+'년 '+(d.getMonth()+1)+'월 '+d.getDate()+'일 ('+w+')';
+  document.getElementById('q').addEventListener('input',function(){
+    var k=this.value.trim();
+    document.querySelectorAll('a.card').forEach(function(c){c.classList.toggle('hidden',k&&c.textContent.indexOf(k)<0)});
+    document.querySelectorAll('section').forEach(function(s){s.classList.toggle('hidden',!s.querySelector('a.card:not(.hidden)'))});
+  });
+</script>
+</body>
+</html>
