@@ -154,6 +154,14 @@ tbody tr:has(.t-red) td a,tbody tr:has(.t-red) td .link{color:#c62828}
 .scanbox{border:2px dashed #3d5a80;background:#f3f7fc;border-radius:8px;padding:12px 14px;margin-bottom:12px;cursor:pointer;text-align:center;line-height:1.6}
 .scanbox.drag{background:#e3edf9;border-color:#1e3a6e}.scanbox #scanMsg{color:#555;font-size:13px}
 .form input.ocr,.form select.ocr{background:#fff3b0 !important;border-color:#e0b400 !important}
+.cltab{font-size:13px;width:100%}.cltab td{white-space:nowrap;padding:4px 8px}.cltab td.nm{font-weight:800}.cltab td.c{text-align:center}
+.cltab td.wrapc{max-width:190px;overflow:hidden;text-overflow:ellipsis}.cltab td.mm{max-width:110px}.cltab td.em{max-width:170px;overflow:hidden;text-overflow:ellipsis}.cltab td.nm{max-width:210px;overflow:hidden;text-overflow:ellipsis}.cltab .btn.sm{padding:3px 7px}.cltab tr.ar td{background:#fdecee}
+.cltab th{padding:0;white-space:nowrap}.cltab .hcell{display:flex;align-items:center;justify-content:space-between;gap:4px;padding:7px 6px 7px 10px}
+.cltab .hl{cursor:pointer;flex:1;text-align:center}.cltab .hf{position:relative;display:inline-block;width:18px;height:18px;line-height:18px;text-align:center;border:1px solid rgba(255,255,255,.55);border-radius:3px;font-size:11px}
+.cltab .hf select{position:absolute;inset:0;opacity:0;cursor:pointer;width:100%}.cltab th.fon .hf{background:#ffd54f;color:#1e3a6e;border-color:#ffd54f}
+.cltw{max-height:72vh;overflow:auto}.cltw thead th{position:sticky;top:0;z-index:2}
+.cltab td.acts,.cltab th:last-child{position:sticky;right:0;z-index:1;box-shadow:-3px 0 4px rgba(0,0,0,.08)}.cltab td.acts{background:#fff}.cltab tr.ar td.acts{background:#fdecee}.cltab th:last-child{z-index:3;background:#3d5a80;padding:7px 10px}
+.cltab td.wrapc{max-width:160px}
 </style>
 </head>
 <body>
@@ -711,19 +719,58 @@ function vHome(){
 const kindTag = k => k==='매출' ? '<span class="tag t-blue">매출</span>' : '<span class="tag t-gray">매입</span>';
 
 /* ===== 거래처 ===== */
+const CL = {f:{}, sort:'since', dir:-1};
+const kShort = k => /모두/.test(k||'') ? '매출·매입' : /매입/.test(k||'') ? '매입처' : /매출/.test(k||'') ? '매출처' : (k||'');
+const CL_COLS = [
+  {k:'name', l:'거래처명', v:c => c.name||''},
+  {k:'kind', l:'구분', v:c => kShort(c.kind)},
+  {k:'bizno', l:'사업자번호', v:c => c.bizno||''},
+  {k:'ceo', l:'대표자', v:c => c.ceo||''},
+  {k:'item', l:'주요 품목', v:c => c.item||''},
+  {k:'since', l:'최초 거래일', v:c => c.since||''},
+  {k:'ar', l:'미수금', n:1, v:c => clientBal(c.id,'매출')},
+  {k:'ap', l:'미지급금', n:1, v:c => clientBal(c.id,'매입')},
+  {k:'tel', l:'연락처', v:c => c.tel||''},
+  {k:'manager', l:'담당자', v:c => c.manager||''},
+  {k:'email', l:'이메일', v:c => c.email||''},
+  {k:'addr', l:'주소', v:c => c.addr||''},
+  {k:'memo', l:'메모', v:c => c.memo||''}
+];
+function clFilt(k, el){ if(el.value==='') delete CL.f[k]; else CL.f[k] = el.value; render(); }
+function clSort(k){ if(CL.sort===k) CL.dir = -CL.dir; else { CL.sort = k; CL.dir = (k==='since'||k==='ar'||k==='ap') ? -1 : 1; } render(); }
 function vClientList(){
-  const rows = db.clients.filter(c => matchQ(F.q, c.name, c.bizno, c.ceo, c.tel) && (!F.kind || c.kind===F.kind)).sort(byName);
+  const all = db.clients.map(c => { const r = {c}; CL_COLS.forEach(col => r[col.k] = col.v(c)); return r; });
+  const pass = (r, skip) => matchQ(F.q, r.name, r.bizno, r.ceo, r.tel, r.item, r.email, r.addr, r.memo, r.manager) &&
+    Object.entries(CL.f).every(([k, v]) => { if(k===skip) return true; const col = CL_COLS.find(x => x.k===k);
+      if(col.n) return v==='있음' ? r[k] > 0 : v==='없음' ? !(r[k] > 0) : true;
+      return v==='(빈칸)' ? !r[k] : String(r[k])===v; });
+  const rows = all.filter(r => pass(r)).sort((a, b) => {
+    const x = a[CL.sort], y = b[CL.sort];
+    if(typeof x==='number' || typeof y==='number') return CL.dir * ((x||0) - (y||0)) || a.name.localeCompare(b.name,'ko');
+    if(!x && y) return 1; if(x && !y) return -1;
+    return CL.dir * String(x).localeCompare(String(y),'ko') || a.name.localeCompare(b.name,'ko'); });
+  const opts = col => {
+    if(col.n) return ['있음','없음'];
+    const vals = [...new Set(all.filter(r => pass(r, col.k)).map(r => r[col.k]))];
+    const out = vals.filter(Boolean).sort((a,b) => String(a).localeCompare(String(b),'ko')).slice(0, 400);
+    return vals.some(v => !v) ? out.concat('(빈칸)') : out; };
+  const head = CL_COLS.map(col => `<th class="${col.n?'r':''}${CL.f[col.k]!==undefined?' fon':''}"><div class="hcell"><span class="hl" onclick="clSort('${col.k}')" title="눌러서 정렬">${col.l}${CL.sort===col.k?(CL.dir>0?' ▲':' ▼'):''}</span>
+    <span class="hf" title="필터">${CL.f[col.k]!==undefined?'⏷':'▾'}<select onchange="clFilt('${col.k}',this)"><option value="">(모두)</option>${opts(col).map(v => `<option${CL.f[col.k]===String(v)?' selected':''}>${esc(v)}</option>`).join('')}</select></span></div></th>`).join('') + '<th>관리</th>';
+  const body = rows.map(r => `<tr class="${r.ar>0?'ar':''}">
+    <td class="nm" title="${esc(r.name)}"><a class="link" onclick="clientDetail('${r.c.id}')">${esc(r.name)}</a></td><td class="c">${esc(r.kind)}</td><td>${esc(r.bizno)}</td><td>${esc(r.ceo)}</td>
+    <td class="wrapc" title="${esc(r.item)}">${esc(r.item)}</td><td class="c">${esc(r.since)}</td><td class="r">${r.ar>0?`<span class="neg">${won(r.ar)}</span>`:r.ar<0?wonp(r.ar):'-'}</td><td class="r">${r.ap>0?`<b style="color:#b45309">${won(r.ap)}</b>`:r.ap<0?wonp(r.ap):'-'}</td><td>${esc(r.tel)}</td><td>${esc(r.manager)}</td><td class="em" title="${esc(r.email)}">${esc(r.email)}</td>
+    <td class="wrapc" title="${esc(r.addr)}">${esc(r.addr)}</td><td class="wrapc mm" title="${esc(r.memo)}">${esc(r.memo)}</td>
+    <td class="acts"><button class="btn sm pri" onclick="lookClient('${r.c.id}')">조회</button><button class="btn sm" onclick="edit('clients','${r.c.id}')">수정</button><button class="btn sm red" onclick="delClient('${r.c.id}')">삭제</button></td></tr>`).join('');
+  const nf = Object.keys(CL.f).length;
   return `
-  <div class="bar">${searchBox('상호, 사업자번호, 대표자, 연락처')}
-    <select id="k_cl" onchange="setF('kind',this)"><option value="">전체 구분</option>${['매출처(발주처)','매입처(협력·자재)','매출·매입 모두'].map(k => `<option${F.kind===k?' selected':''}>${k}</option>`).join('')}</select>
+  <div class="bar">${searchBox('거래처명, 사업자번호, 대표자, 품목, 이메일, 주소, 메모')}
+    ${nf?`<button class="btn" onclick="CL.f={};render()">필터 지우기 (${nf})</button>`:''}
+    <span class="hint" style="margin:0">머리글 ▾ 로 필터, 머리글 글자를 누르면 정렬돼요.</span>
     <span class="grow"></span><button class="btn pri big" onclick="edit('clients')">➕ 새 거래처</button></div>
-  ${tbl([
-    {l:'상호',f:c => `<a class="link" onclick="clientDetail('${c.id}')">${esc(c.name)}</a>`},
-    {l:'구분',f:c => esc(c.kind)},{l:'사업자번호',f:c => esc(c.bizno)},{l:'대표자',f:c => esc(c.ceo)},{l:'연락처',f:c => esc(c.tel)},
-    {l:'미수금',n:1,f:c => { const b=clientBal(c.id,'매출'); return b>0?`<span class="neg">${won(b)}</span>`:won(b); }},
-    {l:'미지급금',n:1,f:c => won(clientBal(c.id,'매입'))},
-    {l:'',a:1,f:c => `<button class="btn sm pri" onclick="lookClient('${c.id}')">조회</button><button class="btn sm" onclick="edit('clients','${c.id}')">수정</button><button class="btn sm red" onclick="delClient('${c.id}')">삭제</button>`}
-  ], rows, '거래처가 없어요. 오른쪽 위 [➕ 새 거래처]를 눌러 등록하세요.')}`;
+  <div style="background:#fff;border-left:4px solid #1e3a6e;padding:6px 12px;margin:6px 0 10px;font-weight:700">🏢 ${rows.length}곳 ${rows.length!==all.length?`(전체 ${all.length}곳)`:''} &nbsp;|&nbsp; <span class="neg">미수금 ${won(sumBy(rows.filter(r => r.ar>0),'ar'))}</span> &nbsp;|&nbsp; <span style="color:#b45309">미지급금 ${won(sumBy(rows.filter(r => r.ap>0),'ap'))}</span></div>
+  ${rows.length ? `<div class="tw cltw"><table class="cltab"><thead><tr>${head}</tr></thead><tbody>${body}</tbody>
+    <tfoot><tr><td>합계</td><td colspan="5">${rows.length}곳</td><td class="r">${won(sumBy(rows.filter(r => r.ar>0),'ar'))}</td><td class="r">${won(sumBy(rows.filter(r => r.ap>0),'ap'))}</td><td colspan="6"></td></tr></tfoot></table></div>`
+    : (all.length ? '<div class="empty">조건에 맞는 거래처가 없어요. [필터 지우기]를 눌러 보세요.</div>' : '<div class="empty">거래처가 없어요. 오른쪽 위 [➕ 새 거래처]를 눌러 등록하세요.</div>')}`;
 }
 function delClient(id){
   const n = db.invoices.filter(i => i.client===id).length + db.sites.filter(s => s.client===id).length;
