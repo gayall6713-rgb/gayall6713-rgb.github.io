@@ -596,7 +596,7 @@ function vClientList(){
     {l:'구분',f:c => esc(c.kind)},{l:'사업자번호',f:c => esc(c.bizno)},{l:'대표자',f:c => esc(c.ceo)},{l:'연락처',f:c => esc(c.tel)},
     {l:'미수금',n:1,f:c => { const b=clientBal(c.id,'매출'); return b>0?`<span class="neg">${won(b)}</span>`:won(b); }},
     {l:'미지급금',n:1,f:c => won(clientBal(c.id,'매입'))},
-    {l:'',a:1,f:c => `<button class="btn sm" onclick="edit('clients','${c.id}')">수정</button><button class="btn sm red" onclick="delClient('${c.id}')">삭제</button>`}
+    {l:'',a:1,f:c => `<button class="btn sm pri" onclick="lookClient('${c.id}')">조회</button><button class="btn sm" onclick="edit('clients','${c.id}')">수정</button><button class="btn sm red" onclick="delClient('${c.id}')">삭제</button>`}
   ], rows, '거래처가 없어요. 오른쪽 위 [➕ 새 거래처]를 눌러 등록하세요.')}`;
 }
 function delClient(id){
@@ -842,7 +842,7 @@ function printOrder(id){
 
 /* ===== 회계·장부 ===== */
 function vAcct(){
-  const t = tabs('acct', [['inv','🧾 세금계산서'],['cash','💳 현금영수증'],['ar','💰 미수금·미지급금'],['month','📅 월별 합계']]);
+  const t = tabs('acct', [['inv','🧾 세금계산서'],['cash','💳 현금영수증'],['ar','💰 미수금·미지급금'],['vat','🏛️ 부가세 신고·납부'],['month','📅 월별 합계']]);
   let body = '';
   if(sub.acct==='inv'){
     const rows = db.invoices.filter(i => matchQ(F.q, cNm(i), sNm(i), i.desc, i.memo) && (!F.kind || i.kind===F.kind) && (!F.month || (i.date||'').startsWith(F.month))
@@ -893,6 +893,7 @@ function vAcct(){
     ], rows, '', ['합계',...['ss','sv','bs','bv','cx','ci'].map(k => won(sumBy(rows,k))), wonc(sumBy(rows,'diff')), wonc(sumBy(rows,r => r.sv-r.bv))])}
     <p class="hint">공급가 기준 합계예요. 현금영수증 금액은 부가세 포함 금액 그대로 더했어요. 부가세 칸은 세금계산서만 기준으로 한 참고용 숫자라 실제 신고 금액과 다를 수 있어요.</p>`;
   }
+  if(sub.acct==='vat') body = vatView();
   return `<h2 class="title">회계·장부</h2>${t}${body}`;
 }
 function monthRows(year){
@@ -1406,8 +1407,186 @@ function bImport(){
 
 /* ===== 거래처 화면 (목록 / 원장 / 거래명세표) ===== */
 function vClients(){
-  const t = tabs('clients', [['list','🏢 거래처 목록'],['ledger','📒 거래처 원장'],['stmt','📄 거래명세표']]);
-  return `<h2 class="title">거래처 관리</h2>${t}` + ({list:vClientList, ledger:cLedger, stmt:cStmt})[sub.clients]();
+  const t = tabs('clients', [['list','🏢 거래처 목록'],['look','🔎 거래처 조회'],['ledger','📒 거래처 원장'],['stmt','📄 거래명세표']]);
+  return `<h2 class="title">거래처 관리</h2>${t}` + ({list:vClientList, look:cLook, ledger:cLedger, stmt:cStmt})[sub.clients]();
+}
+
+/* ===== 부가세 신고·납부 현황 (회계장부 '부가세 납부현황' 시트) ===== */
+const VQ = {year: String(new Date().getFullYear())};
+const VAT_PER = [['1기 예정','1/1 ~ 3/31','04-25',0],['1기 확정','4/1 ~ 6/30','07-25',0],['2기 예정','7/1 ~ 9/30','10-25',0],['2기 확정','10/1 ~ 12/31','01-25',1]];
+function vatRows(y){
+  const qOf = d => ((Number((d||'').slice(5,7))||1)-1)/3|0;
+  return VAT_PER.map(([name, range, due, next], q) => {
+    const inQ = d => (d||'').startsWith(y) && qOf(d)===q;
+    const iv = db.invoices.filter(i => inQ(i.date));
+    const S = iv.filter(i => i.kind==='매출'), B = iv.filter(i => i.kind==='매입');
+    const cards = db.vouchers.filter(v => (v.src==='법인카드' || v.wallet==='법인카드') && v.deduct==='공제' && inQ(v.date));
+    const r = {q, name, range, deadline: (next ? (Number(y)+1) : y) + '-' + due,
+      ss: sumBy(S,'supply'), sv: sumBy(S,'vat'), bs: sumBy(B,'supply'), bv: sumBy(B,'vat'),
+      cv: sumBy(cards, v => v.type==='입금' ? -Math.abs(N(v.vat)) : N(v.vat)), n: iv.length + cards.length};
+    r.est = r.sv - r.bv - r.cv;
+    const end = y + '-' + ['03-31','06-30','09-30','12-31'][q], dl = r.deadline;
+    const bank = db.vouchers.filter(v => v.type==='출금' && v.wallet!=='법인카드' && v.date > end && v.date.slice(0,7) <= dl.slice(0,7)
+      && /부가/.test([v.desc, v.memo, v.cname, v.account].join(' ')));
+    r.bank = sumBy(bank,'amount');
+    const m = ((db.company.vat||{})[y+'-'+(q+1)]) || {}; r.paid = m.paid; r.pdate = m.pdate || ''; r.memo = m.memo || '';
+    const td = today();
+    r.st = !r.n ? '신고할 거래 없음' : td <= end ? '과세기간 진행 중' : (N(r.paid) || r.pdate || r.bank) ? '납부 완료' : r.est < 0 ? '환급 예상' : td <= dl ? '신고·납부 기간' : '미납 확인';
+    return r;
+  });
+}
+function vatSet(y, q, k, el){
+  db.company.vat = db.company.vat || {}; const key = y+'-'+(q+1);
+  const m = db.company.vat[key] = db.company.vat[key] || {};
+  const v = k==='paid' ? (el.value==='' ? '' : N(el.value.replace(/,/g,''))) : el.value;
+  if(v==='') delete m[k]; else m[k] = v;
+  save(); render();
+}
+function vatView(){
+  const y = VQ.year, rows = vatRows(y);
+  const years = [...new Set([String(new Date().getFullYear()), ...db.invoices.map(i => (i.date||'').slice(0,4))].filter(Boolean))].sort().reverse();
+  const T = k => sumBy(rows, k);
+  const stc = s => s==='미납 확인' ? 'color:#c62828;background:#fdecea' : s==='납부 완료' ? 'color:#2e7d32;background:#e8f5e9' : s==='신고·납부 기간' ? 'color:#b45309;background:#fff4e5' : '';
+  const box = 'background:#fff8d6;border:1px solid #e6d58a;padding:6px;font-size:15px;width:100%';
+  const inp = (r, k, type) => `<input ${type==='date'?'type="date"':'inputmode="numeric"'} style="${box};min-width:${type==='date'?130:100}px;${type==='date'?'':'text-align:right'}" value="${esc(type==='num' && r[k]!==undefined && r[k]!=='' ? won(r[k]) : (r[k]||''))}" onchange="vatSet('${y}',${r.q},'${k}',this)">`;
+  return `<div class="bar">연도 <select onchange="VQ.year=this.value; render()" style="font-weight:700;background:#fff8d6">${years.map(x => `<option${x===y?' selected':''}>${x}</option>`).join('')}</select>
+    <span class="grow"></span><button class="btn" onclick="window.print()">🖨️ 인쇄</button></div>
+  <div class="printhead"><h2>부가가치세 신고·납부 현황 — ${y}년</h2><p>${esc(db.company.name||'')}</p></div>
+  <p class="hint">세금계산서·영수증과 법인카드(공제분)에서 자동으로 계산해요. 노란 칸(실제 납부세액·납부일·메모)은 직접 넣으세요.</p>
+  ${tbl([
+    {l:'구분',f:r => `<b style="white-space:nowrap">${r.name}</b>`},{l:'과세기간',f:r => `<span style="white-space:nowrap">${r.range}</span>`},{l:'신고·납부기한',f:r => r.deadline},
+    {l:'매출 공급가액',n:1,f:r => won(r.ss)},{l:'매출세액',n:1,f:r => won(r.sv)},{l:'매입 공급가액',n:1,f:r => won(r.bs)},{l:'매입세액',n:1,f:r => won(r.bv)},
+    {l:'카드 매입세액(공제)',n:1,f:r => won(r.cv)},{l:'납부(환급) 예상세액',n:1,f:r => `<b>${wonc(r.est)}</b>`},
+    {l:'상태',f:r => `<span style="padding:3px 8px;border-radius:6px;font-weight:700;white-space:nowrap;${stc(r.st)}">${r.st}</span>`},
+    {l:'실제 납부세액',f:r => inp(r,'paid','num')},{l:'납부일',f:r => inp(r,'pdate','date')},
+    {l:'통장 납부 확인',n:1,f:r => won(r.bank)},
+    {l:'메모',f:r => `<input style="${box};min-width:140px" value="${esc(r.memo)}" onchange="vatSet('${y}',${r.q},'memo',this)">`}
+  ], rows, '', ['<b>연간 합계</b>','','',won(T('ss')),won(T('sv')),won(T('bs')),won(T('bv')),won(T('cv')),`<b>${wonc(T('est'))}</b>`,'',won(sumBy(rows, r => N(r.paid))),'',won(T('bank')),''])}
+  <div class="hint" style="line-height:1.8;margin-top:14px"><b>※ 참고</b><br>
+  1. 예상세액 = 매출세액 − 매입세액(세금계산서) − 카드 매입세액(공제분). 전자신고세액공제·가산세 등은 빠져 있으니, 신고서의 실제 금액을 '실제 납부세액'에 넣어 주세요.<br>
+  2. 법인도 직전 과세기간 공급가액이 1억5천만 원 미만이면 예정신고 대신 예정고지(직전 납부세액의 50%)로 낼 수 있어요. 이 경우 고지서 금액을 넣으세요.<br>
+  3. 통장에서 부가세를 낼 때 전표 적요·메모·거래처에 '부가세'라고 적으면 '통장 납부 확인'에 자동으로 잡혀요 (과세기간 끝난 다음 날부터 신고기한 달까지).<br>
+  4. 위의 연도를 바꾸면 다른 해도 볼 수 있어요.</div>`;
+}
+
+/* ===== 거래처 조회: 거래처별 발급·입금 현황 (회계장부 '거래처 조회' 시트) ===== */
+const Q = {client:'', side:''};
+function lookClient(id){ Q.client = id; Q.side = ''; go('clients','look'); }
+function cLabel(c){ return c.name + (c.bizno ? ' · '+c.bizno : c.tel ? ' · '+c.tel : ''); }
+function lookPick(el){
+  const v = el.value.trim(); if(!v) return;
+  const c = db.clients.find(x => cLabel(x)===v) || db.clients.find(x => x.name===v) || db.clients.find(x => x.name.includes(v));
+  if(c){ Q.client = c.id; Q.side = ''; render(); } else toast('그런 거래처가 없어요');
+}
+function lookData(c, side){
+  const invs = db.invoices.filter(i => i.client===c.id && i.kind===side).sort(byDateAsc);
+  const sameName = db.clients.filter(x => x.name===c.name).length === 1;
+  const vt = side==='매출' ? '입금' : '출금';
+  const vs = db.vouchers.filter(v => v.src!=='법인카드' && v.wallet!=='법인카드' && v.type===vt && (v.client===c.id || (sameName && !v.client && v.cname===c.name))).sort(byDateAsc);
+  // 결제일 찾기: 통장 입금·지급을 오래된 계산서부터 차례로 맞춤
+  let k = 0, acc = 0, need = 0; const pd = {};
+  invs.forEach(i => { const p = N(i.paid); if(p<=0) return; need += p;
+    while(k < vs.length && acc < need){ acc += N(vs[k].amount); k++; }
+    pd[i.id] = i.pdate || (acc >= need && k ? vs[k-1].date : ''); });
+  const billed = sumBy(invs, invTotal), paid = sumBy(invs, i => N(i.paid)), bal = billed - paid;
+  const st = bal>0 ? (side==='매출'?'미수':'미지급') : bal<0 ? (side==='매출'?'선수금':'선급금') : '완료';
+  return {invs, vs, pd, billed, paid, bal, st, vsum: sumBy(vs,'amount')};
+}
+function invCheck(i, pd, side){
+  const b = invBal(i), w = side==='매출' ? '입금' : '지급';
+  if(invTotal(i) < 0) return {t:'취소분', ok:1};
+  if(b <= 0) return {t:`✓ ${pd[i.id] ? pd[i.id].slice(5).replace('-','/')+' ' : ''}${w}`, ok:1};
+  if(N(i.paid) > 0) return {t:`△ 일부 ${w} (남은 ${won(b)})`, ok:0};
+  return {t:`✕ 미${w}`, ok:0};
+}
+function cLook(){
+  if(!db.clients.length) return '<div class="empty">거래처가 없어요.</div>';
+  let c = find('clients', Q.client);
+  if(!c){ const top = db.clients.map(x => [x, Math.abs(clientBal(x.id,'매출'))+Math.abs(clientBal(x.id,'매입'))]).sort((a,b) => b[1]-a[1])[0]; c = top[0]; Q.client = c.id; }
+  const sides = ['매출','매입'].filter(s => db.invoices.some(i => i.client===c.id && i.kind===s));
+  const side = sides.includes(Q.side) ? Q.side : (sides.length ? (/매입/.test(c.kind||'') && sides.includes('매입') ? '매입' : sides[0]) : (/매입/.test(c.kind||'') ? '매입' : '매출'));
+  Q.side = side;
+  const d = lookData(c, side), w = side==='매출' ? '입금' : '지급';
+  return `<datalist id="lookList">${db.clients.slice().sort(byName).map(x => `<option value="${esc(cLabel(x))}">`).join('')}</datalist>
+  <div class="bar">
+    <input list="lookList" class="search" style="max-width:420px;font-weight:700" placeholder="🔍 거래처 이름·사업자번호를 넣고 고르세요" value="${esc(cLabel(c))}" onchange="lookPick(this)" onfocus="this.select()">
+    ${sides.length>1 ? `<select onchange="Q.side=this.value; render()">${sides.map(s => `<option${s===side?' selected':''} value="${s}">${s==='매출'?'매출 (받을 돈)':'매입 (줄 돈)'}</option>`).join('')}</select>` : ''}
+    <span class="grow"></span>
+    <button class="btn pri" onclick="lookPrint()">🖨️ 출력 · PDF</button>
+    <button class="btn" style="background:#2e7d32;color:#fff" onclick="lookXlsx()">📊 엑셀 저장</button>
+  </div>
+  <div class="lookinfo" style="display:flex;flex-wrap:wrap;gap:8px 28px;margin:4px 0 14px;font-size:16px">
+    <span>구분 <b>${side==='매출'?'매출처':'매입처'}</b></span><span>사업자번호·연락처 <b>${esc(c.bizno||c.tel||'-')}</b></span>
+    ${c.ceo?`<span>대표자 <b>${esc(c.ceo)}</b></span>`:''}<span>기준일 <b>${today()}</b></span>
+    <button class="btn sm" onclick="edit('clients','${c.id}')">거래처 정보 수정</button></div>
+  <div class="cards">${card('발행 합계', won(d.billed)+'원')}${card(w+' 합계', won(d.paid)+'원','green')}${card('잔액 (미수·미지급)', wonc(d.bal)+'원', d.bal>0?'red':'')}${card('상태', d.st, d.bal>0?'orange':'green')}</div>
+  <h3 style="margin:18px 0 8px">■ 세금계산서·영수증 발급 내역 (${d.invs.length}건)</h3>
+  ${tbl([
+    {l:'발행일',f:i => esc(i.date)},{l:'종류',f:i => esc(i.doc||'세금계산서')},{l:'품목',f:i => esc(i.desc||'')},
+    {l:'공급가액',n:1,f:i => wonc(i.supply)},{l:'부가세',n:1,f:i => wonc(i.vat)},{l:'합계',n:1,f:i => wonc(invTotal(i))},
+    {l:w+' 확인',f:i => { const x = invCheck(i, d.pd, side); return `<span style="color:${x.ok?'#2e7d32':'#c62828'};font-weight:600">${x.t}</span>`; }},
+    {l:'',a:1,f:i => `<button class="btn sm" onclick="edit('invoices','${i.id}')">수정</button>`}
+  ], d.invs.slice().reverse(), '발급 내역이 없어요.', ['합계','','',won(sumBy(d.invs,'supply')),won(sumBy(d.invs,'vat')),won(d.billed),'',''])}
+  <h3 style="margin:22px 0 8px">■ 통장 ${w} 내역 (${d.vs.length}건)</h3>
+  ${tbl([
+    {l:'날짜',f:v => esc(v.date)},{l:'계정과목',f:v => esc(v.account||'')},{l:'거래처(통장 표기)',f:v => esc(v.cname||cName(v.client))},
+    {l:w,n:1,f:v => won(v.amount)},{l:'은행',f:v => esc(v.wallet||'')},{l:'비고',f:v => esc([v.desc,v.memo].filter(Boolean).join(' / '))}
+  ], d.vs.slice().reverse(), '이 거래처 이름으로 찾은 통장 '+w+' 내역이 없어요.', ['합계','','',won(d.vsum),'',''])}
+  ${d.vsum !== d.paid ? `<p class="hint">통장 내역 합계(${won(d.vsum)})와 ${w} 합계(${won(d.paid)})가 달라요. 통장에 다른 이름(가족·대표자 이름 등)으로 들어온 돈이 있거나, 회계장부에서 금액으로 맞춘 건이에요.</p>` : ''}`;
+}
+function lookRows(){
+  const c = find('clients', Q.client), side = Q.side, d = lookData(c, side), w = side==='매출' ? '입금' : '지급';
+  return {c, side, d, w};
+}
+function lookPrint(){
+  const {c, side, d, w} = lookRows();
+  const tr = (cells, cls) => `<tr class="${cls||''}">${cells.map(x => `<td class="${typeof x==='number'?'r':''}">${typeof x==='number'?won(x):esc(x)}</td>`).join('')}</tr>`;
+  const html = `<!DOCTYPE html><html lang="ko"><head><meta charset="UTF-8"><title>거래처 발급·입금 현황 - ${esc(c.name)}</title><style>
+    @page{size:A4;margin:14mm}body{font-family:"Malgun Gothic",sans-serif;color:#111;margin:0;padding:16px}
+    h1{font-size:22px;margin:0 0 4px;color:#13294b}.sub{color:#555;font-size:12px;margin-bottom:12px}
+    .info{display:grid;grid-template-columns:1fr 1fr;gap:4px 20px;font-size:13px;margin-bottom:12px}
+    .sum{display:grid;grid-template-columns:repeat(4,1fr);border:1px solid #13294b;margin-bottom:16px}
+    .sum div{text-align:center;padding:8px;border-right:1px solid #ccd}.sum div:last-child{border:0}.sum small{display:block;background:#13294b;color:#fff;margin:-8px -8px 6px;padding:4px}
+    .sum b{font-size:17px}.red{color:#c62828}h2{font-size:14px;margin:14px 0 6px}
+    table{width:100%;border-collapse:collapse;font-size:12px}th{background:#3d5a80;color:#fff;padding:5px;text-align:left}td{padding:4px 5px;border-bottom:1px solid #e3e6ea}
+    td.r,th.r{text-align:right}tr.no td{background:#fdecea;color:#b71c1c}tfoot td{font-weight:700;background:#e8eef7}</style></head><body>
+    <h1>거래처별 발급·${w} 현황</h1><div class="sub">${esc(db.company.name||'(주)월드네트웍스')} · 기준일 ${today()}</div>
+    <div class="info"><div>거래처 <b>${esc(c.name)}</b></div><div>구분 <b>${side==='매출'?'매출처':'매입처'}</b></div><div>사업자번호·연락처 <b>${esc(c.bizno||c.tel||'-')}</b></div><div>대표자 <b>${esc(c.ceo||'-')}</b></div></div>
+    <div class="sum"><div><small>발행 합계</small><b>${won(d.billed)}원</b></div><div><small>${w} 합계</small><b>${won(d.paid)}원</b></div><div><small>잔액 (미수·미지급)</small><b class="${d.bal>0?'red':''}">${won(d.bal)}원</b></div><div><small>상태</small><b>${d.st}</b></div></div>
+    <h2>■ 세금계산서·영수증 발급 내역 (${d.invs.length}건)</h2>
+    <table><thead><tr><th>발행일</th><th>종류</th><th>품목</th><th class="r">공급가액</th><th class="r">부가세</th><th class="r">합계</th><th>${w} 확인</th></tr></thead><tbody>
+    ${d.invs.map(i => { const x = invCheck(i, d.pd, side); return tr([i.date, i.doc||'세금계산서', i.desc||'', N(i.supply), N(i.vat), invTotal(i), x.t], x.ok?'':'no'); }).join('')}
+    </tbody><tfoot>${tr(['합계','','',sumBy(d.invs,'supply'),sumBy(d.invs,'vat'),d.billed,''])}</tfoot></table>
+    <h2>■ 통장 ${w} 내역 (${d.vs.length}건)</h2>
+    <table><thead><tr><th>날짜</th><th>계정과목</th><th>거래처(통장 표기)</th><th class="r">${w}</th><th>은행</th><th>비고</th></tr></thead><tbody>
+    ${d.vs.map(v => tr([v.date, v.account||'', v.cname||cName(v.client), N(v.amount), v.wallet||'', [v.desc,v.memo].filter(Boolean).join(' / ')])).join('')}
+    </tbody><tfoot>${tr(['합계','','',d.vsum,'',''])}</tfoot></table>
+    <script>window.onload=()=>{document.title='거래처현황_${esc(c.name).replace(/'/g,'')}_${today()}';window.print()}<\/script></body></html>`;
+  const win = window.open('', '_blank'); if(!win){ toast('팝업이 막혀 있어요. 브라우저에서 팝업을 허용해 주세요'); return; }
+  win.document.write(html); win.document.close();
+  toast('인쇄 창에서 [대상: PDF로 저장]을 고르면 PDF 파일로 저장돼요');
+}
+function lookXlsx(){
+  if(!window.XLSX){ toast('엑셀 저장은 인터넷 연결이 필요해요'); return; }
+  const {c, side, d, w} = lookRows();
+  const A = [
+    [`거래처별 발급·${w} 현황`], [],
+    ['거래처', c.name, '', '구분', side==='매출'?'매출처':'매입처'],
+    ['사업자번호·연락처', c.bizno||c.tel||'', '', '기준일', today()], [],
+    ['발행 합계', `${w} 합계`, '잔액 (미수·미지급)', '상태'], [d.billed, d.paid, d.bal, d.st], [],
+    [`■ 세금계산서·영수증 발급 내역 (${d.invs.length}건)`],
+    ['발행일','종류','품목','공급가액','부가세','합계',`${w} 확인`],
+    ...d.invs.map(i => [i.date, i.doc||'세금계산서', i.desc||'', N(i.supply), N(i.vat), invTotal(i), invCheck(i, d.pd, side).t]),
+    ['합계','','',sumBy(d.invs,'supply'),sumBy(d.invs,'vat'),d.billed,''], [],
+    [`■ 통장 ${w} 내역 (${d.vs.length}건)`],
+    ['날짜','계정과목','거래처(통장 표기)',w,'은행','비고'],
+    ...d.vs.map(v => [v.date, v.account||'', v.cname||cName(v.client), N(v.amount), v.wallet||'', [v.desc,v.memo].filter(Boolean).join(' / ')]),
+    ['합계','','',d.vsum,'','']];
+  const ws = XLSX.utils.aoa_to_sheet(A);
+  ws['!cols'] = [{wch:14},{wch:14},{wch:30},{wch:14},{wch:12},{wch:14},{wch:22}];
+  Object.keys(ws).forEach(k => { const cell = ws[k]; if(cell && typeof cell.v==='number') cell.z = '#,##0'; });
+  const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, '거래처 조회');
+  XLSX.writeFile(wb, `거래처현황_${c.name.replace(/[\\/:*?"<>|]/g,'')}_${today()}.xlsx`);
 }
 function cLedger(){
   if(!db.clients.length) return '<div class="empty">거래처가 없어요. [🏢 거래처 목록]에서 먼저 등록하세요.</div>';
