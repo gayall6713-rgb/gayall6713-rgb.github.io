@@ -756,10 +756,16 @@ function app_file_upload(dataUrl, folder, name) {
 
 /* =====================================================================
    자동 백업 — 매일 새벽 6시, 업무관리 DB 시트를 통째로 복사
-   (내 드라이브 / 월드네트웍스 업무관리 자료 / 백업, 최근 60개만 남김)
+   (내 드라이브 / 월드네트웍스 업무관리 자료 / BACK UP, 지우지 않고 모두 보관)
    ===================================================================== */
 API_FNS.push('app_backup_info', 'app_backup_now');
-function bak_folder_() { return file_folder_('백업', file_folder_('월드네트웍스 업무관리 자료', DriveApp.getRootFolder())); }
+function bak_folder_() {
+  const root = file_folder_('월드네트웍스 업무관리 자료', DriveApp.getRootFolder());
+  const it = root.getFoldersByName('BACK UP'); if (it.hasNext()) return it.next();
+  const old = root.getFoldersByName('백업');           // 처음 만든 '백업' 폴더는 이름만 BACK UP 으로 바꿈 (안의 백업 그대로)
+  if (old.hasNext()) { const f = old.next(); f.setName('BACK UP'); return f; }
+  return root.createFolder('BACK UP');
+}
 function bak_ensure_() {
   const has = ScriptApp.getProjectTriggers().some(function (t) { return t.getHandlerFunction() === 'bak_run'; });
   if (!has) ScriptApp.newTrigger('bak_run').timeBased().everyDays(1).atHour(6).nearMinute(0).inTimezone('Asia/Seoul').create();
@@ -768,12 +774,9 @@ function bak_run() {
   const ss = erp_ss_(), folder = bak_folder_();
   const name = '업무관리 DB 백업 ' + Utilities.formatDate(new Date(), 'Asia/Seoul', 'yyyy-MM-dd HH:mm');
   const copy = DriveApp.getFileById(ss.getId()).makeCopy(name, folder);
-  const files = [], it = folder.getFiles();
-  while (it.hasNext()) { const f = it.next(); if (f.getName().indexOf('업무관리 DB 백업 ') === 0) files.push(f); }
-  files.sort(function (a, b) { return b.getDateCreated() - a.getDateCreated(); });
-  files.slice(60).forEach(function (f) { f.setTrashed(true); });
+  let n = 0; const it = folder.getFiles(); while (it.hasNext()) { if (it.next().getName().indexOf('업무관리 DB 백업 ') === 0) n++; }
   PropertiesService.getScriptProperties().setProperty('BAK_LAST', name);
-  return { name: name, url: copy.getUrl(), kept: Math.min(files.length, 60) };
+  return { name: name, url: copy.getUrl(), kept: n };
 }
 function app_backup_info() {
   bak_ensure_();
