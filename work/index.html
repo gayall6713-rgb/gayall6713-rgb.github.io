@@ -97,6 +97,54 @@ footer{color:var(--muted);font-size:13px;text-align:center;padding:10px}
 .printhead{display:none}
 @media print{header,.bar,.tabs,.acts,footer,.noprint,#cloudBanner{display:none!important}.printhead{display:block}main{padding:0}}
 @media(max-width:900px){.side{grid-template-columns:1fr}}
+/* ===== 회계장부 시트 스타일 (거래처 조회 디자인을 전체에 적용) ===== */
+:root{--pri:#1e3a6e;--pri2:#e8eef7;--navy:#13294b;--sheet-h:#3d5a80;--sheet-band:#1e3a6e;--sheet-foot:#dce6f2;--sheet-zebra:#f7f8fa;--sheet-yellow:#fff8d6;--sheet-yline:#e0b400}
+h2.title{display:flex;align-items:center;border:2px solid var(--sheet-band);background:#fff;padding:8px 14px;font-size:24px;font-weight:800;color:var(--navy);margin:0 0 14px}
+.tabs{border-bottom:2px solid var(--sheet-band)}
+.tabs button.on{color:var(--sheet-band);border-bottom-color:var(--sheet-band);background:var(--pri2)}
+.btn{border-radius:6px}
+.btn.pri{background:var(--sheet-band);border-color:var(--sheet-band)}
+.btn.pri:hover{background:#28497f}
+.btn.green,.btn.xl{background:#2e7d32;color:#fff;border-color:#2e7d32}
+/* 직접 입력하는 칸은 노란색 */
+.bar input:not([type=file]),.bar select,.form input,.form select,.form textarea,.qrow input,.qrow select,.olines input,.olines select{background:var(--sheet-yellow);border:1px solid #e6d58a;border-bottom:2px solid var(--sheet-yline);border-radius:4px}
+.bar input:focus,.bar select:focus,.form input:focus,.form select:focus,.form textarea:focus{outline:2px solid #f2cf4a;background:#fff3b0}
+/* 요약 칸 = 남색 머리글 띠 */
+.cards{gap:0;border:1px solid var(--sheet-band);background:#fff;grid-template-columns:repeat(auto-fit,minmax(170px,1fr))}
+.card{border:0;border-right:1px solid #c7d2e3;border-radius:0;padding:0;text-align:center;background:var(--pri2)}
+.card:last-child{border-right:0}
+.card .l{background:var(--sheet-band);color:#fff;font-weight:700;font-size:14px;padding:7px 6px;margin:0}
+.card .v{padding:12px 8px;font-size:22px;font-weight:800;color:var(--navy)}
+.card.red .v{color:#c62828}.card.green .v{color:#1b5e20}.card.orange .v{color:#b45309}
+/* 표 = 슬레이트색 머리글, 줄무늬, 하늘색 합계 줄 */
+.tw{border:0;border-radius:0;background:#fff}
+table{font-size:14.5px}
+th{background:var(--sheet-h);color:#fff;padding:7px 10px;border-bottom:0}
+td{padding:6px 10px;border-bottom:1px solid #eef0f3}
+tbody tr:nth-child(even) td{background:var(--sheet-zebra)}
+tbody tr:hover td{background:#eef4fb}
+tfoot td{background:var(--sheet-foot);font-weight:800;border-top:0}
+.neg{color:#c62828}
+/* 판넬 = ■ 소제목 */
+.panel{border:0;border-radius:0;background:transparent;padding:0;margin-bottom:18px}
+.panel h3{font-size:15px;font-weight:800;margin:6px 0 4px}
+.empty{border-radius:0}
+/* 큰 버튼 */
+.bigbtn{border-radius:8px;border:2px solid #c7d2e3}
+.bigbtn:hover{border-color:var(--sheet-band);background:var(--pri2)}
+/* 입력 창 */
+.mbox{border-radius:8px;overflow:hidden}
+.mhead{background:var(--sheet-band);color:#fff;border-bottom:0}
+.mhead h2{font-size:19px}
+.mhead .x{color:#fff}
+.totalbox{border-radius:0;background:var(--sheet-foot)}
+.form{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+.form input,.form select,.form textarea{width:100%;min-width:0}
+@media(max-width:900px){.form{grid-template-columns:minmax(0,1fr)}}
+.tag{border-radius:4px}
+td:first-child{white-space:nowrap}
+tbody tr:has(.t-red) td{background:#fde8e8 !important;color:#c62828}
+tbody tr:has(.t-red) td a,tbody tr:has(.t-red) td .link{color:#c62828}
 </style>
 </head>
 <body>
