@@ -181,6 +181,7 @@ tr.lgh td{background:#dce6f2 !important;border-top:2px solid #1e3a6e}tr.lgs td{b
     <button data-v="acct">세금계산서</button>
     <button data-v="book">전표·장부</button>
     <button data-v="cards">카드매출</button>
+    <button data-v="cardbuy">카드매입</button>
     <button data-v="report">보고서</button>
   </nav>
   <div class="hdr-right">
@@ -659,9 +660,10 @@ function setF(k, el){
 }
 document.querySelectorAll('#nav button').forEach(b => b.onclick = () => go(b.dataset.v));
 function render(){
+  try{ if(autoMatchPay()) save(); }catch(e){ console.warn(e); }
   document.querySelectorAll('#nav button').forEach(b => b.classList.toggle('on', b.dataset.v===view));
   if(view==='cards' && document.getElementById('csFrame')) return;   // 카드매출 화면은 그대로 둠
-  $('#main').innerHTML = ({home:vHome, clients:vClients, sites:vSites, stock:vStock, acct:vAcct, book:vBook, cards:vCards, report:vReport})[view]();
+  $('#main').innerHTML = ({home:vHome, clients:vClients, sites:vSites, stock:vStock, acct:vAcct, book:vBook, cards:vCards, cardbuy:vCardBuy, report:vReport})[view]();
 }
 
 /* ===== 넓은 표: 화면 위쪽에 늘 보이는 좌우 이동 막대 ===== */
@@ -2164,6 +2166,26 @@ function csPut(d){
   db.company = db.company || {}; db.company.csImports = (d.imports || []).slice(-100); db.company.csSettings = d.settings || {payDays:3};
   save();
 }
+/* ===== 카드매입 (법인카드 승인내역) — 카드매출 옆 메뉴 ===== */
+function vCardBuy(){
+  const cw = (db.wallets.find(w => w.kind==='카드')||{name:'법인카드'}).name;
+  const C = cardV().filter(v => (v.date||'').startsWith(RQ.year));
+  const P = db.vouchers.filter(v => isCardPay(v) && (v.date||'').startsWith(RQ.year));
+  const before = sumBy(cardV().filter(v => (v.date||'') < RQ.year+'-01-01'), cardAmt) - sumBy(db.vouchers.filter(v => isCardPay(v) && (v.date||'') < RQ.year+'-01-01'), 'amount');
+  let left = before;
+  const rows = months12(RQ.year).map(m => { const use = sumBy(C.filter(v => v.date.startsWith(m)), cardAmt), pay = sumBy(P.filter(v => v.date.startsWith(m)), 'amount'); left += use - pay; return {m, n:C.filter(v => v.date.startsWith(m)).length, use, pay, left}; })
+    .filter(r => r.m <= today().slice(0,7));
+  while(rows.length && !rows[0].n && !rows[0].pay && !rows[0].left) rows.shift();
+  const use = sumBy(C, cardAmt), pay = sumBy(P, 'amount'), unpaid = -walletBal(cw);
+  return `<h2 class="title">카드매입 관리 <span class="hint" style="margin:0 0 0 14px;font-weight:400">법인카드 승인내역 · 계정 분류 · 공제 · 카드값 결제</span></h2>
+  <div class="bar"><button class="btn pri" onclick="impOpen()">📥 승인내역 자동입력</button><button class="btn" onclick="go('book','import')">🏦 승인내역 파일 직접 불러오기</button>
+    <button class="btn" onclick="L.wallet='${esc(cw)}';go('book','cashbook')">💵 ${esc(cw)} 출납장</button><span class="grow"></span></div>
+  <div class="cards">${card(RQ.year+'년 카드 사용 (순승인)', won(use)+'원','orange')}${card(RQ.year+'년 카드값 결제 (통장 출금)', won(pay)+'원','green')}${card('남은 카드값 (결제 예정)', wonc(unpaid)+'원', unpaid>0?'red':'')}</div>
+  <div class="panel"><h3>■ 월별 사용·결제</h3>${tbl([{l:'월',f:r => esc(r.m)},{l:'건수',n:1,f:r => r.n},{l:'사용액 (순승인)',n:1,f:r => won(r.use)},{l:'카드값 결제',n:1,f:r => r.pay?won(r.pay):''},{l:'남은 카드값',n:1,f:r => `<b>${wonc(r.left)}</b>`}],
+    rows, '자료가 없어요.', ['합계', sumBy(rows,'n'), won(use), won(pay), ''])}
+    <p class="hint">카드값 결제 = 통장에서 [카드대금] 계정으로 나간 출금. 카드사 결제일에는 보통 전달 사용분이 빠져나가요.</p></div>
+  ${rCard()}`;
+}
 function vCards(){
   return `<h2 class="title">카드매출 관리 <span class="hint" style="margin:0 0 0 14px;font-weight:400">가맹점 카드매출 · 여신금융협회 엑셀 가져오기 · 입금 대조 · 월별·부가세</span></h2>
   <iframe id="csFrame" src="cardsales.html?v=1" style="width:100%;height:calc(100vh - 190px);min-height:640px;border:1px solid #c7d2e3;background:#fff"></iframe>`;
@@ -2242,13 +2264,24 @@ function lookData(c, side){
   const vt = side==='매출' ? '입금' : '출금';
   const vs = db.vouchers.filter(v => v.src!=='법인카드' && v.wallet!=='법인카드' && (v.client===c.id || (sameName && !v.client && v.cname===c.name))).sort(byDateAsc);
   // 입금 확인 (회계장부 방식): 계산서 합계와 같은 금액의 통장 입금·지급을 짝지음
-  const used = new Set(), pd = {};
+  const used = new Set(), pd = {}, pv = {};
+  const vsT = vs.filter(v => v.type===vt);   // 매출은 입금, 매입은 출금만 짝지음
   invs.forEach(i => { const tot = invTotal(i); if(tot <= 0) return;
-    const v = vs.find(v => !used.has(v.id) && N(v.amount)===tot && v.date >= i.date) || vs.find(v => !used.has(v.id) && N(v.amount)===tot);
-    if(v){ used.add(v.id); pd[i.id] = v.date; } else if(i.pdate && invBal(i)<=0) pd[i.id] = i.pdate; });
+    const v = vsT.find(v => !used.has(v.id) && N(v.amount)===tot && v.date >= i.date) || vsT.find(v => !used.has(v.id) && N(v.amount)===tot);
+    if(v){ used.add(v.id); pd[i.id] = v.date; pv[i.id] = v; } else if(i.pdate && invBal(i)<=0) pd[i.id] = i.pdate; });
   const billed = sumBy(invs, invTotal), paid = sumBy(invs, i => N(i.paid)), bal = billed - paid;
   const st = bal>0 ? (side==='매출'?'미수':'미지급') : bal<0 ? (side==='매출'?'선수금':'선급금') : '완료';
-  return {invs, vs, pd, billed, paid, bal, st, vsum: sumBy(vs.filter(v => v.type===vt),'amount')};
+  return {invs, vs, pd, pv, billed, paid, bal, st, vsum: sumBy(vs.filter(v => v.type===vt),'amount')};
+}
+/* 통장 입금·지급과 금액이 딱 맞는 세금계산서는 결제 완료로 기록 → 홈·보고서·미수금 화면이 거래처 조회와 같은 숫자를 보여줌 */
+function autoMatchPay(){
+  const keys = new Set(db.invoices.filter(i => i.client && (i.kind==='매출'||i.kind==='매입') && invTotal(i)>0 && invBal(i)>0).map(i => i.client+'|'+i.kind));
+  let n = 0;
+  keys.forEach(k => { const [cid, side] = k.split('|'); const c = find('clients', cid); if(!c) return;
+    const d = lookData(c, side);
+    d.invs.forEach(i => { const v = d.pv[i.id]; if(!v || invTotal(i)<=0 || invBal(i)<=0) return;
+      i.paid = invTotal(i); i.pdate = v.date; if(!i.pmemo) i.pmemo = '통장 '+(side==='매출'?'입금':'지급')+' 자동 대조'; n++; }); });
+  return n;
 }
 function invCheck(i, pd, side){
   const w = side==='매출' ? '입금' : '지급';
@@ -2545,7 +2578,7 @@ function printStmt(id){
 }
 
 ensureDefaults();
-(() => { const h = location.hash.slice(1); if(['home','clients','sites','stock','acct','book','cards','report'].includes(h)) view = h; })();
+(() => { const h = location.hash.slice(1); if(['home','clients','sites','stock','acct','book','cards','cardbuy','report'].includes(h)) view = h; })();
 render();
 cloudInit();
 syncUI();
