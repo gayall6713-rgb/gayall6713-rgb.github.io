@@ -729,8 +729,9 @@ function comboMake(sel){
     if(t === '' && document.activeElement !== inp && inp.dataset.typed !== '1'){ inp.value = prev; return; }
     let o = t ? [...sel.options].find(x => x.value!=='' && x.text===t) : sel.options[0] && sel.options[0].value==='' ? sel.options[0] : null;
     if(!o && t){ const m = [...sel.options].filter(x => x.value!=='' && x.text.replace(/\s/g,'').toLowerCase().includes(t.replace(/\s/g,'').toLowerCase())); if(m.length===1) o = m[0]; }
-    if(o){ inp.value = o.value==='' ? '' : o.text; sel.dataset.freetxt = ''; if(sel.value !== o.value){ sel.value = o.value; sel.dispatchEvent(new Event('change')); } }
-    else if(sel.dataset.free){ sel.value = ''; sel.dataset.freetxt = t; inp.value = t; }
+    const pf = sel.id==='f_site' && document.getElementById('f_place');   // 세금계산서 창: 현장을 바꾸면 '현장명' 칸도 같이
+    if(o){ inp.value = o.value==='' ? '' : o.text; sel.dataset.freetxt = ''; if(pf && o.value) pf.value = o.text; if(sel.value !== o.value){ sel.value = o.value; sel.dispatchEvent(new Event('change')); } }
+    else if(sel.dataset.free){ sel.value = ''; sel.dataset.freetxt = t; inp.value = t; if(pf) pf.value = t; }
     else { inp.value = prev; toast(`'${t}'은(는) 목록에 없어요`); }
     inp.dataset.typed = '';
   };
