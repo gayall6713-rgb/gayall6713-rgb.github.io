@@ -13,7 +13,7 @@ body{margin:0;font-family:"Malgun Gothic","맑은 고딕","Apple SD Gothic Neo",
 header{background:var(--navy);color:#fff;padding:10px 24px;display:flex;align-items:center;gap:12px;flex-wrap:wrap;position:sticky;top:0;z-index:10}
 header h1{font-size:19px;margin:0 12px 0 0;font-weight:700;white-space:nowrap}
 nav{display:flex;gap:4px;flex-wrap:wrap}
-input.combo{background:#fff8d6}
+input.combo{background:#fff8d6 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8'%3E%3Cpath d='M1 1l5 5 5-5' stroke='%23555' stroke-width='2' fill='none'/%3E%3C/svg%3E") no-repeat right 10px center;padding-right:28px;cursor:pointer}
 nav button{background:transparent;color:#c9d5ea;border:0;padding:11px 18px;font-size:17px;border-radius:8px;cursor:pointer;font-family:inherit}
 nav button:hover{background:#24427a;color:#fff}
 nav button.on{background:#fff;color:var(--navy);font-weight:700}
@@ -720,7 +720,10 @@ function comboMake(sel){
   inp.value = comboText(sel); inp.style.cssText = sel.style.cssText; inp.style.minWidth = '170px';
   sel.style.display = 'none'; sel.after(inp); sel.after(dl);
   sel._combo = inp;
+  const openList = () => { try{ inp.showPicker(); }catch(e){} };
   inp.addEventListener('focus', () => { inp.dataset.prev = inp.value; inp.placeholder = inp.value || inp.placeholder; inp.value = ''; });
+  inp.addEventListener('mousedown', () => { if(document.activeElement===inp) setTimeout(openList, 0); });
+  inp.addEventListener('click', () => setTimeout(openList, 0));
   const commit = () => {
     const t = inp.value.trim(), prev = inp.dataset.prev || '';
     if(t === '' && document.activeElement !== inp && inp.dataset.typed !== '1'){ inp.value = prev; return; }
