@@ -13,6 +13,7 @@ body{margin:0;font-family:"Malgun Gothic","맑은 고딕","Apple SD Gothic Neo",
 header{background:var(--navy);color:#fff;padding:10px 24px;display:flex;align-items:center;gap:12px;flex-wrap:wrap;position:sticky;top:0;z-index:10}
 header h1{font-size:19px;margin:0 12px 0 0;font-weight:700;white-space:nowrap}
 nav{display:flex;gap:4px;flex-wrap:wrap}
+input.combo{background:#fff8d6}
 nav button{background:transparent;color:#c9d5ea;border:0;padding:11px 18px;font-size:17px;border-radius:8px;cursor:pointer;font-family:inherit}
 nav button:hover{background:#24427a;color:#fff}
 nav button.on{background:#fff;color:var(--navy);font-weight:700}
@@ -580,13 +581,15 @@ const ORDER_FIELDS = [
   {k:'site',l:'현장',t:'select',o:siteOpts},{k:'due',l:'납기일',t:'date'},
   {k:'status',l:'상태',t:'select',o:['작성','발주완료','입고완료'],def:'작성'},{k:'memo',l:'메모 (배송지·특이사항)'}];
 
-function fieldHtml(f, v){
+const FREE_TXT = {client:'cname', site:'place'};   // 목록에 없는 이름을 직접 쓰면 이 칸에 이름으로 저장
+function fieldHtml(f, v, rec){
   if(v === undefined || v === null || v === '') v = typeof f.def==='function' ? f.def() : (f.def ?? '');
   const id = 'f_'+f.k, cls = f.req ? 'req' : '';
   let inp;
   if(f.t==='select'){
     const opts = typeof f.o==='function' ? f.o() : f.o.map(x => [x,x]);
-    inp = `<select id="${id}"><option value="">— 선택 —</option>${opts.map(([a,b]) => `<option value="${esc(a)}"${String(a)===String(v)?' selected':''}>${esc(b)}</option>`).join('')}</select>`;
+    const free = rec && FREE_TXT[f.k] && typeof f.o==='function';
+    inp = `<select id="${id}"${free?` data-free="1" data-freetxt="${esc(!v && rec[FREE_TXT[f.k]] || '')}"`:''}><option value="">— 선택 —</option>${opts.map(([a,b]) => `<option value="${esc(a)}"${String(a)===String(v)?' selected':''}>${esc(b)}</option>`).join('')}</select>`;
   } else if(f.t==='area'){
     inp = `<textarea id="${id}">${esc(v)}</textarea>`;
   } else if(f.t==='num'){
@@ -604,6 +607,7 @@ function readForm(fields){
   const o = {};
   for(const f of fields){
     const el = document.getElementById('f_'+f.k); let v = el.value.trim();
+    if(el.dataset && el.dataset.free){ const t = (el.dataset.freetxt||'').trim(); if(!v && t){ o[f.k] = ''; o[FREE_TXT[f.k]] = t; continue; } }
     if(f.req && v===''){ toast(`'${f.l.replace(/\s*\(.*\)/,'')}'을(를) 입력해 주세요`); el.focus(); return null; }
     o[f.k] = f.t==='num' ? (v===''?'':N(v)) : v;
   }
@@ -617,6 +621,7 @@ function modal(title, body, onSave, wide){
     <div class="mfoot">${onSave?'<button class="btn pri big" id="mSave">저장</button>':''}<button class="btn big" onclick="closeM()">닫기</button></div></div>`;
   $('#modal').classList.add('on');
   if(onSave) $('#mSave').onclick = onSave;
+  comboAll($('#modal'));
   $('#modal').scrollTop = 0;
 }
 function closeM(){ $('#modal').classList.remove('on'); $('#modal').innerHTML=''; }
@@ -627,7 +632,7 @@ function edit(col, id, defaults, after){
   const rec = id ? find(col,id) : Object.assign({}, defaults||{});
   if(col==='moves' && !db.items.length){ toast('먼저 [품목 관리]에서 자재 품목을 추가해 주세요'); go('stock','items'); return; }
   SCAN = id ? {id} : null;
-  modal((id?'✏️ 수정 — ':'➕ 새 ')+S.title, `${S.top?S.top():''}${rec.fileUrl?`<p class="hint">📎 <a class="link" href="${esc(rec.fileUrl)}" target="_blank">보관된 사본 보기</a></p>`:''}<div class="form">${S.fields.map(f => fieldHtml(f, rec[f.k])).join('')}</div>${S.extra||''}`, () => {
+  modal((id?'✏️ 수정 — ':'➕ 새 ')+S.title, `${S.top?S.top():''}${rec.fileUrl?`<p class="hint">📎 <a class="link" href="${esc(rec.fileUrl)}" target="_blank">보관된 사본 보기</a></p>`:''}<div class="form">${S.fields.map(f => fieldHtml(f, rec[f.k], rec)).join('')}</div>${S.extra||''}`, () => {
     const o = readForm(S.fields); if(!o) return;
     let saved = rec; if(id) Object.assign(rec, o); else { saved = Object.assign({id:uid(), ts:Date.now()}, o); db[col].push(saved); }
     if(S.afterSave) S.afterSave(saved, !id);
@@ -664,7 +669,43 @@ function render(){
   document.querySelectorAll('#nav button').forEach(b => b.classList.toggle('on', b.dataset.v===view));
   if(view==='cards' && document.getElementById('csFrame')) return;   // 카드매출 화면은 그대로 둠
   $('#main').innerHTML = ({home:vHome, clients:vClients, sites:vSites, stock:vStock, acct:vAcct, book:vBook, cards:vCards, cardbuy:vCardBuy, report:vReport})[view]();
+  comboAll($('#main'));
 }
+
+/* ===== 목록 칸(드롭다운)에 글자를 써서 찾기 — 목록이 8개 이상이면 입력 칸으로 바뀜 =====
+   · 칸을 누르면 전체 목록이 뜨고, 글자를 치면 그 글자가 들어간 것만 추려짐
+   · 거래처·현장 입력 창에서는 목록에 없는 이름도 그대로 저장됨 (이름만) */
+let comboN = 0;
+function comboAll(root){ if(!root) return; root.querySelectorAll('select:not([data-combo]):not([data-nocombo])').forEach(sel => { if(sel.options.length >= 8) comboMake(sel); }); }
+function comboText(sel){ const o = sel.options[sel.selectedIndex]; return o && o.value!=='' ? o.text : (sel.dataset.freetxt || ''); }
+function comboMake(sel){
+  sel.dataset.combo = '1';
+  const dl = document.createElement('datalist'); dl.id = 'cmb' + (++comboN);
+  const seen = new Set(); [...sel.options].forEach(o => { if(o.value==='' || seen.has(o.text)) return; seen.add(o.text); const x = document.createElement('option'); x.value = o.text; dl.appendChild(x); });
+  const ph = (sel.options[0] && sel.options[0].value==='' ? sel.options[0].text : '') ;
+  const inp = document.createElement('input');
+  inp.className = 'combo'; inp.setAttribute('list', dl.id); inp.autocomplete = 'off';
+  inp.placeholder = '🔍 ' + (ph && !/선택/.test(ph) ? ph + ' · ' : '') + '글자로 찾기';
+  inp.value = comboText(sel); inp.style.cssText = sel.style.cssText; inp.style.minWidth = '170px';
+  sel.style.display = 'none'; sel.after(inp); sel.after(dl);
+  sel._combo = inp;
+  inp.addEventListener('focus', () => { inp.dataset.prev = inp.value; inp.placeholder = inp.value || inp.placeholder; inp.value = ''; });
+  const commit = () => {
+    const t = inp.value.trim(), prev = inp.dataset.prev || '';
+    if(t === '' && document.activeElement !== inp && inp.dataset.typed !== '1'){ inp.value = prev; return; }
+    let o = t ? [...sel.options].find(x => x.value!=='' && x.text===t) : sel.options[0] && sel.options[0].value==='' ? sel.options[0] : null;
+    if(!o && t){ const m = [...sel.options].filter(x => x.value!=='' && x.text.replace(/\s/g,'').toLowerCase().includes(t.replace(/\s/g,'').toLowerCase())); if(m.length===1) o = m[0]; }
+    if(o){ inp.value = o.value==='' ? '' : o.text; sel.dataset.freetxt = ''; if(sel.value !== o.value){ sel.value = o.value; sel.dispatchEvent(new Event('change')); } }
+    else if(sel.dataset.free){ sel.value = ''; sel.dataset.freetxt = t; inp.value = t; }
+    else { inp.value = prev; toast(`'${t}'은(는) 목록에 없어요`); }
+    inp.dataset.typed = '';
+  };
+  inp.addEventListener('input', () => { inp.dataset.typed = '1'; const t = inp.value; if([...sel.options].some(x => x.value!=='' && x.text===t)) commit(); });
+  inp.addEventListener('change', commit);
+  inp.addEventListener('blur', () => { if(inp.dataset.typed==='1') commit(); else if(inp.value==='') inp.value = inp.dataset.prev || ''; });
+  inp.addEventListener('keydown', e => { if(e.key==='Enter'){ e.preventDefault(); commit(); inp.blur(); } });
+}
+function comboSync(root){ (root||document).querySelectorAll('select[data-combo]').forEach(sel => { if(sel._combo && document.activeElement!==sel._combo) sel._combo.value = comboText(sel); }); }
 
 /* ===== 넓은 표: 화면 위쪽에 늘 보이는 좌우 이동 막대 ===== */
 function hscroll(){
@@ -1455,12 +1496,12 @@ function bVouchers(){
 function qvType(t){
   const keep = {d:$('#qv_desc').value, a:$('#qv_amt').value, c:$('#qv_client').value, s:$('#qv_site').value};
   QV.type = t; QV.date = $('#qv_date').value || QV.date; render();
-  $('#qv_desc').value = keep.d; $('#qv_amt').value = keep.a; $('#qv_client').value = keep.c; $('#qv_site').value = keep.s;
+  $('#qv_desc').value = keep.d; $('#qv_amt').value = keep.a; $('#qv_client').value = keep.c; $('#qv_site').value = keep.s; comboSync();
 }
 function qvGuess(desc){
   const r = findRule(desc); if(!r) { const c = guessClient(desc); if(c && !$('#qv_client').value) $('#qv_client').value = qvClientName(c); return; }
   if(r.type !== QV.type) qvType(r.type);
-  $('#qv_acct').value = r.account; if(r.client && !$('#qv_client').value) $('#qv_client').value = qvClientName(r.client);
+  $('#qv_acct').value = r.account; if(r.client && !$('#qv_client').value) $('#qv_client').value = qvClientName(r.client); comboSync();
 }
 function quickAdd(){
   const amount = N($('#qv_amt').value);
@@ -1779,7 +1820,7 @@ document.addEventListener('paste', e => {
   const f = [...(e.clipboardData.files||[])].find(x => /image/.test(x.type)); if(!f) return;
   e.preventDefault(); scanFiles(box.getAttribute('ondrop').includes("'cert'") ? 'cert' : 'inv', [f]);
 });
-function setF2(k, v){ const el = document.getElementById('f_'+k); if(!el || v===undefined || v===null || v==='') return; if(el.value.trim() && el.value.trim()!==String(v)) { el.dataset.prev = el.value; } el.value = v; el.classList.add('ocr'); }
+function setF2(k, v){ const el = document.getElementById('f_'+k); if(!el || v===undefined || v===null || v==='') return; if(el.value.trim() && el.value.trim()!==String(v)) { el.dataset.prev = el.value; } el.value = v; el.classList.add('ocr'); if(el._combo){ el.dataset.freetxt=''; el._combo.value = comboText(el); el._combo.classList.add('ocr'); } }
 async function scanFiles(kind, files){
   const f = files && files[0]; if(!f) return;
   const say = m => { const el = document.getElementById('scanMsg'); if(el) el.textContent = m; };
@@ -1809,7 +1850,7 @@ async function scanFiles(kind, files){
       if(!c && other.name && confirm(`'${other.name}' 거래처가 목록에 없어요. 새 거래처로 등록할까요?\n(사업자번호 ${other.no||'-'}, 대표자 ${other.ceo||'-'})`)){
         c = {id:uid(), ts:Date.now(), name:other.name, kind: sell ? '매출처(발주처)' : '매입처(협력·자재)', bizno: other.no ? OCR.fmtBizNo(other.no) : '', ceo:other.ceo, addr:other.addr, btype:other.type, bizItem:other.item, email:other.email, since:g.date};
         db.clients.push(c); save();
-        const sel = document.getElementById('f_client'); if(sel) sel.insertAdjacentHTML('beforeend', `<option value="${c.id}">${esc(c.name)}</option>`);
+        const sel = document.getElementById('f_client'); if(sel){ sel.insertAdjacentHTML('beforeend', `<option value="${c.id}">${esc(c.name)}</option>`); const dl = sel._combo && document.getElementById(sel._combo.getAttribute('list')); if(dl) dl.insertAdjacentHTML('beforeend', `<option value="${esc(c.name)}">`); }
       }
       if(c) setF2('client', c.id);
       document.getElementById('f_supply') && document.getElementById('f_supply').dispatchEvent(new Event('input'));
