@@ -599,6 +599,9 @@ function fieldHtml(f, v, rec){
     if(v!=='' && f.k==='account' && !opts.some(([a]) => String(a)===String(v))) opts.unshift([v, v]);
     const free = rec && FREE_TXT[f.k] && typeof f.o==='function';
     inp = `<select id="${id}"${free?` data-free="1" data-freetxt="${esc(!v && rec[FREE_TXT[f.k]] || '')}"`:''}><option value="">— 선택 —</option>${opts.map(([a,b]) => `<option value="${esc(a)}"${String(a)===String(v)?' selected':''}>${esc(b)}</option>`).join('')}</select>`;
+  } else if(f.t==='ro'){
+    if(v==='') return '';
+    inp = `<input id="${id}" value="${esc(v)}" readonly tabindex="-1" style="background:#eef1f5;color:#334;border-style:dashed">`;
   } else if(f.t==='area'){
     inp = `<textarea id="${id}">${esc(v)}</textarea>`;
   } else if(f.t==='num'){
@@ -615,6 +618,7 @@ function fieldHtml(f, v, rec){
 function readForm(fields){
   const o = {};
   for(const f of fields){
+    if(f.t==='ro') continue;
     const el = document.getElementById('f_'+f.k); let v = el.value.trim();
     if(el.dataset && el.dataset.free){ const t = (el.dataset.freetxt||'').trim(); if(!v && t){ o[f.k] = ''; o[FREE_TXT[f.k]] = t; continue; } }
     if(f.req && v===''){ toast(`'${f.l.replace(/\s*\(.*\)/,'')}'을(를) 입력해 주세요`); el.focus(); return null; }
@@ -675,7 +679,7 @@ function setF(k, el){
 }
 document.querySelectorAll('#nav button').forEach(b => b.onclick = () => go(b.dataset.v));
 function render(){
-  try{ const fx = fixCashCancels(); if(autoMatchPay() + fx) save(); }catch(e){ console.warn(e); }
+  try{ const fx = fixCashCancels() + keepBankNames(); if(autoMatchPay() + fx) save(); }catch(e){ console.warn(e); }
   document.querySelectorAll('#nav button').forEach(b => b.classList.toggle('on', b.dataset.v===view));
   if(view==='cards' && document.getElementById('csFrame')) return;   // 카드매출 화면은 그대로 둠
   $('#main').innerHTML = ({home:vHome, clients:vClients, sites:vSites, stock:vStock, acct:vAcct, book:vBook, cards:vCards, cardbuy:vCardBuy, report:vReport})[view]();
@@ -1414,7 +1418,7 @@ function gsData(){
   const T = gsTerms(GS.q), inP = d => (!GS.from || (d||'') >= GS.from) && (!GS.to || (d||'') <= GS.to);
   if(!T.length) return {v:[], c:[], i:[], cl:[], s:[]};
   const v = [], c = [];
-  db.vouchers.forEach(x => { if(!inP(x.date) || !gsHit(T, x.date, x.account, x.wallet, cNm(x), x.cname, sNm(x), x.desc, x.memo, x.biz, N(x.amount))) return; (isCardV(x) ? c : v).push(x); });
+  db.vouchers.forEach(x => { if(!inP(x.date) || !gsHit(T, x.date, x.account, x.wallet, cNm(x), x.cname, x.bankName, sNm(x), x.desc, x.memo, x.biz, N(x.amount))) return; (isCardV(x) ? c : v).push(x); });
   const i = db.invoices.filter(x => inP(x.date) && gsHit(T, x.date, x.kind, x.doc, cNm(x), x.cname, sNm(x), x.desc, x.memo, x.approval, x.idno, invTotal(x)));
   const cl = db.clients.filter(x => gsHit(T, x.name, x.bizno, x.ceo, x.tel, x.email, x.addr, x.item, x.memo, x.kind));
   const st = db.sites.filter(x => gsHit(T, x.name, cName(x.client), x.addr, x.manager, x.memo, x.status));
@@ -1436,9 +1440,9 @@ function gsRender(){
       <button class="btn pri big" onclick="gsGo()">🔍 검색</button>${GS.from||GS.to?`<button class="btn" onclick="GS.from='';GS.to='';gsRender()">기간 지우기</button>`:''}</div>
     <div>${[['all','전체',all],['v','통장·현금 전표',n.v],['c','법인카드',n.c],['i','세금계산서·영수증',n.i],['cl','거래처',n.cl],['s','현장',n.s]].map(([k,l,c]) => `<span class="gs-chip${GS.tab===k?' on':''}" onclick="GS.tab='${k}';gsRender()">${l} <b>${c}</b></span>`).join('')}</div>
     ${!GS.q ? '<div class="empty">검색어를 넣고 Enter를 누르세요.</div>' : !all ? `<div class="empty">'${esc(GS.q)}'(으)로 찾은 자료가 없어요.</div>` : ''}
-    ${sec('v','💵 통장·현금 전표', [{l:'날짜',f:x => esc(x.date)},{l:'통장',f:x => M(x.wallet)},{l:'구분',f:x => typeTag(x.type)},{l:'계정과목',f:x => M(x.account)},{l:'거래처',f:x => M(cNm(x))},{l:'현장',f:x => M(sNm(x))},{l:'적요',f:x => M(x.desc)},{l:'메모',f:x => M(x.memo)},
+    ${sec('v','💵 통장·현금 전표', [{l:'날짜',f:x => esc(x.date)},{l:'통장',f:x => M(x.wallet)},{l:'구분',f:x => typeTag(x.type)},{l:'계정과목',f:x => M(x.account)},{l:'거래처',f:x => M(cNm(x))},{l:'통장 표기',f:x => x.bankName && normNm(x.bankName)!==normNm(cNm(x)) ? `<span style="color:#888">${M(x.bankName)}</span>` : ''},{l:'현장',f:x => M(sNm(x))},{l:'적요',f:x => M(x.desc)},{l:'메모',f:x => M(x.memo)},
       {l:'입금',n:1,f:x => x.type==='입금'?M(won(x.amount)):''},{l:'출금',n:1,f:x => x.type==='출금'?M(won(x.amount)):''},{l:'',a:1,f:x => `<button class="btn sm" onclick="edit('vouchers','${x.id}',null,gsBack)">수정</button>`}], d.v,
-      ['합계','','','','','','','',won(vIn),won(vOut),''])}
+      ['합계','','','','','','','','',won(vIn),won(vOut),''])}
     ${sec('c','💳 법인카드', [{l:'승인일',f:x => esc(x.date)},{l:'가맹점',f:x => M(x.desc||cNm(x))},{l:'계정과목',f:x => M(x.account)},{l:'공제',f:x => esc(x.deduct||'')},{l:'금액',n:1,f:x => M(won(cardAmt(x)))},{l:'메모',f:x => M(x.memo)},{l:'',a:1,f:x => `<button class="btn sm" onclick="edit('vouchers','${x.id}',null,gsBack)">수정</button>`}], d.c,
       ['합계','','','',won(sumBy(d.c,cardAmt)),'',''])}
     ${sec('i','🧾 세금계산서·현금영수증', [{l:'작성일',f:x => esc(x.date)},{l:'구분',f:x => kindTag(x.kind)},{l:'종류',f:x => esc(x.doc||'')},{l:'거래처',f:x => M(cNm(x))},{l:'품목',f:x => M(x.desc)},{l:'합계',n:1,f:x => M(won(invTotal(x)))},{l:'결제',n:1,f:x => won(x.paid)},{l:'잔액',n:1,f:x => wonc(invBal(x))},{l:'승인번호·메모',f:x => M([x.approval, x.memo].filter(Boolean).join(' / '))},
@@ -1495,9 +1499,18 @@ SCHEMA.vouchers = {title:'전표', fields:[
   {k:'date',l:'날짜',t:'date',def:today,req:1},{k:'type',l:'구분',t:'select',o:['입금','출금'],def:'출금',req:1},
   {k:'account',l:'계정과목',t:'select',o:() => db.accounts.map(a => [a.name, `[${a.type}] ${a.name}`]),req:1},
   {k:'wallet',l:'결제수단 (현금·통장·카드)',t:'select',o:() => db.wallets.map(w => [w.name,w.name]),req:1},
-  {k:'client',l:'거래처',t:'select',o:clientOpts},{k:'site',l:'현장',t:'select',o:siteOpts},
+  {k:'bankName',l:'🏦 통장 표기 (원본 — 바뀌지 않아요)',t:'ro'},{k:'client',l:'거래처 (실제 거래처로 고친 이름)',t:'select',o:clientOpts},{k:'site',l:'현장',t:'select',o:siteOpts},
   {k:'desc',l:'적요',w:1},{k:'amount',l:'금액',t:'num',req:1},{k:'memo',l:'메모'}],
-  afterSave:(v,isNew) => { learnRule(v.desc, v.type, v.account, v.client); if(isNew) payHook(v,true); save(); }};
+  afterSave:(v,isNew) => { learnRule(v.desc, v.type, v.account, v.client); if(isNew) payHook(v,true); bankFixSame(v); save(); }};
+/* 거래처를 고치면: 메모에 '통장 표기: 원본'을 남겨 자동입력이 다음부터 알아서 바꾸게 하고, 같은 통장 표기의 다른 전표도 한 번에 바꿀지 물어봄 */
+function bankFixSame(v){
+  const raw = v.bankName, fixed = cNm(v); if(!raw || !fixed || normNm(fixed)===normNm(raw)) return;
+  if(!/통장 표기:/.test(v.memo||'')) v.memo = [v.memo, '통장 표기: '+raw].filter(Boolean).join(' / ');
+  const same = db.vouchers.filter(x => x!==v && x.type===v.type && x.bankName && normNm(x.bankName)===normNm(raw) && !x.client && normNm(x.cname||x.bankName)===normNm(raw));
+  if(!same.length || !confirm(`통장 표기가 '${raw}'인 ${v.type} 전표가 ${same.length}건 더 있어요.\n모두 '${fixed}'(으)로 바꿀까요?`)) return;
+  same.forEach(x => { x.client = v.client||''; x.cname = v.client ? '' : fixed; if(!/통장 표기:/.test(x.memo||'')) x.memo = [x.memo, '통장 표기: '+raw].filter(Boolean).join(' / '); });
+  toast(`${same.length}건을 함께 바꿨어요`);
+}
 
 /* ===== 전표·장부 화면 ===== */
 function vBook(){
@@ -1513,7 +1526,7 @@ function bVouchers(){
   const qn = VF.q.replace(/[,\s원]/g,'');
   const rows = db.vouchers.filter(v => (VF.q || VF.month==='all' || (v.date||'').startsWith(VF.month)) && (!VF.type || v.type===VF.type)
     && (!VF.account || v.account===VF.account) && (!VF.wallet || v.wallet===VF.wallet)
-    && (matchQ(VF.q, v.desc, v.account, cNm(v), v.cname, sNm(v), v.memo, v.wallet, v.date) || (/^\d+$/.test(qn) && String(N(v.amount)).includes(qn)))).sort((a,b) => byDateAsc(b,a));
+    && (matchQ(VF.q, v.desc, v.account, cNm(v), v.cname, v.bankName, sNm(v), v.memo, v.wallet, v.date) || (/^\d+$/.test(qn) && String(N(v.amount)).includes(qn)))).sort((a,b) => byDateAsc(b,a));
   const inS = sumBy(rows.filter(v => v.type==='입금'),'amount'), outS = sumBy(rows.filter(v => v.type==='출금'),'amount');
   return `<div class="panel noprint"><h3>⚡ 빠른 전표 입력 <small style="font-weight:400;color:#888">— 금액 칸에서 Enter를 누르면 바로 추가돼요. 전에 쓴 적요를 넣으면 계정과목이 자동으로 골라져요.</small></h3>
     <div class="qrow">
@@ -1543,11 +1556,11 @@ function bVouchers(){
   ${VF.q ? `<div style="background:#fff;border-left:4px solid #c62828;padding:6px 12px;margin:6px 0 10px;font-weight:700;color:#c62828">🔍 '${esc(VF.q)}' 검색 결과 ${rows.length}건 (전체 기간) &nbsp;|&nbsp; 입금 ${won(inS)} &nbsp;|&nbsp; 출금 ${won(outS)}</div>` : ''}
   ${tbl([
     {l:'날짜',f:v => esc(v.date)},{l:'구분',f:v => typeTag(v.type)},{l:'계정과목',f:v => esc(v.account)},
-    {l:'거래처',f:v => esc(cNm(v))},{l:'현장',f:v => esc(sNm(v))},{l:'적요',f:v => esc(v.desc)},
+    {l:'거래처',f:v => esc(cNm(v))},{l:'통장 표기',f:v => v.bankName && normNm(v.bankName)!==normNm(cNm(v)) ? `<span style="color:#888">${esc(v.bankName)}</span>` : ''},{l:'현장',f:v => esc(sNm(v))},{l:'적요',f:v => esc(v.desc)},
     {l:'입금',n:1,f:v => v.type==='입금'?won(v.amount):''},{l:'출금',n:1,f:v => v.type==='출금'?won(v.amount):''},
     {l:'결제수단',f:v => esc(v.wallet)},
     {l:'',a:1,f:v => `<button class="btn sm" onclick="edit('vouchers','${v.id}')">수정</button><button class="btn sm red" onclick="del('vouchers','${v.id}')">삭제</button>`}
-  ], rows, VF.q ? '검색된 전표가 없어요.' : '이 기간에 전표가 없어요. 위 빠른 입력 칸에 적어 보세요.', rows.length?['합계','','','','','',won(inS),won(outS),'차액 '+wonc(inS-outS),'']:null)}
+  ], rows, VF.q ? '검색된 전표가 없어요.' : '이 기간에 전표가 없어요. 위 빠른 입력 칸에 적어 보세요.', rows.length?['합계','','','','','','',won(inS),won(outS),'차액 '+wonc(inS-outS),'']:null)}
   <p class="hint">'외상대 수금·지급' 계정에 거래처를 넣으면 그 거래처의 세금계산서 미수금·미지급금에서 빠지게 할 수 있어요. 전표를 나중에 지워도 세금계산서 결제 기록은 그대로 남으니, 그때는 세금계산서에서 결제액을 고쳐 주세요.</p>`;
 }
 function qvType(t){
@@ -2201,8 +2214,8 @@ function exportTax(){
   // 2. 통장 거래내역
   const B2 = []; db.wallets.filter(w => w.kind!=='카드').forEach(w => { const vs = d.B.filter(v => v.wallet===w.name).sort(byDateAsc); if(!vs.length) return;
     let bal = (d.wallets.find(x => x.w===w)||{open:0}).open;
-    vs.forEach(v => { bal += signed(v); B2.push([v.date, w.name, v.type, v.account||'', cNm(v), d.bizOf(v), v.desc||'', v.type==='입금'?N(v.amount):'', v.type==='출금'?N(v.amount):'', bal, v.evid||'', sNm(v), v.memo||'']); }); });
-  sheet('2.통장 거래내역', ['날짜','통장','구분','계정과목','거래처','사업자번호','적요','입금','출금','잔액','증빙','현장','메모'], B2, [11,14,6,16,22,14,28,13,13,14,10,16,24]);
+    vs.forEach(v => { bal += signed(v); B2.push([v.date, w.name, v.type, v.account||'', cNm(v), v.bankName||'', d.bizOf(v), v.desc||'', v.type==='입금'?N(v.amount):'', v.type==='출금'?N(v.amount):'', bal, v.evid||'', sNm(v), v.memo||'']); }); });
+  sheet('2.통장 거래내역', ['날짜','통장','구분','계정과목','거래처','통장 표기(원본)','사업자번호','적요','입금','출금','잔액','증빙','현장','메모'], B2, [11,14,6,16,22,20,14,28,13,13,14,10,16,24]);
   // 3. 법인카드
   sheet('3.법인카드 사용내역', ['승인일','가맹점','사업자번호','업종','계정과목','공제여부','공급가액','세액','합계','카드','상태','현장','비고'],
     d.C.slice().sort(byDateAsc).map(v => [v.date, v.desc||cNm(v), v.bizno||d.bizOf(v), v.biz||'', v.account||'', v.deduct||'', n(v.supply), n(v.vat), cardAmt(v), v.card||'', v.status||(v.type==='입금'?'취소':'정상'), sNm(v), v.memo||'']),
@@ -2508,6 +2521,14 @@ function lookData(c, side){
    ② 발급했다가 취소한 짝에 통장 입금이 없는데 '결제 완료'로 남은 기록은 결제 표시를 지움 → 원장에 가짜 수금이 안 나옴 */
 const apprTok = a => (String(a||'').toUpperCase().match(/[A-Z]?\d{6,}/g) || []);
 const last4 = x => (String(x||'').replace(/\D/g,'').slice(-4));
+/* 통장 표기 원본 보관: 통장에서 들어온 전표는 통장에 찍힌 이름을 bankName에 그대로 남김 (거래처를 고쳐도 원본은 안 바뀜) */
+const bankRaw = v => ((String(v.memo||'').match(/통장 표기:\s*([^/]+)/) || [])[1] || '').trim();
+function keepBankNames(){
+  let n = 0;
+  db.vouchers.forEach(v => { if(v.bankName || !v.src || v.src==='법인카드' || isCardV(v)) return; const raw = bankRaw(v) || String(v.cname||'').trim(); if(raw){ v.bankName = raw; n++; } });
+  return n;
+}
+const normNm = x => String(x||'').replace(/[\s()（）㈜]|주식회사/g,'').toLowerCase();
 function fixCashCancels(){
   let n = 0;
   const CR = db.invoices.filter(i => /현금영수증/.test(i.doc||''));
@@ -2609,7 +2630,7 @@ function cLook(){
     </tbody><tfoot><tr><td>합계</td><td></td><td></td><td class="r">${won(sumBy(d.invs,'supply'))}</td><td class="r">${won(sumBy(d.invs,'vat'))}</td><td class="r">${won(d.billed)}</td><td></td><td></td></tr></tfoot></table>
     <h4>■ 통장 입금·지급 내역 (${d.vs.length}건)</h4>
     <table><thead><tr><th>날짜</th><th>계정과목</th><th>거래처(통장 표기)</th><th class="r">입금</th><th class="r">지급</th><th class="c">은행</th><th>비고</th></tr></thead><tbody>
-    ${d.vs.map(v => `<tr><td>${esc(v.date)}</td><td>${esc(v.account||'')}</td><td>${esc(v.cname||cName(v.client))}</td>
+    ${d.vs.map(v => `<tr><td>${esc(v.date)}</td><td>${esc(v.account||'')}</td><td>${esc(v.bankName||v.cname||cName(v.client))}</td>
       <td class="r">${v.type==='입금'?won(v.amount):''}</td><td class="r">${v.type==='출금'?won(v.amount):''}</td><td class="c">${esc(v.wallet||'')}</td><td>${esc(v.memo||'')}</td></tr>`).join('') || '<tr><td colspan="7" class="c">이 거래처 이름으로 찾은 통장 내역이 없어요.</td></tr>'}
     </tbody><tfoot><tr><td>합계</td><td></td><td></td><td class="r">${vin?won(vin):'-'}</td><td class="r">${vout?won(vout):'-'}</td><td></td><td></td></tr></tfoot></table>
     ${d.vsum !== d.paid ? `<p class="hint">통장 내역 합계(${won(d.vsum)})와 ${w} 합계(${won(d.paid)})가 달라요. 통장에 다른 이름(가족·대표자 이름 등)으로 들어온 돈이 있거나, 회계장부에서 금액으로 맞춘 건이에요.</p>` : ''}
@@ -2640,7 +2661,7 @@ function lookPrint(){
     </tbody><tfoot>${tr(['합계','','',sumBy(d.invs,'supply'),sumBy(d.invs,'vat'),d.billed,''])}</tfoot></table>
     <h2>■ 통장 입금·지급 내역 (${d.vs.length}건)</h2>
     <table><thead><tr><th>날짜</th><th>계정과목</th><th>거래처(통장 표기)</th><th class="r">입금</th><th class="r">지급</th><th>은행</th><th>비고</th></tr></thead><tbody>
-    ${d.vs.map(v => tr([v.date, v.account||'', v.cname||cName(v.client), v.type==='입금'?N(v.amount):'', v.type==='출금'?N(v.amount):'', v.wallet||'', v.memo||''])).join('')}
+    ${d.vs.map(v => tr([v.date, v.account||'', v.bankName||v.cname||cName(v.client), v.type==='입금'?N(v.amount):'', v.type==='출금'?N(v.amount):'', v.wallet||'', v.memo||''])).join('')}
     </tbody><tfoot>${tr(['합계','','',sumBy(d.vs.filter(v=>v.type==='입금'),'amount'),sumBy(d.vs.filter(v=>v.type==='출금'),'amount'),'',''])}</tfoot></table>
     <script>window.onload=()=>{document.title='거래처현황_${esc(c.name).replace(/'/g,'')}_${today()}';window.print()}<\/script></body></html>`;
   const win = window.open('', '_blank'); if(!win){ toast('팝업이 막혀 있어요. 브라우저에서 팝업을 허용해 주세요'); return; }
@@ -2661,7 +2682,7 @@ function lookXlsx(){
     ['합계','','',sumBy(d.invs,'supply'),sumBy(d.invs,'vat'),d.billed,''], [],
     [`■ 통장 입금·지급 내역 (${d.vs.length}건)`],
     ['날짜','계정과목','거래처(통장 표기)','입금','지급','은행','비고'],
-    ...d.vs.map(v => [v.date, v.account||'', v.cname||cName(v.client), v.type==='입금'?N(v.amount):'', v.type==='출금'?N(v.amount):'', v.wallet||'', v.memo||'']),
+    ...d.vs.map(v => [v.date, v.account||'', v.bankName||v.cname||cName(v.client), v.type==='입금'?N(v.amount):'', v.type==='출금'?N(v.amount):'', v.wallet||'', v.memo||'']),
     ['합계','','',sumBy(d.vs.filter(v=>v.type==='입금'),'amount'),sumBy(d.vs.filter(v=>v.type==='출금'),'amount'),'','']];
   const ws = XLSX.utils.aoa_to_sheet(A);
   ws['!cols'] = [{wch:14},{wch:14},{wch:30},{wch:14},{wch:12},{wch:14},{wch:22}];
