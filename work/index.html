@@ -73,6 +73,12 @@ tfoot td{background:#f6f8fb;font-weight:700;border-top:2px solid var(--line)}
 #modal.on{display:flex}
 .mbox{background:#fff;border-radius:16px;width:720px;max-width:100%;box-shadow:0 20px 60px rgba(0,0,0,.25)}
 .mbox.wide{width:1100px}
+.mbox.full{width:98vw;min-height:calc(100vh - 40px)}
+#modal.fullon{padding:10px 8px;background:rgba(15,25,45,.85)}
+.gs-hdr{background:#fff;border:0;border-radius:8px;padding:8px 12px;font-size:15px;width:240px;margin-right:6px}
+.gs-chip{display:inline-block;padding:6px 14px;border-radius:18px;border:1px solid #c7d2e3;background:#fff;cursor:pointer;margin:0 6px 6px 0;font-size:15px}
+.gs-chip.on{background:#1e3a6e;color:#fff;border-color:#1e3a6e}
+mark{background:#ffe066;padding:0 1px}
 .mhead{display:flex;align-items:center;padding:18px 22px;border-bottom:1px solid var(--line)}
 .mhead h2{margin:0;font-size:21px;flex:1}
 .x{border:0;background:none;font-size:22px;cursor:pointer;color:var(--muted)}
@@ -186,6 +192,7 @@ tr.lgh td{background:#dce6f2 !important;border-top:2px solid #1e3a6e}tr.lgs td{b
     <button data-v="report">보고서</button>
   </nav>
   <div class="hdr-right">
+    <input class="gs-hdr" id="gsTop" placeholder="🔍 전체 검색 (거래처·적요·금액…)" onkeydown="if(event.key==='Enter'){gsOpen(this.value);this.value='';}">
     <button id="syncBtn" onclick="syncClick()" title="구글 드라이브 업무관리 DB 저장 상태">☁️ 연결 중…</button>
     <button onclick="impOpen()" title="국민은행·홈택스·카드·운송료 파일 자동입력">📥 자료 자동입력</button>
     <button id="cloudBtn" onclick="cloudClick()" style="display:none">☁️ 자동 백업: 꺼짐</button>
@@ -588,6 +595,8 @@ function fieldHtml(f, v, rec){
   let inp;
   if(f.t==='select'){
     const opts = typeof f.o==='function' ? f.o() : f.o.map(x => [x,x]);
+    if(v!=='' && typeof f.o!=='function' && !opts.some(([a]) => String(a)===String(v))) opts.unshift([v, v]);   // 목록에 없는 기존 값도 그대로 보이게
+    if(v!=='' && f.k==='account' && !opts.some(([a]) => String(a)===String(v))) opts.unshift([v, v]);
     const free = rec && FREE_TXT[f.k] && typeof f.o==='function';
     inp = `<select id="${id}"${free?` data-free="1" data-freetxt="${esc(!v && rec[FREE_TXT[f.k]] || '')}"`:''}><option value="">— 선택 —</option>${opts.map(([a,b]) => `<option value="${esc(a)}"${String(a)===String(v)?' selected':''}>${esc(b)}</option>`).join('')}</select>`;
   } else if(f.t==='area'){
@@ -616,7 +625,8 @@ function readForm(fields){
 
 /* ===== 창(모달) ===== */
 function modal(title, body, onSave, wide){
-  $('#modal').innerHTML = `<div class="mbox ${wide?'wide':''}"><div class="mhead"><h2>${title}</h2><button class="x" onclick="closeM()">✕</button></div>
+  $('#modal').classList.toggle('fullon', wide==='full');
+  $('#modal').innerHTML = `<div class="mbox ${wide==='full'?'full':wide?'wide':''}"><div class="mhead"><h2>${title}</h2><button class="x" onclick="closeM()">✕</button></div>
     <div class="mbody">${body}</div>
     <div class="mfoot">${onSave?'<button class="btn pri big" id="mSave">저장</button>':''}<button class="btn big" onclick="closeM()">닫기</button></div></div>`;
   $('#modal').classList.add('on');
@@ -1390,7 +1400,54 @@ const qvClientName = id => { const c = find('clients', id); return c ? c.name : 
 function qvClientResolve(txt){ txt = (txt||'').trim(); if(!txt) return {client:'', cname:''};
   const c = db.clients.find(x => x.name===txt) || db.clients.find(x => cLabel(x)===txt);
   return c ? {client:c.id, cname:''} : {client:'', cname:txt}; }
-function vfSearch(){ VF.q = ($('#vf_q').value||'').trim(); render(); }
+function vfSearch(){ const q = ($('#vf_q').value||'').trim(); if(!q){ VF.q=''; render(); return; } gsOpen(q, 'v'); }
+
+/* ===== 전체 검색: 결과만 전체 화면 팝업으로 ===== */
+const GS = {q:'', tab:'all', from:'', to:''};
+function gsTerms(q){ return String(q||'').trim().split(/\s+/).filter(Boolean); }
+function gsHit(terms, ...vals){
+  const hay = vals.map(v => String(v??'')).join(' ').toLowerCase(), hayN = hay.replace(/[,\s]/g,'');
+  return terms.every(t => { const tl = t.toLowerCase(), tn = tl.replace(/[,원]/g,''); return hay.includes(tl) || (/^\d+$/.test(tn) && hayN.includes(tn)); });
+}
+function gsMark(txt){ let h = esc(txt); gsTerms(GS.q).forEach(t => { if(t.length < 1) return; const r = new RegExp(t.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'), 'gi'); h = h.replace(r, m => `<mark>${m}</mark>`); }); return h; }
+function gsData(){
+  const T = gsTerms(GS.q), inP = d => (!GS.from || (d||'') >= GS.from) && (!GS.to || (d||'') <= GS.to);
+  if(!T.length) return {v:[], c:[], i:[], cl:[], s:[]};
+  const v = [], c = [];
+  db.vouchers.forEach(x => { if(!inP(x.date) || !gsHit(T, x.date, x.account, x.wallet, cNm(x), x.cname, sNm(x), x.desc, x.memo, x.biz, N(x.amount))) return; (isCardV(x) ? c : v).push(x); });
+  const i = db.invoices.filter(x => inP(x.date) && gsHit(T, x.date, x.kind, x.doc, cNm(x), x.cname, sNm(x), x.desc, x.memo, x.approval, x.idno, invTotal(x)));
+  const cl = db.clients.filter(x => gsHit(T, x.name, x.bizno, x.ceo, x.tel, x.email, x.addr, x.item, x.memo, x.kind));
+  const st = db.sites.filter(x => gsHit(T, x.name, cName(x.client), x.addr, x.manager, x.memo, x.status));
+  return {v:v.sort(byDateDesc), c:c.sort(byDateDesc), i:i.sort(byDateDesc), cl, s:st};
+}
+function gsOpen(q, tab){ if(q!==undefined) GS.q = String(q).trim(); if(tab) GS.tab = tab; gsRender(); setTimeout(() => { const e = $('#gsQ'); if(e){ e.focus(); e.setSelectionRange(e.value.length, e.value.length); } }, 0); }
+function gsGo(){ GS.q = $('#gsQ').value.trim(); GS.from = $('#gsF').value; GS.to = $('#gsT').value; gsRender(); }
+const gsBack = () => gsRender();
+function gsRender(){
+  const d = gsData(), n = {v:d.v.length, c:d.c.length, i:d.i.length, cl:d.cl.length, s:d.s.length}, all = n.v+n.c+n.i+n.cl+n.s;
+  if(GS.tab!=='all' && !n[GS.tab] && all) GS.tab = 'all';
+  const show = k => GS.tab==='all' || GS.tab===k;
+  const M = s => gsMark(s||'');
+  const sec = (k, title, cols, rows, foot) => show(k) && rows.length ? `<h3 style="margin:16px 0 6px">${title} <small style="color:#888;font-weight:400">${rows.length}건</small></h3>${tbl(cols, rows.slice(0, 500), '', foot)}${rows.length>500?'<p class="hint">500건까지만 보여요. 검색어를 더 넣어 좁혀 보세요.</p>':''}` : '';
+  const vIn = sumBy(d.v.filter(x => x.type==='입금'),'amount'), vOut = sumBy(d.v.filter(x => x.type==='출금'),'amount');
+  const body = `<div class="qrow" style="align-items:flex-end;margin-bottom:8px">
+      <label class="grow2" style="flex:3">검색어 <small style="color:#888">(띄어 쓰면 모두 들어간 것만)</small><input id="gsQ" value="${esc(GS.q)}" placeholder="거래처, 적요, 금액, 승인번호, 사업자번호…" style="font-size:18px" onkeydown="if(event.key==='Enter')gsGo()"></label>
+      <label>시작일<input type="date" id="gsF" value="${esc(GS.from)}" onchange="gsGo()"></label><label>종료일<input type="date" id="gsT" value="${esc(GS.to)}" onchange="gsGo()"></label>
+      <button class="btn pri big" onclick="gsGo()">🔍 검색</button>${GS.from||GS.to?`<button class="btn" onclick="GS.from='';GS.to='';gsRender()">기간 지우기</button>`:''}</div>
+    <div>${[['all','전체',all],['v','통장·현금 전표',n.v],['c','법인카드',n.c],['i','세금계산서·영수증',n.i],['cl','거래처',n.cl],['s','현장',n.s]].map(([k,l,c]) => `<span class="gs-chip${GS.tab===k?' on':''}" onclick="GS.tab='${k}';gsRender()">${l} <b>${c}</b></span>`).join('')}</div>
+    ${!GS.q ? '<div class="empty">검색어를 넣고 Enter를 누르세요.</div>' : !all ? `<div class="empty">'${esc(GS.q)}'(으)로 찾은 자료가 없어요.</div>` : ''}
+    ${sec('v','💵 통장·현금 전표', [{l:'날짜',f:x => esc(x.date)},{l:'통장',f:x => M(x.wallet)},{l:'구분',f:x => typeTag(x.type)},{l:'계정과목',f:x => M(x.account)},{l:'거래처',f:x => M(cNm(x))},{l:'현장',f:x => M(sNm(x))},{l:'적요',f:x => M(x.desc)},{l:'메모',f:x => M(x.memo)},
+      {l:'입금',n:1,f:x => x.type==='입금'?M(won(x.amount)):''},{l:'출금',n:1,f:x => x.type==='출금'?M(won(x.amount)):''},{l:'',a:1,f:x => `<button class="btn sm" onclick="edit('vouchers','${x.id}',null,gsBack)">수정</button>`}], d.v,
+      ['합계','','','','','','','',won(vIn),won(vOut),''])}
+    ${sec('c','💳 법인카드', [{l:'승인일',f:x => esc(x.date)},{l:'가맹점',f:x => M(x.desc||cNm(x))},{l:'계정과목',f:x => M(x.account)},{l:'공제',f:x => esc(x.deduct||'')},{l:'금액',n:1,f:x => M(won(cardAmt(x)))},{l:'메모',f:x => M(x.memo)},{l:'',a:1,f:x => `<button class="btn sm" onclick="edit('vouchers','${x.id}',null,gsBack)">수정</button>`}], d.c,
+      ['합계','','','',won(sumBy(d.c,cardAmt)),'',''])}
+    ${sec('i','🧾 세금계산서·현금영수증', [{l:'작성일',f:x => esc(x.date)},{l:'구분',f:x => kindTag(x.kind)},{l:'종류',f:x => esc(x.doc||'')},{l:'거래처',f:x => M(cNm(x))},{l:'품목',f:x => M(x.desc)},{l:'합계',n:1,f:x => M(won(invTotal(x)))},{l:'결제',n:1,f:x => won(x.paid)},{l:'잔액',n:1,f:x => wonc(invBal(x))},{l:'승인번호·메모',f:x => M([x.approval, x.memo].filter(Boolean).join(' / '))},
+      {l:'',a:1,f:x => `<button class="btn sm" onclick="edit('invoices','${x.id}',null,gsBack)">수정</button>`}], d.i, ['합계','','','','',won(sumBy(d.i,invTotal)),won(sumBy(d.i,'paid')),wonc(sumBy(d.i,invBal)),'',''])}
+    ${sec('cl','🏢 거래처', [{l:'상호',f:x => M(x.name)},{l:'구분',f:x => esc(x.kind||'')},{l:'사업자번호',f:x => M(x.bizno)},{l:'대표자',f:x => M(x.ceo)},{l:'연락처',f:x => M(x.tel)},{l:'미수금',n:1,f:x => wonc(clientBal(x.id,'매출'))},{l:'미지급금',n:1,f:x => wonc(clientBal(x.id,'매입'))},
+      {l:'',a:1,f:x => `<button class="btn sm pri" onclick="closeM();lookClient('${x.id}')">거래처 조회</button><button class="btn sm" onclick="edit('clients','${x.id}',null,gsBack)">수정</button>`}], d.cl)}
+    ${sec('s','🏗️ 현장', [{l:'현장명',f:x => M(x.name)},{l:'발주처',f:x => M(cName(x.client))},{l:'상태',f:x => esc(x.status||'')},{l:'계약금액',n:1,f:x => won(x.amount)},{l:'',a:1,f:x => `<button class="btn sm" onclick="edit('sites','${x.id}',null,gsBack)">수정</button>`}], d.s)}`;
+  modal(`🔍 검색 결과 ${GS.q?`— '${esc(GS.q)}' ${all}건`:''}`, body, null, 'full');
+}
 const L = {from:mStart(), to:today(), wallet:'', account:'', client:'', side:'매출', mode:'일', day:today(), month:today().slice(0,7)};
 function setV(o, k, el){
   o[k] = el.value; const id = el.id, pos = el.selectionStart;
