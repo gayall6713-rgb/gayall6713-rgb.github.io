@@ -96,8 +96,11 @@ footer{color:var(--muted);font-size:13px;text-align:center;padding:10px}
     <button data-t="acc">통장·카드</button>
     <button data-t="rec">자동이체</button>
     <button data-t="debt">대출·캐피탈</button>
+    <button data-t="grp">모임통장</button>
     <button data-t="tx">거래내역</button>
     <button data-t="ana">연간 분석</button>
+    <button data-t="plan">자금 플랜</button>
+    <button data-t="pva">계획 대비 실적</button>
     <button data-t="set">설정</button>
   </nav>
   <div class="hdr-right">
@@ -128,7 +131,7 @@ footer{color:var(--muted);font-size:13px;text-align:center;padding:10px}
       <label class="grow2">계정 이름<input name="name" placeholder="예: 신랑 급여통장"></label>
       <label>기관<input name="inst" placeholder="예: 국민은행"></label>
       <label>끝 4자리<input name="last4" maxlength="4" style="width:90px" placeholder="1234"></label>
-      <label>종류<select name="type"><option>은행</option><option>신용카드</option><option>체크카드</option><option>현금영수증</option><option>캐피탈</option><option>기타</option></select></label>
+      <label>종류<select name="type"><option>은행</option><option>신용카드</option><option>체크카드</option><option>현금영수증</option><option>모임통장</option><option>캐피탈</option><option>기타</option></select></label>
       <label>명의<select name="owner" class="ownerSel"></select></label>
       <label>카드 결제일<input name="payDay" type="number" min="1" max="31" style="width:100px" placeholder="카드만"></label>
       <label>카드 월 예상 결제액<input name="cardEst" type="number" style="width:150px" placeholder="카드만"></label>
@@ -231,6 +234,67 @@ footer{color:var(--muted);font-size:13px;text-align:center;padding:10px}
   </div>
 </section>
 
+<!-- ===== 자금 플랜 ===== -->
+<section class="tab" id="t-plan">
+  <h2 class="title">연간 자금 플랜 <span class="sub">매년 11~12월에 다음 해 계획을 세우고, 실제 거래내역과 자동으로 비교합니다</span></h2>
+  <div class="qrow">
+    <label>연도<select id="planYear" onchange="renderPlan()"></select></label>
+    <button class="btn pri" onclick="planNew()">➕ 새 연도 플랜 만들기</button>
+    <button class="btn" onclick="planAddRow()">행 추가</button>
+    <button class="btn green" onclick="planImportOpen()">📥 엑셀에서 가져오기</button>
+    <button class="btn" onclick="planTemplate()">📄 엑셀 양식 / 플랜 내보내기</button>
+    <button class="btn red" onclick="planDelete()">이 연도 플랜 삭제</button>
+  </div>
+  <div class="cards" id="planKpis"></div>
+  <p class="hint">금액 칸은 바로 고칠 수 있습니다. <b>매칭 단어</b>는 거래내역 내용에 들어가는 글자(예: 삼성화재, 관리비)입니다. 비워 두면 항목 이름·거래처로 찾습니다. 같은 단어가 여러 계정에 있으면 <b>계정</b>을 정해 주세요.</p>
+  <div class="tw" style="max-height:640px"><table id="planTable" class="plan"></table></div>
+</section>
+
+<!-- ===== 계획 대비 실적 ===== -->
+<section class="tab" id="t-pva">
+  <h2 class="title">계획 대비 실적</h2>
+  <div class="qrow">
+    <label>연도<select id="pvaYear"></select></label>
+    <label>누계 기준 월<select id="pvaMonth"></select></label>
+    <label>묶어 보기<select id="pvaGroup"><option value="item">항목별</option><option value="acc">계정별</option><option value="payee">거래처별(보험사 등)</option><option value="cat">분류별</option><option value="owner">명의별</option></select></label>
+    <label>구분<select id="pvaType"><option>지출</option><option>수입</option></select></label>
+    <label>명의<select id="pvaOwner"></select></label>
+  </div>
+  <div class="cards" id="pvaKpis"></div>
+  <div class="panel"><h3>■ 계획 대비 실적 (누계)</h3><div class="tw"><table id="pvaTable"></table></div></div>
+  <div class="panel"><h3>■ 월별 계획과 실제</h3><div class="chart-box"><canvas id="chPva"></canvas></div></div>
+  <div class="panel"><h3>■ 월별 차이표</h3><div class="tw"><table id="pvaMonthTable"></table></div></div>
+  <div class="panel"><h3>■ 계획에 없던 지출 (어느 플랜 항목에도 안 맞은 거래)</h3><p class="hint">자주 나오는 것은 플랜에 항목으로 넣거나, 해당 항목의 매칭 단어에 추가하세요.</p><div class="tw"><table id="pvaUnplanned"></table></div></div>
+</section>
+
+<!-- ===== 모임통장 ===== -->
+<section class="tab" id="t-grp">
+  <h2 class="title">모임통장</h2>
+  <div class="edit-box" id="grpForm">
+    <div class="qrow">
+      <label class="grow2">모임 이름<input id="gName" placeholder="예: 가족 생활비, 고등학교 동창 계모임"></label>
+      <label>연결 통장<select id="gAcc" class="accSel"></select></label>
+      <label>월 회비(기본)<input id="gFee" type="number" style="width:130px"></label>
+      <label>회비 납부일<input id="gDay" type="number" min="1" max="31" style="width:80px"></label>
+      <label>시작 잔액<input id="gStart" type="number" style="width:130px" placeholder="등록 시점 잔액"></label>
+      <label>잔액 기준일<input id="gStartDate" type="date"></label>
+    </div>
+    <div class="qrow">
+      <label class="grow2">회원 (한 줄에 한 명: 이름, 입금자명, 월회비) <textarea id="gMembers" rows="3" style="width:100%;background:var(--sheet-yellow);border:1px solid #e6d58a;border-radius:4px" placeholder="신랑, 홍길동, 1000000&#10;나, 김영희, 1000000"></textarea></label>
+    </div>
+    <div class="qrow"><button class="btn pri" onclick="grpSave()">저장</button><button class="btn" onclick="grpReset()">새로 입력</button>
+      <span class="hint">입금자명은 통장 거래내역에 찍히는 이름입니다. 회비는 이 이름으로 들어온 입금을 찾아 자동 체크합니다.</span></div>
+  </div>
+  <div class="qrow"><label>모임 선택<select id="grpSel" onchange="renderGrp()"></select></label><label>연도<select id="grpYear" onchange="renderGrp()"></select></label><span id="grpActs"></span></div>
+  <div class="cards" id="grpKpis"></div>
+  <div class="panel"><h3>■ 회비 납부 현황</h3><div class="tw"><table id="grpFeeTable"></table></div></div>
+  <div class="two">
+    <div class="panel"><h3>■ 모임 지출 (분류별)</h3><div class="tw"><table id="grpCatTable"></table></div></div>
+    <div class="panel"><h3>■ 월별 입출금·잔액</h3><div class="tw"><table id="grpMonTable"></table></div></div>
+  </div>
+  <div class="panel"><h3>■ 모임통장 거래내역</h3><div class="tw"><table id="grpTxTable"></table></div></div>
+</section>
+
 <!-- ===== 설정 ===== -->
 <section class="tab" id="t-set">
   <h2 class="title">설정</h2>
@@ -255,6 +319,10 @@ footer{color:var(--muted);font-size:13px;text-align:center;padding:10px}
       <button class="btn" onclick="addRule()">추가</button>
       <button class="btn green" onclick="reclassify()">전체 거래 다시 분류</button>
     </div>
+  </div>
+  <div class="panel">
+    <h3>■ 분석에서 뺄 분류</h3><p class="hint">내 통장끼리 옮긴 돈처럼 실제로 쓴 돈이 아닌 분류입니다. 연간 분석·계획 대비 실적에서 빠집니다. (쉼표로 구분)</p>
+    <div class="qrow"><label class="grow2">분류<input id="exCats" onchange="D.excludeCats=this.value.split(',').map(s=>s.trim()).filter(Boolean);persist()"></label><button class="btn" onclick="const n=linkTransfers();persist();renderAll();alert(n+'쌍을 내 계좌 이체로 표시했습니다')">🔁 내 계좌 이체 다시 찾기</button></div>
   </div>
   <div class="panel">
     <h3>■ 명의 이름</h3>
@@ -293,7 +361,7 @@ const DEFAULT_RULES=[
  ['저축·투자','적금,청약,펀드,증권,예금'],
 ];
 let D=load();
-function blank(){return{owners:['신랑','나','공동'],accounts:[],recurring:[],debts:[],tx:[],rules:DEFAULT_RULES.map(([c,k])=>({cat:c,kw:k}))}}
+function blank(){return{owners:['신랑','나','공동'],accounts:[],recurring:[],debts:[],tx:[],rules:DEFAULT_RULES.map(([c,k])=>({cat:c,kw:k})),plans:{},groups:[],excludeCats:['내 계좌 이체']}}
 function load(){try{const d=JSON.parse(localStorage.getItem(KEY));if(d&&d.accounts)return Object.assign(blank(),d)}catch(e){}return blank()}
 function persist(){try{localStorage.setItem(KEY,JSON.stringify(D))}catch(e){alert('브라우저 저장 공간이 부족합니다. 백업 후 오래된 거래를 정리해 주세요.')}
   localStorage.setItem('hh_dirty','1');scheduleSave();}
@@ -524,7 +592,8 @@ function doImport(){
     let rAcc=acc,rOwn=owner;if(cC>=0){const m=rowAcc(r[cC]);if(m){rAcc=m.id;rOwn=m.owner;split++}}
     const key=date+desc+amount+type+(rAcc||'');if(seen.has(key)){dup++;continue}seen.add(key);
     D.tx.push({id:uid(),date,desc,amount,type,category:type==='수입'?'수입':classify(desc),owner:rOwn,accountId:rAcc});add++;}
-  D.tx.sort((a,b)=>b.date.localeCompare(a.date));persist();
+  const xn=linkTransfers();D.tx.sort((a,b)=>b.date.localeCompare(a.date));persist();
+  if(xn)impDone.push(`🔁 내 계좌끼리 옮긴 돈 ${xn}쌍을 '내 계좌 이체'로 표시 (분석에서 제외)`);
   impDone.push(`✅ ${esc(impCur.name)}: ${add}건 추가${dup?`, 중복 ${dup}건 건너뜀`:''}${cC>=0?` (카드번호·이용자로 ${split}건 자동 구분)`:''}`);$('#impLog').innerHTML=impDone.join('<br>');
   toast(add+'건 가져왔습니다');impNext();
 }
@@ -536,7 +605,7 @@ function filteredTx(){
 function renderTx(){
   const L=filteredTx(),sp=L.filter(x=>x.type==='지출').reduce((s,x)=>s+x.amount,0),inc=L.filter(x=>x.type==='수입').reduce((s,x)=>s+x.amount,0);
   $('#txKpis').innerHTML=card('조회 건수',won(L.length))+card('지출 합계',won(sp),'','red')+card('수입 합계',won(inc));
-  const catOpts=[...cats(),'수입'];
+  const catOpts=[...cats(),'수입',XFER];
   $('#txTable').innerHTML=`<thead><tr><th>날짜</th><th>내용</th><th>분류</th><th>명의</th><th>계정</th><th class="r">지출</th><th class="r">수입</th><th></th></tr></thead><tbody>`+
    L.slice(0,500).map(x=>`<tr><td>${x.date}</td><td>${esc(x.desc)}</td><td><select onchange="setCat('${x.id}',this.value)">${catOpts.map(c=>`<option${c===x.category?' selected':''}>${esc(c)}</option>`).join('')}</select></td><td>${ownerDot(x.owner)}</td><td>${esc(accName(x.accountId))}</td><td class="r">${x.type==='지출'?won(x.amount):''}</td><td class="r" style="color:var(--green)">${x.type==='수입'?won(x.amount):''}</td><td class="acts"><button class="btn sm red" onclick="delTx('${x.id}')">✕</button></td></tr>`).join('')+
    (L.length>500?`<tr><td colspan="8" class="hint">처음 500건만 표시합니다. 기간·조건으로 좁혀 보세요.</td></tr>`:'')+
@@ -555,7 +624,7 @@ function delTx(id){D.tx=D.tx.filter(x=>x.id!==id);persist();renderTx()}
 let chM,chC;
 function renderAna(){
   const y=$('#anaYear').value,o=$('#anaOwner').value,a=$('#anaAcc').value;
-  const L=D.tx.filter(x=>x.date.startsWith(y)&&(!o||x.owner===o)&&(!a||x.accountId===a));
+  const L=D.tx.filter(x=>x.date.startsWith(y)&&(!o||x.owner===o)&&(!a||x.accountId===a)&&!excluded(x));
   const sp=L.filter(x=>x.type==='지출'),inc=L.filter(x=>x.type==='수입'),S=arr=>arr.reduce((s,x)=>s+x.amount,0);
   const months=new Set(sp.map(x=>ym(x.date))).size||1,byCat={};sp.forEach(x=>byCat[x.category]=(byCat[x.category]||0)+x.amount);
   const catArr=Object.entries(byCat).sort((a,b)=>b[1]-a[1]),total=S(sp)||1;
@@ -585,7 +654,7 @@ $('#dashMonth').addEventListener('change',renderDash);
 $('#recFilterAcc').addEventListener('change',renderRec);
 
 /* ============ 설정 ============ */
-function renderSet(){
+function renderSet(){$('#exCats').value=D.excludeCats.join(', ');
   ['#own1','#own2','#own3'].forEach((id,i)=>$(id).value=D.owners[i]||'');
   $('#ruleTable').innerHTML=`<thead><tr><th>분류</th><th>포함 단어</th><th></th></tr></thead><tbody>`+D.rules.map((r,i)=>`<tr><td><b>${esc(r.cat)}</b></td><td><input style="width:100%" value="${esc(r.kw)}" onchange="D.rules[${i}].kw=this.value;persist()"></td><td class="acts"><button class="btn sm red" onclick="D.rules.splice(${i},1);persist();renderSet()">삭제</button></td></tr>`).join('')+'</tbody>';
   $('#cloudInfo').textContent=!API_URL?'서버 주소가 아직 설정되지 않았습니다.':PW?`연결됨 · 마지막 저장 ${localStorage.getItem('hh_rev_time')||'-'}`:'아직 연결하지 않았습니다. [☁️ 연결·비밀번호]를 누르세요.';
@@ -601,6 +670,7 @@ function exportExcel(){const wb=XLSX.utils.book_new(),add=(n,rows)=>XLSX.utils.b
   add('자동이체',D.recurring.map(r=>({항목:r.name,분류:r.category,계정:accName(r.accountId),부담:r.owner,금액:r.amount,출금일:r.day,주기:CYC[r.cycle||1],시작월:r.startMonth,사용:r.active===0?'중지':'사용'})));
   add('대출캐피탈',D.debts.map(d=>({이름:d.name,종류:d.kind,금융사:d.inst,명의:d.owner,계정:accName(d.accountId),원금:d.principal,잔액:d.balance,금리:d.rate,월납입:d.monthly,납부일:d.payDay,시작:d.start,만기:d.end})));
   add('거래내역',D.tx.map(t=>({날짜:t.date,내용:t.desc,구분:t.type,금액:t.amount,분류:t.category,명의:t.owner,계정:accName(t.accountId)})));
+  Object.values(D.plans).forEach(P=>add(P.year+'자금플랜',planItemsSorted(P).map(i=>({구분:i.type,항목:i.name,분류:i.category,거래처:i.payee,계정:accName(i.accountId),명의:i.owner,매칭단어:i.kw,...Object.fromEntries(MON.map(m=>[(m+1)+'월',+i.months[m]||0])),연간:sum12(i.months)}))));
   XLSX.writeFile(wb,`우리집자금관리_${new Date().toISOString().slice(0,10)}.xlsx`)}
 function resetAll(){if(!confirm('모든 자료를 지웁니다. 먼저 백업하셨나요?'))return;if(!confirm('정말 지울까요? 구글 드라이브 자료도 빈 자료로 바뀝니다.'))return;D=blank();persist();renderAll()}
 
@@ -657,12 +727,248 @@ document.addEventListener('visibilitychange',async()=>{ // 다른 사람이 고�
   if(document.visibilityState!=='visible'||!API_URL||!PW||saving||dirty())return;
   try{const j=await api({action:'rev',password:PW});if(j.ok&&j.rev&&j.rev!==serverRev)cloudStart(true)}catch(e){}});
 
+/* ============ 공통: 분석 제외 (내 계좌 이체·외부 모임) ============ */
+const XFER='내 계좌 이체';
+const isExtAcc=id=>D.groups.some(g=>g.accountId===id&&g.external);
+const excluded=t=>D.excludeCats.includes(t.category)||isExtAcc(t.accountId);
+function linkTransfers(){ // 같은 날(±1일)·같은 금액으로 내 계좌끼리 나가고 들어온 돈 = 내 계좌 이체
+  const ins=D.tx.filter(t=>t.type==='수입'&&!t.xfer&&t.accountId&&!isExtAcc(t.accountId));let n=0;
+  const byAmt={};ins.forEach(t=>(byAmt[t.amount]=byAmt[t.amount]||[]).push(t));
+  for(const o of D.tx){if(o.type!=='지출'||o.xfer||!o.accountId||isExtAcc(o.accountId))continue;
+    const c=(byAmt[o.amount]||[]).find(i=>!i.xfer&&i.accountId!==o.accountId&&Math.abs(new Date(i.date)-new Date(o.date))<=864e5);
+    if(c){o.xfer=c.xfer=true;o.category=XFER;c.category=XFER;n++}}
+  return n;}
+
+/* ============ 자금 플랜 ============ */
+const MON=[...Array(12).keys()];
+const sum12=a=>(a||[]).reduce((s,v)=>s+(+v||0),0);
+const nsp=s=>String(s||'').replace(/\s/g,'').toUpperCase();
+function planYearList(){const now=new Date().getFullYear();return[...new Set([...Object.keys(D.plans),String(now),String(now+1)])].sort()}
+function defaultPlanYear(){const now=new Date(),y=now.getFullYear();if(D.plans[y+1]&&now.getMonth()>=10)return String(y+1);if(D.plans[y])return String(y);return Object.keys(D.plans).sort().pop()||String(now.getMonth()>=10?y+1:y)}
+function planItemsSorted(P){return[...P.items].sort((a,b)=>(a.type===b.type?0:a.type==='수입'?-1:1))}
+function renderPlan(){
+  const s=$('#planYear'),v=s.value;s.innerHTML=planYearList().map(y=>`<option value="${y}">${y}년${D.plans[y]?'':' (없음)'}</option>`).join('');s.value=v||defaultPlanYear();
+  const y=s.value,P=D.plans[y];
+  if(!P){$('#planKpis').innerHTML='';$('#planTable').innerHTML=`<tr><td class="empty">${y}년 플랜이 아직 없습니다. [➕ 새 연도 플랜 만들기]를 누르거나 엑셀에서 가져오세요.</td></tr>`;return}
+  planKpis(P);
+  const accOpts=id=>'<option value="">(전체)</option>'+sortedAcc().map(a=>`<option value="${a.id}"${a.id===id?' selected':''}>${accLabel(a)}</option>`).join('');
+  const ownOpts=o=>D.owners.map(x=>`<option${x===o?' selected':''}>${esc(x)}</option>`).join('');
+  const catOpts=(c,t)=>(t==='수입'?['수입']:cats()).map(x=>`<option${x===c?' selected':''}>${esc(x)}</option>`).join('');
+  let h=`<thead><tr><th>구분</th><th>항목</th><th>분류</th><th>거래처</th><th>계정</th><th>명의</th><th>매칭 단어</th>${MON.map(m=>`<th class="r">${m+1}월</th>`).join('')}<th class="r">연간</th><th></th></tr></thead><tbody>`;
+  for(const type of ['수입','지출']){const rows=P.items.filter(i=>i.type===type);
+    h+=rows.map(i=>`<tr><td><span class="tag ${type==='수입'?'t-green':'t-red'}">${type}</span></td>
+      <td><input value="${esc(i.name)}" style="width:140px" onchange="planField('${i.id}','name',this.value)"></td>
+      <td><select onchange="planField('${i.id}','category',this.value)">${catOpts(i.category,type)}</select>${i.catMatch?'<br><span class="hint" title="이 분류의 남은 거래를 모두 이 항목으로 봅니다">분류 전체</span>':''}</td>
+      <td><input value="${esc(i.payee||'')}" style="width:100px" onchange="planField('${i.id}','payee',this.value)"></td>
+      <td><select style="max-width:170px" onchange="planField('${i.id}','accountId',this.value)">${accOpts(i.accountId)}</select></td>
+      <td><select onchange="planField('${i.id}','owner',this.value)">${ownOpts(i.owner)}</select></td>
+      <td><input value="${esc(i.kw||'')}" style="width:110px" placeholder="${esc(i.catMatch?'(분류 전체)':i.name)}" onchange="planField('${i.id}','kw',this.value)"></td>
+      ${MON.map(m=>`<td><input type="number" class="pm" value="${i.months[m]||''}" style="width:92px;text-align:right" onchange="planMon('${i.id}',${m},this.value)"></td>`).join('')}
+      <td class="r" id="pt-${i.id}"><b>${won(sum12(i.months))}</b></td>
+      <td class="acts"><button class="btn sm red" onclick="planDelRow('${i.id}')">✕</button></td></tr>`).join('');
+    h+=`<tr class="total"><td colspan="7">${type} 합계 (${rows.length}개 항목)</td>${MON.map(m=>`<td class="r" id="ps-${type}-${m}"></td>`).join('')}<td class="r" id="ps-${type}-y"></td><td></td></tr>`;}
+  h+=`<tr class="total"><td colspan="7">수입 − 지출 (남는 돈)</td>${MON.map(m=>`<td class="r" id="ps-net-${m}"></td>`).join('')}<td class="r" id="ps-net-y"></td><td></td></tr>`;
+  $('#planTable').innerHTML=h+'</tbody>';planTotals(P);
+}
+function planKpis(P){const inc=P.items.filter(i=>i.type==='수입').reduce((s,i)=>s+sum12(i.months),0),exp=P.items.filter(i=>i.type==='지출').reduce((s,i)=>s+sum12(i.months),0);
+  $('#planKpis').innerHTML=card(P.year+'년 수입 계획',won(inc))+card('지출 계획',won(exp),'월평균 '+won(exp/12),'red')+card('남는 돈(계획)',won(inc-exp),inc?'수입의 '+Math.round((inc-exp)/inc*100)+'%':'')+card('항목 수',P.items.length+'개',P.updated?'수정 '+esc(P.updated):'')}
+function planTotals(P){
+  const col=(t,m)=>P.items.filter(i=>i.type===t).reduce((s,i)=>s+(+i.months[m]||0),0);
+  for(const t of ['수입','지출']){MON.forEach(m=>{const e=$(`#ps-${t}-${m}`);if(e)e.textContent=won(col(t,m))});const e=$(`#ps-${t}-y`);if(e)e.textContent=won(MON.reduce((s,m)=>s+col(t,m),0))}
+  MON.forEach(m=>{const e=$(`#ps-net-${m}`);if(e){const v=col('수입',m)-col('지출',m);e.textContent=won(v);e.style.color=v<0?'var(--red)':''}});
+  const e=$('#ps-net-y');if(e){const v=MON.reduce((s,m)=>s+col('수입',m)-col('지출',m),0);e.textContent=won(v);e.style.color=v<0?'var(--red)':''}
+  planKpis(P);}
+const curPlan=()=>D.plans[$('#planYear').value];
+function planTouch(P){P.updated=new Date().toLocaleDateString('ko-KR');persist()}
+function planField(id,f,v){const P=curPlan(),i=P.items.find(x=>x.id===id);i[f]=v;if(f==='kw'&&v)i.catMatch=false;planTouch(P)}
+function planMon(id,m,v){const P=curPlan(),i=P.items.find(x=>x.id===id);i.months[m]=v===''?0:Number(v);$('#pt-'+id).innerHTML='<b>'+won(sum12(i.months))+'</b>';planTotals(P);planTouch(P)}
+function planDelRow(id){const P=curPlan();if(!confirm('이 항목을 지울까요?'))return;P.items=P.items.filter(x=>x.id!==id);planTouch(P);renderPlan()}
+function planAddRow(){const y=$('#planYear').value;if(!D.plans[y])D.plans[y]={year:y,items:[]};
+  const type=confirm('수입 항목이면 [확인], 지출 항목이면 [취소]')?'수입':'지출';
+  D.plans[y].items.push({id:uid(),type,name:'새 항목',category:type==='수입'?'수입':'기타',payee:'',accountId:'',owner:D.owners[0],kw:'',months:MON.map(()=>0)});planTouch(D.plans[y]);renderPlan()}
+function planDelete(){const y=$('#planYear').value;if(!D.plans[y])return;if(!confirm(y+'년 플랜을 통째로 지울까요?'))return;delete D.plans[y];persist();renderPlan()}
+function guessKw(accountId,amount,name,day,type='지출'){ // 금액·이름·날짜가 비슷한 실제 거래의 내용을 매칭 단어로
+  const bg=t=>{const x=nsp(t);return new Set([...x].map((c,i)=>x.slice(i,i+2)).filter(b=>b.length===2))},nb=bg(name||''),c={};
+  D.tx.filter(t=>t.type===type&&t.accountId===accountId&&Math.abs(t.amount-amount)<=amount*0.05).forEach(t=>{
+    const o=c[t.desc]=c[t.desc]||{n:0,ov:[...bg(t.desc)].filter(b=>nb.has(b)).length,dd:0};o.n++;if(day&&Math.abs(+t.date.slice(8,10)-day)<=2)o.dd++});
+  const best=Object.entries(c).map(([d,o])=>[d,o.ov*100+o.dd*3+o.n,o]).sort((a,b)=>b[1]-a[1])[0];
+  return best&&(best[2].ov>0||best[2].n>=3&&best[2].dd>=best[2].n*0.6)?best[0]:''}
+function planNew(){
+  const now=new Date(),y=now.getMonth()>=9?now.getFullYear()+1:now.getFullYear();
+  openModal(`<div class="mhead"><h2>➕ 새 연도 자금 플랜</h2><button class="x" onclick="closeModal()">✕</button></div><div class="mbody">
+   <div class="qrow"><label>연도<input type="number" id="pnYear" value="${y}" style="width:100px"></label></div>
+   <div style="display:flex;flex-direction:column;gap:10px;font-size:15px">
+    <label><input type="radio" name="pnHow" value="auto" checked> <b>자동 초안</b> — 등록된 자동이체·대출 + 최근 12개월 실제 지출(분류별 월평균) + 반복 수입(급여 등)</label>
+    <label><input type="radio" name="pnHow" value="copy"> <b>작년 플랜 복사</b> — 인상률 <input type="number" id="pnRate" value="3" style="width:70px">% 적용</label>
+    <label><input type="radio" name="pnHow" value="blank"> <b>빈 플랜</b> — 직접 입력하거나 엑셀에서 가져오기</label>
+   </div></div><div class="mfoot"><button class="btn" onclick="closeModal()">취소</button><button class="btn pri" onclick="planCreate()">만들기</button></div>`);}
+function planCreate(){
+  const y=String($('#pnYear').value),how=document.querySelector('input[name=pnHow]:checked').value;
+  if(D.plans[y]&&!confirm(y+'년 플랜이 이미 있습니다. 새로 만들어 바꿀까요?'))return;
+  const items=[],Y=+y;
+  if(how==='copy'){const prev=D.plans[Y-1];if(!prev){alert((Y-1)+'년 플랜이 없습니다.');return}const r=1+(+$('#pnRate').value||0)/100;
+    prev.items.forEach(i=>items.push({...i,id:uid(),months:i.months.map(v=>Math.round((+v||0)*(i.type==='지출'&&i.category!=='대출·캐피탈'?r:1)/100)*100)}))}
+  if(how==='auto')items.push(...planAuto(y));
+  D.plans[y]={year:y,items,updated:new Date().toLocaleDateString('ko-KR')};persist();closeModal();$('#planYear').value='';renderPlan();$('#planYear').value=y;renderPlan();toast(y+'년 플랜을 만들었습니다 ('+items.length+'개 항목)');}
+function planAuto(y){const items=[],Y=+y;
+    for(const r of D.recurring){if(r.active===0)continue;const months=MON.map(m=>{const ms=`${y}-${String(m+1).padStart(2,'0')}`,d=monthDiff(r.startMonth||ms,ms);return d>=0&&d%(r.cycle||1)===0?r.amount||0:0});
+      items.push({id:uid(),type:'지출',name:r.name,category:r.category,payee:'',accountId:r.accountId,owner:r.owner,kw:guessKw(r.accountId,r.amount,r.name,r.day)||'',months})}
+    for(const d of D.debts){const months=MON.map(m=>{const ms=`${y}-${String(m+1).padStart(2,'0')}`;return(!d.start||monthDiff(d.start,ms)>=0)&&(!d.end||monthDiff(ms,d.end)>=0)?d.monthly||0:0});
+      if(sum12(months))items.push({id:uid(),type:'지출',name:d.name,category:'대출·캐피탈',payee:d.inst,accountId:d.accountId,owner:d.owner,kw:guessKw(d.accountId,d.monthly,d.name+' '+d.inst,d.payDay)||d.inst||'',months})}
+    // 최근 12개월 실제: 위 항목에 안 맞는 지출은 분류별 평균, 반복 수입은 항목으로
+    const end=D.tx.reduce((m,t)=>t.date>m?t.date:m,'0000');
+    if(end!=='0000'){const sd=new Date(end);sd.setFullYear(sd.getFullYear()-1);const s=sd.toISOString().slice(0,10);
+      const last=D.tx.filter(t=>t.date>s&&!excluded(t)),mm=Math.max(1,new Set(last.map(t=>ym(t.date))).size);
+      const tmp={year:y,items:[...items]},asg=matchPlan(tmp,last),byCat={};
+      last.filter(t=>t.type==='지출'&&!asg.has(t.id)).forEach(t=>byCat[t.category]=(byCat[t.category]||0)+t.amount);
+      Object.entries(byCat).sort((a,b)=>b[1]-a[1]).forEach(([c,v])=>{const avg=Math.round(v/mm/1000)*1000;if(avg>0)items.push({id:uid(),type:'지출',name:c+' (생활비)',category:c,payee:'',accountId:'',owner:D.owners[2]||D.owners[0],kw:'',catMatch:true,months:MON.map(()=>avg)})});
+      const inc={};last.filter(t=>t.type==='수입').forEach(t=>{const k=t.desc+'|'+t.accountId;(inc[k]=inc[k]||[]).push(t)});
+      Object.values(inc).forEach(ts=>{if(new Set(ts.map(t=>ym(t.date))).size<3)return;const avg=Math.round(ts.reduce((s,t)=>s+t.amount,0)/mm/1000)*1000;
+        items.unshift({id:uid(),type:'수입',name:ts[0].desc+(ts[0].owner?' ('+ts[0].owner+')':''),category:'수입',payee:'',accountId:ts[0].accountId,owner:ts[0].owner,kw:ts[0].desc,months:MON.map(()=>avg)})});}
+  return items;}
+// 실제 거래 → 플랜 항목 매칭
+function matchPlan(P,txs){
+  const asg=new Map(),spec=P.items.filter(i=>!i.catMatch).sort((a,b)=>(b.accountId?1:0)-(a.accountId?1:0)),catm=P.items.filter(i=>i.catMatch);
+  const kws=i=>(i.kw||[i.name,i.payee].filter(Boolean).join(',')).split(',').map(nsp).filter(k=>k.length>=2);
+  const K=new Map(spec.map(i=>[i.id,kws(i)]));
+  for(const t of txs){if(excluded(t))continue;const d=nsp(t.desc);
+    let it=spec.find(i=>i.type===t.type&&(!i.accountId||i.accountId===t.accountId)&&K.get(i.id).some(k=>d.includes(k)));
+    if(!it)it=catm.find(i=>i.type===t.type&&i.category===t.category&&(!i.accountId||i.accountId===t.accountId));
+    if(it)asg.set(t.id,it.id);}
+  return asg;}
+function planTemplate(){
+  const y=$('#planYear').value,P=D.plans[y],head=['구분','항목','분류','거래처','계정','명의','매칭단어',...MON.map(m=>(m+1)+'월'),'연간'];
+  const rows=P?planItemsSorted(P).map(i=>[i.type,i.name,i.category,i.payee||'',accName(i.accountId)==='-'?'':accName(i.accountId),i.owner,i.kw||'',...MON.map(m=>+i.months[m]||0),sum12(i.months)]):
+    [['수입','신랑 급여','수입','','신랑 급여통장','신랑','급여',...MON.map(()=>4200000),''],['지출','실손보험','보험','삼성화재','나 급여통장','나','삼성화재',...MON.map(()=>98000),''],['지출','자동차 보험','보험','DB손해보험','','신랑','DB손해',...MON.map(m=>m===2?890000:0),'']];
+  const ws=XLSX.utils.aoa_to_sheet([head,...rows]);ws['!cols']=head.map((h,i)=>({wch:i<7?14:11}));
+  const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,(P?y+'년 ':'')+'자금플랜');XLSX.writeFile(wb,P?`자금플랜_${y}.xlsx`:'자금플랜_양식.xlsx')}
+function planImportOpen(){
+  openModal(`<div class="mhead"><h2>📥 자금 플랜 엑셀 가져오기</h2><button class="x" onclick="closeModal()">✕</button></div><div class="mbody">
+   <p class="hint" style="margin-top:0">한 줄에 한 항목, <b>1월~12월</b> 칸이 있는 표면 됩니다. '항목' 칸은 꼭 있어야 하고, 구분·분류·거래처(보험사)·계정·명의·매칭단어 칸은 있으면 읽습니다. 모르겠으면 [📄 엑셀 양식]을 먼저 내려받아 채우세요.</p>
+   <div class="qrow"><label>넣을 연도<input type="number" id="piYear" value="${$('#planYear').value}" style="width:100px"></label>
+    <label>방식<select id="piMode"><option value="replace">플랜 바꾸기</option><option value="append">기존 플랜에 더하기</option></select></label>
+    <input type="file" id="piFile" accept=".xlsx,.xls,.csv"></div><div id="piMsg" class="hint"></div></div>
+   <div class="mfoot"><button class="btn" onclick="closeModal()">닫기</button><button class="btn pri" onclick="planImport()">가져오기</button></div>`)}
+async function planImport(){
+  const f=$('#piFile').files[0];if(!f){alert('파일을 골라 주세요');return}
+  const wb=XLSX.read(await f.arrayBuffer(),{type:'array'});let items=[],sheetUsed='';
+  for(const sn of wb.SheetNames){const rows=XLSX.utils.sheet_to_json(wb.Sheets[sn],{header:1,defval:'',raw:true});
+    const hr=rows.findIndex(r=>r.some(c=>/항목|내역|계정과목|구분/.test(String(c)))&&r.filter(c=>/^\s*(\d{1,2})\s*월\s*$/.test(String(c))).length>=6);if(hr<0)continue;
+    const H=rows[hr].map(c=>String(c).trim()),col=re=>H.findIndex(h=>re.test(h));
+    const cName=col(/^(항목|내역|세부\s*항목|항목명)/)>=0?col(/^(항목|내역|세부\s*항목|항목명)/):col(/항목|내역/),cType=col(/^구분$/),cCat=col(/분류|대분류|계정과목/),cPay=col(/거래처|보험사|금융사|카드사|업체/),cAcc=col(/계정$|통장|출금|결제수단|카드$/),cOwn=col(/명의|부담|누구/),cKw=col(/매칭|키워드/);
+    const cM=MON.map(m=>H.findIndex(h=>new RegExp('^\\s*0?'+(m+1)+'\\s*월\\s*$').test(h)));if(cName<0)continue;
+    let section='지출';
+    for(const r of rows.slice(hr+1)){const name=String(r[cName]??'').trim();
+      if(/^\[?\s*수입/.test(name)||String(r[cType]||'').includes('수입')&&!name){section='수입';}
+      if(!name||/합계|소계|총계|^계$/.test(name)||/합계|소계/.test(String(r[cType]||'')))continue;
+      const months=cM.map(c=>c<0?0:Math.round(parseAmt(r[c])));if(!sum12(months))continue;
+      const type=cType>=0&&String(r[cType]).trim()?(String(r[cType]).includes('수입')?'수입':'지출'):(/급여|월급|수입|상여|이자수입|용돈받/.test(name)?'수입':section);
+      const accTxt=cAcc>=0?nsp(r[cAcc]):'',owner=cOwn>=0&&D.owners.find(o=>String(r[cOwn]).includes(o))||D.owners[0];
+      const acc=accTxt?D.accounts.find(a=>nsp(a.name)===accTxt)||D.accounts.find(a=>accTxt.includes(nsp(a.inst))&&a.owner===owner)||D.accounts.find(a=>accTxt.includes(nsp(a.inst))):null;
+      const cat=cCat>=0&&String(r[cCat]).trim()?String(r[cCat]).trim():(type==='수입'?'수입':classify(name+' '+(cPay>=0?r[cPay]:'')));
+      items.push({id:uid(),type,name,category:cat,payee:cPay>=0?String(r[cPay]).trim():'',accountId:acc?acc.id:'',owner,kw:cKw>=0?String(r[cKw]).trim():'',months});}
+    if(items.length){sheetUsed=sn;break}}
+  if(!items.length){$('#piMsg').innerHTML='<span style="color:var(--red)">표를 찾지 못했습니다. 항목 칸과 1월~12월 칸이 있는지 확인해 주세요. 파일을 보내 주시면 맞춰 드릴 수 있습니다.</span>';return}
+  const y=String($('#piYear').value),newCats=[...new Set(items.map(i=>i.category))].filter(c=>c!=='수입'&&!cats().includes(c));newCats.forEach(c=>D.rules.push({cat:c,kw:''}));
+  if($('#piMode').value==='append'&&D.plans[y])D.plans[y].items.push(...items);else D.plans[y]={year:y,items};
+  planTouch(D.plans[y]);closeModal();$('#planYear').value=y;renderPlan();toast(`'${sheetUsed}' 시트에서 ${items.length}개 항목을 가져왔습니다`)}
+
+/* ============ 계획 대비 실적 ============ */
+let chP;
+function renderPva(){
+  const ys=Object.keys(D.plans).sort();
+  {const s=$('#pvaYear'),v=s.value;s.innerHTML=ys.map(y=>`<option>${y}</option>`).join('');s.value=ys.includes(v)?v:(ys.includes(String(new Date().getFullYear()))?String(new Date().getFullYear()):ys[ys.length-1]||'')}
+  {const s=$('#pvaOwner'),v=s.value;s.innerHTML='<option value="">전체</option>'+D.owners.map(o=>`<option>${esc(o)}</option>`).join('');s.value=v}
+  const y=$('#pvaYear').value,P=D.plans[y];
+  if(!P){$('#pvaKpis').innerHTML='';['#pvaTable','#pvaMonthTable','#pvaUnplanned'].forEach(id=>$(id).innerHTML='<tr><td class="empty">자금 플랜이 없습니다. [자금 플랜] 탭에서 먼저 만들어 주세요.</td></tr>');chP&&chP.destroy();return}
+  {const s=$('#pvaMonth'),v=s.value,now=new Date(),def=+y<now.getFullYear()?12:+y>now.getFullYear()?1:now.getMonth()+1;s.innerHTML=MON.map(m=>`<option value="${m+1}">${m+1}월까지</option>`).join('');s.value=v||def}
+  const M=+$('#pvaMonth').value,G=$('#pvaGroup').value,T=$('#pvaType').value,O=$('#pvaOwner').value;
+  const yearTx=D.tx.filter(t=>t.date.startsWith(y)),asg=matchPlan(P,yearTx);
+  const items=P.items.filter(i=>i.type===T&&(!O||i.owner===O)),itemIds=new Set(items.map(i=>i.id));
+  const txs=yearTx.filter(t=>t.type===T&&!excluded(t)&&(!O||t.owner===O));
+  const gk=i=>G==='item'?i.name:G==='acc'?accName(i.accountId)==='-'?'(여러 계정·생활비)':accName(i.accountId):G==='payee'?(i.payee||'(거래처 없음)'):G==='cat'?i.category:i.owner;
+  const groups={},ensure=k=>groups[k]=groups[k]||{plan:0,act:0,yplan:0,pm:MON.map(()=>0),am:MON.map(()=>0)};
+  for(const i of items){const g=ensure(gk(i));MON.forEach(m=>{g.pm[m]+=+i.months[m]||0;if(m<M)g.plan+=+i.months[m]||0});g.yplan+=sum12(i.months)}
+  const itemById=new Map(P.items.map(i=>[i.id,i]));let unplannedSum=0;const unM=MON.map(()=>0),un={};
+  for(const t of txs){const m=+t.date.slice(5,7)-1,iid=asg.get(t.id);
+    if(iid&&itemIds.has(iid)){const g=ensure(gk(itemById.get(iid)));g.am[m]+=t.amount;if(m<M)g.act+=t.amount}
+    else if(!iid){unM[m]+=t.amount;if(m<M){unplannedSum+=t.amount;const k=t.desc+'|'+t.accountId;un[k]=un[k]||{desc:t.desc,acc:t.accountId,cat:t.category,owner:t.owner,n:0,v:0};un[k].n++;un[k].v+=t.amount}}}
+  const tp=Object.values(groups).reduce((s,g)=>s+g.plan,0),ta=Object.values(groups).reduce((s,g)=>s+g.act,0),ty=Object.values(groups).reduce((s,g)=>s+g.yplan,0);
+  const over=T==='지출';const dcol=d=>d===0?'':((d>0)===over?'color:var(--red);font-weight:700':'color:var(--green);font-weight:700');
+  const rate=(a,p)=>p?Math.round(a/p*100):null;
+  $('#pvaKpis').innerHTML=card(`계획 (1~${M}월)`,won(tp))+card(`실제 (플랜 항목)`,won(ta),`집행률 ${rate(ta,tp)??'-'}%`)+card('차이 (실제−계획)',(ta-tp>0?'+':'')+won(ta-tp),ta-tp>0?(over?'계획보다 더 씀':'계획보다 더 들어옴'):(over?'계획보다 덜 씀':'계획보다 덜 들어옴'),(ta-tp>0)===over?'red':'')+
+    (T==='지출'?card('계획에 없던 지출',won(unplannedSum),`총 실제 ${won(ta+unplannedSum)}`,'red'):'')+card(y+'년 연간 계획',won(ty),`남은 계획 ${won(ty-ta)}`);
+  const rowsG=Object.entries(groups).sort((a,b)=>b[1].yplan-a[1].yplan);
+  $('#pvaTable').innerHTML=`<thead><tr><th>${$('#pvaGroup').selectedOptions[0].text.replace('별','')}</th><th class="r">계획 (누계)</th><th class="r">실제 (누계)</th><th class="r">차이</th><th>집행률</th><th class="r">연간 계획</th><th class="r">남은 계획</th></tr></thead><tbody>`+
+    rowsG.map(([k,g])=>{const d=g.act-g.plan,r=rate(g.act,g.plan);return`<tr><td><b>${esc(k)}</b></td><td class="r">${won(g.plan)}</td><td class="r">${won(g.act)}</td><td class="r" style="${dcol(d)}">${d>0?'+':''}${won(d)}</td><td style="white-space:nowrap"><span class="pbar"><i style="width:${Math.min(100,r||0)}%;background:${r>100&&over?'var(--red)':'var(--sheet-band)'}"></i></span>${r??'-'}%</td><td class="r">${won(g.yplan)}</td><td class="r">${won(g.yplan-g.act)}</td></tr>`}).join('')+
+    (T==='지출'&&unplannedSum?`<tr><td><b style="color:var(--red)">계획에 없던 지출</b></td><td class="r">0</td><td class="r">${won(unplannedSum)}</td><td class="r" style="color:var(--red);font-weight:700">+${won(unplannedSum)}</td><td>-</td><td class="r">0</td><td class="r">-</td></tr>`:'')+
+    `<tr class="total"><td>합계</td><td class="r">${won(tp)}</td><td class="r">${won(ta+(T==='지출'?unplannedSum:0))}</td><td class="r">${won(ta+(T==='지출'?unplannedSum:0)-tp)}</td><td>${rate(ta+(T==='지출'?unplannedSum:0),tp)??'-'}%</td><td class="r">${won(ty)}</td><td class="r">${won(ty-ta)}</td></tr></tbody>`;
+  const pm=MON.map(m=>Object.values(groups).reduce((s,g)=>s+g.pm[m],0)),am=MON.map(m=>Object.values(groups).reduce((s,g)=>s+g.am[m],0)+(T==='지출'?unM[m]:0));
+  chP&&chP.destroy();const man=v=>v>=1e4?(v/1e4).toLocaleString()+'만':v;
+  chP=new Chart($('#chPva'),{type:'bar',data:{labels:MON.map(m=>(m+1)+'월'),datasets:[{label:'계획',data:pm,backgroundColor:'#a9bcd8',borderRadius:4,borderSkipped:'start'},{label:'실제',data:am.map((v,m)=>m<M?v:null),backgroundColor:'#1e3a6e',borderRadius:4,borderSkipped:'start'}]},
+    options:{maintainAspectRatio:false,interaction:{mode:'index',intersect:false},plugins:{legend:{position:'top',align:'end',labels:{boxWidth:10,boxHeight:10,usePointStyle:true}},tooltip:{callbacks:{label:c=>` ${c.dataset.label}: ${won(c.raw)}원`,footer:it=>it.length===2&&it[1].raw!=null?'차이 '+won(it[1].raw-it[0].raw)+'원':''}}},scales:{x:{grid:{display:false}},y:{grid:{color:'#eef0f3'},border:{display:false},ticks:{callback:man}}}}});
+  let cum=0;const diffs=MON.map(m=>m<M?am[m]-pm[m]:null);
+  $('#pvaMonthTable').innerHTML=`<thead><tr><th></th>${MON.map(m=>`<th class="r">${m+1}월</th>`).join('')}<th class="r">합계</th></tr></thead><tbody>
+    <tr><td><b>계획</b></td>${pm.map(v=>`<td class="r">${won(v)}</td>`).join('')}<td class="r"><b>${won(sum12(pm))}</b></td></tr>
+    <tr><td><b>실제</b></td>${am.map((v,m)=>`<td class="r">${m<M?won(v):'-'}</td>`).join('')}<td class="r"><b>${won(am.slice(0,M).reduce((s,v)=>s+v,0))}</b></td></tr>
+    <tr><td><b>차이</b></td>${diffs.map(d=>`<td class="r" style="${d==null?'':dcol(d)}">${d==null?'-':(d>0?'+':'')+won(d)}</td>`).join('')}<td class="r"></td></tr>
+    <tr class="total"><td>누적 차이</td>${diffs.map(d=>{if(d==null)return'<td class="r">-</td>';cum+=d;return`<td class="r" style="${dcol(cum)}">${cum>0?'+':''}${won(cum)}</td>`}).join('')}<td class="r"></td></tr></tbody>`;
+  const ul=Object.values(un).sort((a,b)=>b.v-a.v).slice(0,40);window._un=ul;
+  $('#pvaUnplanned').innerHTML=T!=='지출'?'<tr><td class="hint">지출에서만 봅니다.</td></tr>':`<thead><tr><th>내용</th><th>분류</th><th>계정</th><th>명의</th><th class="r">횟수</th><th class="r">금액</th><th></th></tr></thead><tbody>`+
+    (ul.map((u,i)=>`<tr><td>${esc(u.desc)}</td><td>${esc(u.cat)}</td><td>${esc(accName(u.acc))}</td><td>${ownerDot(u.owner)}</td><td class="r">${u.n}</td><td class="r">${won(u.v)}</td><td class="acts"><button class="btn sm" onclick="pvaAddItem(${i})">플랜에 추가</button></td></tr>`).join('')||'<tr><td colspan="7" class="empty">계획에 없던 지출이 없습니다 👍</td></tr>')+'</tbody>';
+}
+function pvaAddItem(i){const u=window._un[i],y=$('#pvaYear').value,P=D.plans[y],M=+$('#pvaMonth').value,avg=Math.round(u.v/M/1000)*1000;
+  P.items.push({id:uid(),type:'지출',name:u.desc,category:u.cat,payee:'',accountId:u.acc,owner:u.owner,kw:u.desc,months:MON.map(m=>m<M?0:avg)});planTouch(P);renderPva();toast('플랜에 추가했습니다 (남은 달에 월평균 금액)')}
+['#pvaYear','#pvaMonth','#pvaGroup','#pvaType','#pvaOwner'].forEach(id=>$(id).addEventListener('change',renderPva));
+
+/* ============ 모임통장 ============ */
+let gEditing=null;
+function grpSave(){
+  const name=$('#gName').value.trim(),accountId=$('#gAcc').value,fee=+$('#gFee').value||0;
+  if(!name||!accountId){alert('모임 이름과 연결 통장을 정해 주세요');return}
+  const members=$('#gMembers').value.split('\n').map(l=>l.split(',').map(s=>s.trim())).filter(p=>p[0]).map(p=>({name:p[0],payer:p[1]||p[0],fee:p[2]?parseAmt(p[2]):fee}));
+  const o={name,accountId,fee,day:+$('#gDay').value||null,startBal:+$('#gStart').value||0,startDate:$('#gStartDate').value||'',members,external:$('#gExt')?$('#gExt').checked:false};
+  if(gEditing)Object.assign(D.groups.find(g=>g.id===gEditing),o);else{o.id=uid();o.external=confirm('우리 가족 통장이 아닌 바깥 모임(친구·동창 계모임 등)인가요?\n\n[확인] 바깥 모임 — 모임통장 지출은 우리집 지출 분석에서 빼고, 내가 낸 회비만 지출로 봅니다\n[취소] 가족 통장 — 모임통장 지출도 우리집 지출로 봅니다');D.groups.push(o);gEditing=o.id}
+  const a=D.accounts.find(x=>x.id===accountId);if(a&&a.type!=='모임통장')a.type='모임통장';
+  persist();$('#grpSel').value=gEditing;grpReset();renderAll();toast('모임통장을 저장했습니다')}
+function grpReset(){gEditing=null;['#gName','#gFee','#gDay','#gStart','#gStartDate','#gMembers'].forEach(id=>$(id).value='');$('#gAcc').value=''}
+function grpEdit(id){const g=D.groups.find(x=>x.id===id);gEditing=id;$('#gName').value=g.name;$('#gAcc').value=g.accountId;$('#gFee').value=g.fee||'';$('#gDay').value=g.day||'';$('#gStart').value=g.startBal||'';$('#gStartDate').value=g.startDate||'';
+  $('#gMembers').value=g.members.map(m=>`${m.name}, ${m.payer}, ${m.fee}`).join('\n');$('#grpForm').scrollIntoView({behavior:'smooth'})}
+function grpDel(id){if(!confirm('이 모임을 지울까요? (통장과 거래내역은 그대로 둡니다)'))return;D.groups=D.groups.filter(g=>g.id!==id);persist();renderAll()}
+function grpToggleExt(id){const g=D.groups.find(x=>x.id===id);g.external=!g.external;persist();renderAll()}
+function renderGrp(){
+  {const s=$('#grpSel'),v=s.value;s.innerHTML=D.groups.map(g=>`<option value="${g.id}">${esc(g.name)}</option>`).join('');s.value=D.groups.some(g=>g.id===v)?v:(D.groups[0]||{}).id||''}
+  const g=D.groups.find(x=>x.id===$('#grpSel').value);
+  if(!g){$('#grpActs').innerHTML='';$('#grpKpis').innerHTML='';['#grpFeeTable','#grpCatTable','#grpMonTable','#grpTxTable'].forEach(id=>$(id).innerHTML='');$('#grpFeeTable').innerHTML='<tr><td class="empty">등록된 모임통장이 없습니다. 위에서 모임 이름·연결 통장·회원을 넣어 주세요. (통장은 먼저 [통장·카드]에 등록)</td></tr>';return}
+  const all=D.tx.filter(t=>t.accountId===g.accountId).sort((a,b)=>a.date.localeCompare(b.date));
+  const ys=[...new Set([...all.map(t=>t.date.slice(0,4)),String(new Date().getFullYear())])].sort().reverse();
+  {const s=$('#grpYear'),v=s.value;s.innerHTML=ys.map(y=>`<option>${y}</option>`).join('');s.value=ys.includes(v)?v:ys[0]}
+  const y=$('#grpYear').value,now=new Date(),lastM=+y<now.getFullYear()?12:+y>now.getFullYear()?0:now.getMonth()+1;
+  $('#grpActs').innerHTML=`<button class="btn sm" onclick="grpEdit('${g.id}')">수정</button> <button class="btn sm red" onclick="grpDel('${g.id}')">삭제</button> <span class="tag ${g.external?'t-orange':'t-green'}" style="cursor:pointer" title="눌러서 바꾸기" onclick="grpToggleExt('${g.id}')">${g.external?'바깥 모임 (우리집 지출 분석에서 제외)':'가족 통장 (우리집 지출로 봄)'}</span>`;
+  const after=t=>!g.startDate||t.date>g.startDate,bal=g.startBal+all.filter(after).reduce((s,t)=>s+(t.type==='수입'?t.amount:-t.amount),0);
+  const yt=all.filter(t=>t.date.startsWith(y)),inY=yt.filter(t=>t.type==='수입').reduce((s,t)=>s+t.amount,0),outY=yt.filter(t=>t.type==='지출').reduce((s,t)=>s+t.amount,0);
+  const startM=g.startDate&&g.startDate.startsWith(y)?+g.startDate.slice(5,7):1;
+  const paid=(mem,m)=>yt.filter(t=>t.type==='수입'&&+t.date.slice(5,7)===m+1&&nsp(t.desc).includes(nsp(mem.payer))).reduce((s,t)=>s+t.amount,0);
+  let unpaid=0;const grid=g.members.map(mem=>{const cells=MON.map(m=>{const p=paid(mem,m),due=m+1<=lastM&&m+1>=startM&&mem.fee>0;if(due&&p<mem.fee)unpaid+=mem.fee-p;return{p,due}});return{mem,cells}});
+  $('#grpKpis').innerHTML=card('현재 잔액 (추정)',won(bal),g.startDate?`${esc(g.startDate)} 잔액 ${won(g.startBal)}부터 계산`:'시작 잔액을 넣으면 정확해집니다')+card(y+'년 들어온 돈',won(inY))+card(y+'년 나간 돈',won(outY),'','red')+card('회비 미납',won(unpaid),lastM?`${lastM}월까지`:'',unpaid?'red':'')+card('회원',g.members.length+'명','월 회비 합 '+won(g.members.reduce((s,m)=>s+m.fee,0)));
+  $('#grpFeeTable').innerHTML=`<thead><tr><th>회원</th><th>입금자명</th><th class="r">월 회비</th>${MON.map(m=>`<th class="r">${m+1}월</th>`).join('')}<th class="r">낸 돈</th><th class="r">미납</th></tr></thead><tbody>`+
+    grid.map(({mem,cells})=>{let tot=0,un=0;const tds=cells.map(({p,due})=>{tot+=p;if(due&&p<mem.fee)un+=mem.fee-p;return`<td class="r" style="${due&&p<mem.fee?'background:var(--red2);color:var(--red);font-weight:700':''}">${p?(p>=mem.fee?'✓ ':'')+won(p):due?'미납':'-'}</td>`}).join('');
+      return`<tr><td><b>${esc(mem.name)}</b></td><td>${esc(mem.payer)}</td><td class="r">${won(mem.fee)}</td>${tds}<td class="r"><b>${won(tot)}</b></td><td class="r" style="${un?'color:var(--red);font-weight:700':''}">${won(un)}</td></tr>`}).join('')+
+    `<tr class="total"><td colspan="3">합계</td>${MON.map(m=>`<td class="r">${won(grid.reduce((s,r)=>s+r.cells[m].p,0))}</td>`).join('')}<td class="r">${won(grid.reduce((s,r)=>s+r.cells.reduce((a,c)=>a+c.p,0),0))}</td><td class="r">${won(unpaid)}</td></tr></tbody>`;
+  const bc={};yt.filter(t=>t.type==='지출').forEach(t=>bc[t.category]=(bc[t.category]||0)+t.amount);
+  $('#grpCatTable').innerHTML=`<thead><tr><th>분류</th><th class="r">금액</th><th class="r">비중</th></tr></thead><tbody>`+Object.entries(bc).sort((a,b)=>b[1]-a[1]).map(([c,v])=>`<tr><td>${esc(c)}</td><td class="r">${won(v)}</td><td class="r">${outY?Math.round(v/outY*100):0}%</td></tr>`).join('')+`<tr class="total"><td>합계</td><td class="r">${won(outY)}</td><td class="r">100%</td></tr></tbody>`;
+  let run=g.startBal+all.filter(t=>after(t)&&t.date<y).reduce((s,t)=>s+(t.type==='수입'?t.amount:-t.amount),0);
+  $('#grpMonTable').innerHTML=`<thead><tr><th>월</th><th class="r">들어온 돈</th><th class="r">나간 돈</th><th class="r">월말 잔액</th></tr></thead><tbody>`+MON.map(m=>{const ts=yt.filter(t=>+t.date.slice(5,7)===m+1),i=ts.filter(t=>t.type==='수입').reduce((s,t)=>s+t.amount,0),o=ts.filter(t=>t.type==='지출').reduce((s,t)=>s+t.amount,0);
+    run+=ts.filter(after).reduce((s,t)=>s+(t.type==='수입'?t.amount:-t.amount),0);return`<tr><td>${m+1}월</td><td class="r">${i?won(i):'-'}</td><td class="r">${o?won(o):'-'}</td><td class="r"><b>${ts.length||m<lastM?won(run):'-'}</b></td></tr>`}).join('')+'</tbody>';
+  $('#grpTxTable').innerHTML=`<thead><tr><th>날짜</th><th>내용</th><th>분류</th><th class="r">입금</th><th class="r">출금</th></tr></thead><tbody>`+[...yt].reverse().slice(0,300).map(t=>`<tr><td>${t.date}</td><td>${esc(t.desc)}</td><td>${esc(t.category)}</td><td class="r" style="color:var(--green)">${t.type==='수입'?won(t.amount):''}</td><td class="r">${t.type==='지출'?won(t.amount):''}</td></tr>`).join('')+'</tbody>';
+}
+
 /* ============ 샘플 ============ */
 function loadSample(){
   if((D.tx.length||D.accounts.length)&&!confirm('지금 자료를 지우고 샘플로 바꿀까요?'))return;
   D=blank();const O=D.owners;
   const A=(name,inst,type,owner,payDay,cardEst,last4)=>{const a={id:uid(),name,inst,type,owner,payDay,cardEst,last4,memo:''};D.accounts.push(a);return a.id};
-  const aH=A('신랑 급여통장','국민은행','은행',O[0],null,null,'3021'),aM=A('나 급여통장','신한은행','은행',O[1],null,null,'7745'),aC=A('생활비 모임통장','토스뱅크','은행',O[2],null,null,'0912'),aM2=A('나 비상금통장','국민은행','은행',O[1],null,null,'5530');
+  const aH=A('신랑 급여통장','국민은행','은행',O[0],null,null,'3021'),aM=A('나 급여통장','신한은행','은행',O[1],null,null,'7745'),aC=A('생활비 모임통장','토스뱅크','은행',O[2],null,null,'0912'),aM2=A('나 비상금통장','국민은행','은행',O[1],null,null,'5530'),aG=A('동창 계모임통장','카카오뱅크','모임통장',O[1],null,null,'3388');aC&&(D.accounts.find(a=>a.id===aC).type='모임통장');
   const cH=A('신랑 현대카드','현대카드','신용카드',O[0],14,1200000,'1234'),cM=A('나 현대카드','현대카드','신용카드',O[1],14,600000,'5678'),cS=A('나 삼성카드','삼성카드','신용카드',O[1],1,300000,'4410'),cK=A('나 체크카드','신한카드','체크카드',O[1],null,null,'8802');
   const R=(name,category,accountId,owner,amount,day,cycle,startMonth)=>D.recurring.push({id:uid(),name,category,accountId,owner,amount,day,cycle,startMonth,active:1,memo:''});
   const y=new Date().getFullYear(),py=y-1;
@@ -686,12 +992,21 @@ function loadSample(){
     T(28,'도시가스',rnd(30000,mm<=3||mm>=11?140000:45000),aC,O[2]);T(18,'한전 전기요금',rnd(50000,mm>=7&&mm<=8?160000:80000),aC,O[2]);
     if(mm===3)T(8,'DB손해보험 자동차보험',890000,aH,O[0]);if(mm===7||mm===9)T(30,'재산세',320000,aC,O[2]);
     for(const[desc,acc,ow,lo,hi,n] of P)for(let i=0;i<n;i++)if(Math.random()<.85)T(1+Math.floor(Math.random()*ld),desc,rnd(lo,hi),acc,ow);
+    if(mm<=12&&d.getFullYear()===y)T(1,'삼성카드 가전 할부금',200000,cS,O[1]);T(26,'생활비 모임통장',1000000,aH,O[0]);T(26,'홍길동',1000000,aC,O[2],'수입');
+    T(11,'생활비 모임통장',800000,aM,O[1]);if(mm!==8)T(11,'김영희',800000,aC,O[2],'수입');
+    T(15,'동창모임 회비',50000,aM,O[1]);['김영희','박지은','이수진','최민아'].forEach((nm,j)=>{if(!(nm==='박지은'&&mm%4===0))T(15+j,nm,50000,aG,O[1],'수입')});
+    if(mm%3===0)T(20,'한우마을 모임식사',rnd(150000,220000),aG,O[1]);if(mm===12)T(22,'송년회 케이크',45000,aG,O[1]);
   }
-  D.tx.sort((a,b)=>b.date.localeCompare(a.date));persist();go('dash');toast('샘플 자료를 불러왔습니다');
+  D.groups.push({id:uid(),name:'가족 생활비',accountId:aC,fee:0,day:26,startBal:500000,startDate:`${py}-12-31`,external:false,members:[{name:'신랑',payer:'홍길동',fee:1000000},{name:'나',payer:'김영희',fee:800000}]});
+  D.groups.push({id:uid(),name:'고등학교 동창 계모임',accountId:aG,fee:50000,day:15,startBal:320000,startDate:`${py}-12-31`,external:true,members:['김영희','박지은','이수진','최민아'].map(n=>({name:n==='김영희'?'나':n,payer:n,fee:50000}))});
+  linkTransfers();
+  D.tx.sort((a,b)=>b.date.localeCompare(a.date));
+  const Y=String(y);D.plans[Y]={year:Y,items:planAuto(Y),updated:'샘플'};D.plans[Y].items.forEach(i=>{if(i.type==='지출'&&!i.catMatch)i.months=i.months.map(v=>Math.round(v*0.97/100)*100)});
+  persist();go('dash');toast('샘플 자료를 불러왔습니다');
 }
 
 /* ============ 시작 ============ */
-function renderAll(){fillSelects();renderDash();renderAcc();renderRec();renderDebt();renderTx();if($('#t-ana').classList.contains('on'))renderAna();renderSet()}
+function renderAll(){fillSelects();renderDash();renderAcc();renderRec();renderDebt();renderTx();renderGrp();if($('#t-ana').classList.contains('on'))renderAna();if($('#t-plan').classList.contains('on'))renderPlan();if($('#t-pva').classList.contains('on'))renderPva();renderSet()}
 renderAll();cloudStart();
 </script>
 </body>
