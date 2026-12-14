@@ -2639,11 +2639,12 @@ function lookData(c, side){
   const invs = db.invoices.filter(i => i.client===c.id && i.kind===side).sort(byDateAsc);
   const sameName = db.clients.filter(x => x.name===c.name).length === 1;
   const vt = side==='매출' ? '입금' : '출금';
+  const nmTok = v => [v.cname, v.bankName].flatMap(x => String(x||'').split(/[\/,·|]|\s-\s/)).map(x => siteKey(x.replace(/\(([^)]*)\)/,' '))).concat([v.cname, v.bankName].map(x => siteKey((String(x||'').match(/\(([^)]+)\)/)||[])[1]))).filter(Boolean);   // '대성하우징 / 한상선' → 대성하우징, 한상선
   const inParen = n => { const m = String(n||'').match(/\(([^)]+)\)\s*$/); return m ? m[1].trim() : ''; };   // '변옥연(나음건설)' → 나음건설
   // 통장에 대표자 이름으로 찍힌 경우도 이 거래처로 봄 (그 대표자 이름이 거래처 한 곳에만 있고, 우리 회사 대표가 아닐 때)
   const ceo = String(c.ceo||'').trim(), ceoOk = ceo.length >= 2 && ceo!==String(db.company.ceo||'').trim() && db.clients.filter(x => String(x.ceo||'').trim()===ceo).length===1 && !db.clients.some(x => x.name===ceo);
   const mySites = new Set(invs.map(siteOfInv).filter(Boolean));   // 이 거래처 계산서·영수증의 현장으로 들어온 입금도 이 거래처 돈으로 봄
-  const vs = db.vouchers.filter(v => v.src!=='법인카드' && v.wallet!=='법인카드' && (v.client===c.id || (side==='매출' && v.type==='입금' && v.site && mySites.has(v.site) && (!v.client || v.client===c.id)) || (!v.client && ((sameName && (v.cname===c.name || inParen(v.cname)===c.name)) || (ceoOk && (v.cname===ceo || v.bankName===ceo || inParen(v.cname)===ceo)))))).sort(byDateAsc);
+  const vs = db.vouchers.filter(v => v.src!=='법인카드' && v.wallet!=='법인카드' && (v.client===c.id || (side==='매출' && v.type==='입금' && v.site && mySites.has(v.site) && (!v.client || v.client===c.id)) || (!v.client && ((sameName && (v.cname===c.name || inParen(v.cname)===c.name || nmTok(v).includes(siteKey(c.name)))) || (ceoOk && (v.cname===ceo || v.bankName===ceo || inParen(v.cname)===ceo || nmTok(v).includes(siteKey(ceo)))))))).sort(byDateAsc);
   // 입금 확인 (회계장부 방식): 계산서 합계와 같은 금액의 통장 입금·지급을 짝지음
   const used = new Set(), pd = {}, pv = {};
   const vsT = vs.filter(v => v.type===vt);   // 매출은 입금, 매입은 출금만 짝지음
