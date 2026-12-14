@@ -13,7 +13,11 @@ body{margin:0;font-family:"Malgun Gothic","맑은 고딕","Apple SD Gothic Neo",
 header{background:var(--navy);color:#fff;padding:10px 24px;display:flex;align-items:center;gap:12px;flex-wrap:wrap;position:sticky;top:0;z-index:10}
 header h1{font-size:19px;margin:0 12px 0 0;font-weight:700;white-space:nowrap}
 nav{display:flex;gap:4px;flex-wrap:wrap}
-input.combo{background:#fff8d6 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8'%3E%3Cpath d='M1 1l5 5 5-5' stroke='%23555' stroke-width='2' fill='none'/%3E%3C/svg%3E") no-repeat right 10px center;padding-right:28px;cursor:pointer}
+.combo-wrap{position:relative}
+.combo-wrap input.combo{width:100%;box-sizing:border-box;padding-right:52px}
+.combo-x{position:absolute;right:28px;top:50%;transform:translateY(-50%);border:0;background:none;color:#999;cursor:pointer;font-size:14px;padding:2px 4px;line-height:1}
+.combo-x:hover{color:#c62828}
+input.combo{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8'%3E%3Cpath d='M1 1l5 5 5-5' stroke='%23555' stroke-width='2' fill='none'/%3E%3C/svg%3E")!important;background-repeat:no-repeat!important;background-position:right 10px center!important;padding-right:28px;cursor:pointer}
 nav button{background:transparent;color:#c9d5ea;border:0;padding:11px 18px;font-size:17px;border-radius:8px;cursor:pointer;font-family:inherit}
 nav button:hover{background:#24427a;color:#fff}
 nav button.on{background:#fff;color:var(--navy);font-weight:700}
@@ -671,6 +675,10 @@ function edit(col, id, defaults, after){
   if(col==='invoices') bindInvoiceCalc(!id);
 }
 function bindInvoiceCalc(isNew){
+  // '현장명' 칸을 고치거나 지우면 위 '현장' 칸도 같이 (두 칸이 따로 놀지 않게)
+  const pf = $('#f_place'), ss = $('#f_site');
+  if(pf && ss) pf.addEventListener('input', () => { const t = pf.value.trim(), o = t ? [...ss.options].find(x => x.value && siteKey(x.text)===siteKey(t)) : null;
+    ss.value = o ? o.value : ''; ss.dataset.freetxt = o ? '' : t; if(ss._combo) ss._combo.value = o ? o.text : t; });
   const sp=$('#f_supply'), vt=$('#f_vat'), tot=$('#invTotal');
   let manual = !isNew && vt.value!=='';
   const upd = () => { tot.textContent = '합계 ' + won(N(sp.value)+N(vt.value)) + '원'; };
@@ -718,8 +726,18 @@ function comboMake(sel){
   inp.className = 'combo'; inp.setAttribute('list', dl.id); inp.autocomplete = 'off';
   inp.placeholder = '🔍 ' + (ph && !/선택/.test(ph) ? ph + ' · ' : '') + '글자로 찾기';
   inp.value = comboText(sel); inp.style.cssText = sel.style.cssText; inp.style.minWidth = '170px';
-  sel.style.display = 'none'; sel.after(inp); sel.after(dl);
+  sel.style.display = 'none';
+  const wrap = document.createElement('span'); wrap.className = 'combo-wrap'; wrap.style.display = sel.closest('.form') ? 'block' : 'inline-block';
+  sel.after(dl); dl.after(wrap); wrap.appendChild(inp);
   sel._combo = inp;
+  if(sel.options[0] && sel.options[0].value===''){   // ✕: 칸 비우기
+    const x = document.createElement('button'); x.type = 'button'; x.className = 'combo-x'; x.textContent = '✕'; x.title = '비우기';
+    x.addEventListener('mousedown', e => e.preventDefault());
+    x.addEventListener('click', () => { inp.value = ''; inp.dataset.prev = ''; inp.dataset.typed = ''; sel.dataset.freetxt = '';
+      const pf = sel.id==='f_site' && document.getElementById('f_place'); if(pf) pf.value = '';
+      if(sel.value !== ''){ sel.value = ''; sel.dispatchEvent(new Event('change')); } });
+    wrap.appendChild(x);
+  }
   const openList = () => { try{ inp.showPicker(); }catch(e){} };
   inp.addEventListener('focus', () => { inp.dataset.prev = inp.value; inp.placeholder = inp.value || inp.placeholder; inp.value = ''; });
   inp.addEventListener('mousedown', () => { if(document.activeElement===inp) setTimeout(openList, 0); });
@@ -730,7 +748,7 @@ function comboMake(sel){
     let o = t ? [...sel.options].find(x => x.value!=='' && x.text===t) : sel.options[0] && sel.options[0].value==='' ? sel.options[0] : null;
     if(!o && t){ const m = [...sel.options].filter(x => x.value!=='' && x.text.replace(/\s/g,'').toLowerCase().includes(t.replace(/\s/g,'').toLowerCase())); if(m.length===1) o = m[0]; }
     const pf = sel.id==='f_site' && document.getElementById('f_place');   // 세금계산서 창: 현장을 바꾸면 '현장명' 칸도 같이
-    if(o){ inp.value = o.value==='' ? '' : o.text; sel.dataset.freetxt = ''; if(pf && o.value) pf.value = o.text; if(sel.value !== o.value){ sel.value = o.value; sel.dispatchEvent(new Event('change')); } }
+    if(o){ inp.value = o.value==='' ? '' : o.text; sel.dataset.freetxt = ''; if(pf) pf.value = o.value ? o.text : ''; if(sel.value !== o.value){ sel.value = o.value; sel.dispatchEvent(new Event('change')); } }
     else if(sel.dataset.free){ sel.value = ''; sel.dataset.freetxt = t; inp.value = t; if(pf) pf.value = t; }
     else { inp.value = prev; toast(`'${t}'은(는) 목록에 없어요`); }
     inp.dataset.typed = '';
