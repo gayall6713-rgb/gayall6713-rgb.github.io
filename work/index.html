@@ -827,6 +827,49 @@ const CL_COLS = [
 ];
 function clFilt(k, el){ if(el.value==='') delete CL.f[k]; else CL.f[k] = el.value; render(); }
 function clSort(k){ if(CL.sort===k) CL.dir = -CL.dir; else { CL.sort = k; CL.dir = (k==='since'||k==='ar'||k==='ap') ? -1 : 1; } render(); }
+/* 홈택스 전자세금계산서 목록 파일 → 상대방 거래처의 대표자·주소·이메일·사업자번호 채우기 (빈 칸만, 없는 거래처는 새로 등록) */
+const bizD = x => String(x||'').replace(/\D/g,'');
+const bizFmt = x => { const d = bizD(x); return d.length===10 ? d.slice(0,3)+'-'+d.slice(3,5)+'-'+d.slice(5) : String(x||''); };
+async function htxFill(inp){
+  const files = [...inp.files]; inp.value = ''; if(!files.length) return;
+  if(!window.XLSX){ toast('엑셀 파일을 읽으려면 인터넷 연결이 필요해요'); return; }
+  const ours = bizD(db.company.bizno);
+  let rows = 0, filled = 0, created = 0, touched = new Set(), bad = [];
+  for(const f of files){
+    const wb = XLSX.read(await f.arrayBuffer(), {type:'array'});
+    const A = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], {header:1, raw:false, defval:''});
+    const hi = A.findIndex(r => r.some(x => String(x).trim()==='승인번호') && r.some(x => /등록번호/.test(x)));
+    if(hi < 0){ bad.push(f.name); continue; }
+    const H = A[hi].map(x => String(x).replace(/\s/g,''));
+    const regs = H.map((x,i) => /등록번호/.test(x) && !/종사업장/.test(x) ? i : -1).filter(i => i>=0);
+    if(regs.length < 2){ bad.push(f.name); continue; }
+    const after = (kw, from, to) => { for(let i = from+1; i < (to ?? H.length); i++) if(H[i]===kw || H[i].includes(kw)) return i; return -1; };
+    const side = (r0, r1) => ({reg:r0, sub:after('종사업장', r0, r1), name:after('상호', r0, r1), ceo:after('대표자', r0, r1), addr:after('주소', r0, r1)});
+    const S = side(regs[0], regs[1]), B = side(regs[1], undefined);
+    const sMail = H.findIndex(x => /공급자이메일/.test(x)), bMail = H.findIndex(x => /공급받는자이메일1?$/.test(x) || x==='공급받는자이메일1');
+    const items = H.findIndex(x => x==='품목명');
+    A.slice(hi+1).forEach(r => {
+      if(!String(r[H.indexOf('승인번호')]||'').trim()) return; rows++;
+      const sReg = bizD(r[S.reg]), bReg = bizD(r[B.reg]);
+      let me = null;
+      if(ours) me = sReg===ours ? B : bReg===ours ? S : null; else me = /매출/.test(f.name) ? B : /매입/.test(f.name) ? S : null;
+      if(!me) return;
+      const mail = me===S ? r[sMail] : r[bMail];
+      const info = {bizno:bizFmt(r[me.reg]), name:String(r[me.name]||'').trim(), ceo:String(r[me.ceo]||'').trim(), addr:String(r[me.addr]||'').trim(), email:String(mail||'').trim()};
+      if(!info.name) return;
+      const d = bizD(info.bizno);
+      let c = (d.length===10 && db.clients.find(x => bizD(x.bizno)===d)) || db.clients.find(x => x.name===info.name);
+      if(!c){ c = {id:uid(), name:info.name, kind: me===B ? '매출처(발주처)' : '매입처(협력·자재)', item:items>=0 ? String(r[items]||'').trim() : '', since:String(r[0]||'').slice(0,10), memo:'홈택스 파일로 자동 등록'}; db.clients.push(c); created++; }
+      let ch = 0; ['bizno','ceo','addr','email'].forEach(k => { if(info[k] && !String(c[k]||'').trim()){ c[k] = info[k]; ch++; } });
+      if(ch){ filled += ch; touched.add(c.id); }
+    });
+  }
+  if(created || filled) save(); render();
+  modal('🏛️ 홈택스 파일로 거래처 정보 채우기', `<p>읽은 세금계산서 <b>${rows}건</b> · 정보를 채운 거래처 <b>${touched.size}곳</b> (칸 ${filled}개) · 새로 등록한 거래처 <b>${created}곳</b></p>
+    <p class="hint">대표자명·주소·이메일·사업자번호 중 <b>비어 있던 칸만</b> 채웠어요. 이미 적힌 내용은 바꾸지 않아요. 업태·종목·개업일은 홈택스 목록 파일에 없어서 사업자등록증으로 채워야 해요.</p>
+    ${bad.length ? `<p style="color:#c62828">읽지 못한 파일: ${bad.map(esc).join(', ')} (홈택스 '전자세금계산서 목록' 엑셀인지 확인해 주세요)</p>` : ''}
+    ${touched.size ? tbl([{l:'거래처',f:c => esc(c.name)},{l:'사업자번호',f:c => esc(c.bizno||'')},{l:'대표자',f:c => esc(c.ceo||'')},{l:'이메일',f:c => esc(c.email||'')},{l:'주소',f:c => esc(c.addr||'')}], [...touched].map(id => find('clients', id)).filter(Boolean)) : ''}`, null, true);
+}
 function vClientList(){
   const all = db.clients.map(c => { const r = {c}; CL_COLS.forEach(col => r[col.k] = col.v(c)); return r; });
   const pass = (r, skip) => matchQ(F.q, r.name, r.bizno, r.ceo, r.tel, r.item, r.email, r.addr, r.memo, r.manager) &&
@@ -855,7 +898,9 @@ function vClientList(){
   <div class="bar">${searchBox('거래처명, 사업자번호, 대표자, 품목, 이메일, 주소, 메모')}
     ${nf?`<button class="btn" onclick="CL.f={};render()">필터 지우기 (${nf})</button>`:''}
     <span class="hint" style="margin:0">머리글 ▾ 로 필터, 머리글 글자를 누르면 정렬돼요.</span>
-    <span class="grow"></span><button class="btn pri big" onclick="edit('clients')">➕ 새 거래처</button></div>
+    <span class="grow"></span><button class="btn big" onclick="document.getElementById('htxFile').click()" title="홈택스 매입·매출 전자세금계산서 목록 엑셀(여러 개 가능)">🏛️ 홈택스 파일로 거래처 정보 채우기</button>
+    <input type="file" id="htxFile" accept=".xls,.xlsx,.csv" multiple style="display:none" onchange="htxFill(this)">
+    <button class="btn pri big" onclick="edit('clients')">➕ 새 거래처</button></div>
   <div style="background:#fff;border-left:4px solid #1e3a6e;padding:6px 12px;margin:6px 0 10px;font-weight:700">🏢 ${rows.length}곳 ${rows.length!==all.length?`(전체 ${all.length}곳)`:''} &nbsp;|&nbsp; <span class="neg">미수금 ${won(sumBy(rows.filter(r => r.ar>0),'ar'))}</span> &nbsp;|&nbsp; <span style="color:#b45309">미지급금 ${won(sumBy(rows.filter(r => r.ap>0),'ap'))}</span></div>
   ${rows.length ? `<div class="tw cltw"><table class="cltab"><thead><tr>${head}</tr></thead><tbody>${body}</tbody>
     <tfoot><tr><td>합계</td><td colspan="5">${rows.length}곳</td><td class="r">${won(sumBy(rows.filter(r => r.ar>0),'ar'))}</td><td class="r">${won(sumBy(rows.filter(r => r.ap>0),'ap'))}</td><td colspan="6"></td></tr></tfoot></table></div>`
@@ -2505,7 +2550,9 @@ function lookData(c, side){
   const sameName = db.clients.filter(x => x.name===c.name).length === 1;
   const vt = side==='매출' ? '입금' : '출금';
   const inParen = n => { const m = String(n||'').match(/\(([^)]+)\)\s*$/); return m ? m[1].trim() : ''; };   // '변옥연(나음건설)' → 나음건설
-  const vs = db.vouchers.filter(v => v.src!=='법인카드' && v.wallet!=='법인카드' && (v.client===c.id || (sameName && !v.client && (v.cname===c.name || inParen(v.cname)===c.name)))).sort(byDateAsc);
+  // 통장에 대표자 이름으로 찍힌 경우도 이 거래처로 봄 (그 대표자 이름이 거래처 한 곳에만 있고, 우리 회사 대표가 아닐 때)
+  const ceo = String(c.ceo||'').trim(), ceoOk = ceo.length >= 2 && ceo!==String(db.company.ceo||'').trim() && db.clients.filter(x => String(x.ceo||'').trim()===ceo).length===1 && !db.clients.some(x => x.name===ceo);
+  const vs = db.vouchers.filter(v => v.src!=='법인카드' && v.wallet!=='법인카드' && (v.client===c.id || (!v.client && ((sameName && (v.cname===c.name || inParen(v.cname)===c.name)) || (ceoOk && (v.cname===ceo || v.bankName===ceo || inParen(v.cname)===ceo)))))).sort(byDateAsc);
   // 입금 확인 (회계장부 방식): 계산서 합계와 같은 금액의 통장 입금·지급을 짝지음
   const used = new Set(), pd = {}, pv = {};
   const vsT = vs.filter(v => v.type===vt);   // 매출은 입금, 매입은 출금만 짝지음

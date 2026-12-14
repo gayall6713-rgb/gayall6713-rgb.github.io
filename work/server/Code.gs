@@ -271,14 +271,18 @@ function imp2_indexClient_(D, c) {
   if (c.name && !D.byName[c.name]) D.byName[c.name] = c;
   const b = String(c.bizno || '').replace(/\D/g, ''); if (b.length === 10 && !D.byBiz[b]) D.byBiz[b] = c;
 }
-function imp2_client_(D, name, bizno, kind, item, date) {
+function imp2_client_(D, name, bizno, kind, item, date, extra) {
   name = String(name || '').trim();
   const b = String(bizno || '').replace(/\D/g, '');
-  if (b.length === 10 && D.byBiz[b]) return D.byBiz[b];
-  if (name && D.byName[name]) return D.byName[name];
-  if (!name) return null;
-  const c = { id: imp2_id_(D, 'c'), name: name, kind: kind === '매출' ? '매출처(발주처)' : '매입처(협력·자재)', bizno: b.length === 10 ? imp2_bizno_(b) : '', item: item || '', since: date || '', memo: '자동 등록' };
-  D.clients.push(c); imp2_indexClient_(D, c); D.dirty.clients = 1;
+  let c = (b.length === 10 && D.byBiz[b]) || (name && D.byName[name]) || null;
+  if (!c) {
+    if (!name) return null;
+    c = { id: imp2_id_(D, 'c'), name: name, kind: kind === '매출' ? '매출처(발주처)' : '매입처(협력·자재)', bizno: b.length === 10 ? imp2_bizno_(b) : '', item: item || '', since: date || '', memo: '자동 등록' };
+    D.clients.push(c); imp2_indexClient_(D, c); D.dirty.clients = 1;
+  }
+  // 홈택스 파일에 있는 대표자·주소·이메일·사업자번호는 빈 칸만 채움 (이미 적힌 내용은 그대로)
+  const add = Object.assign({ bizno: b.length === 10 ? imp2_bizno_(b) : '' }, extra || {});
+  Object.keys(add).forEach(function (k) { const v = String(add[k] || '').trim(); if (v && !String(c[k] || '').trim()) { c[k] = v; D.dirty.clients = 1; } });
   return c;
 }
 
@@ -345,7 +349,10 @@ function imp2_tax_(D, rows, fileName) {
   if (regs.length < 2) throw new Error('공급자·공급받는자 등록번호 칸을 찾지 못했습니다');
   const c = { date: imp2_col_(h, ['작성일자', '작성일', '발급일자']), appr: imp2_col_(h, ['승인번호']), sReg: regs[0], bReg: regs[1],
     sName: imp2_colAfter_(h, ['상호'], regs[0]), bName: imp2_colAfter_(h, ['상호'], regs[1]), total: imp2_col_(h, ['합계금액', '합계']),
-    supply: imp2_col_(h, ['공급가액'], ['품목']), vat: imp2_col_(h, ['세액'], ['품목']), item: imp2_col_(h, ['품목명']), cls: imp2_col_(h, ['계산서분류', '분류']) };
+    supply: imp2_col_(h, ['공급가액'], ['품목']), vat: imp2_col_(h, ['세액'], ['품목']), item: imp2_col_(h, ['품목명']), cls: imp2_col_(h, ['계산서분류', '분류']),
+    sCeo: imp2_colAfter_(h, ['대표자'], regs[0]), bCeo: imp2_colAfter_(h, ['대표자'], regs[1]), sAddr: imp2_colAfter_(h, ['주소'], regs[0]), bAddr: imp2_colAfter_(h, ['주소'], regs[1]),
+    sMail: imp2_col_(h, ['공급자이메일']), bMail: imp2_col_(h, ['공급받는자이메일1', '공급받는자이메일']) };
+  if (c.sCeo > regs[1]) c.sCeo = -1; if (c.sAddr > regs[1]) c.sAddr = -1;
   const props = PropertiesService.getScriptProperties();
   let ours = String(props.getProperty('IMP_OUR_BIZNO') || '').replace(/\D/g, '');
   const data = rows.slice(hi + 1).filter(function (r) { return String(r[c.appr] || '').trim(); });
@@ -366,7 +373,9 @@ function imp2_tax_(D, rows, fileName) {
     const supply = imp2_num_(r[c.supply]), vat = imp2_num_(r[c.vat]), total = c.total >= 0 ? imp2_num_(r[c.total]) : supply + vat;
     const name = String(r[sale ? c.bName : c.sName] || '').trim(), reg = imp2_bizno_(r[sale ? c.bReg : c.sReg]);
     const item = c.item >= 0 ? String(r[c.item] || '').trim() : '', d = imp2_date_(r[c.date]);
-    const cl = imp2_client_(D, name, reg, sale ? '매출' : '매입', item, d);
+    const g = function (i) { return i >= 0 ? String(r[i] || '').trim() : ''; };
+    const cl = imp2_client_(D, name, reg, sale ? '매출' : '매입', item, d,
+      sale ? { ceo: g(c.bCeo), addr: g(c.bAddr), email: g(c.bMail) } : { ceo: g(c.sCeo), addr: g(c.sAddr), email: g(c.sMail) });
     D.invoices.push(imp2_clean_({ id: imp2_id_(D, 'i'), kind: sale ? '매출' : '매입', doc: (cls && !/세금/.test(cls) && /계산서/.test(cls)) ? '계산서' : '세금계산서',
       date: d, client: cl ? cl.id : '', cname: name, desc: item, supply: supply, vat: vat, total: total, idno: reg, approval: appr, nts: true, auto: 1 }));
     added++;
