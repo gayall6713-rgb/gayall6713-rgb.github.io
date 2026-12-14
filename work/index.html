@@ -2413,6 +2413,7 @@ function cLook(){
   const side = sides.includes(Q.side) ? Q.side : (sides.length ? (/매입/.test(c.kind||'') && sides.includes('매입') ? '매입' : sides[0]) : (/매입/.test(c.kind||'') ? '매입' : '매출'));
   Q.side = side;
   const d = lookData(c, side), w = side==='매출' ? '입금' : '지급';
+  L.client = c.id; L.side = side;
   const vin = sumBy(d.vs.filter(v => v.type==='입금'),'amount'), vout = sumBy(d.vs.filter(v => v.type==='출금'),'amount');
   return `${LOOK_CSS}<datalist id="lookList">${db.clients.slice().sort(byName).map(x => `<option value="${esc(cLabel(x))}">`).join('')}</datalist>
   <div class="lk">
@@ -2504,21 +2505,29 @@ function lookXlsx(){
   const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, '거래처 조회');
   XLSX.writeFile(wb, `거래처현황_${c.name.replace(/[\\/:*?"<>|]/g,'')}_${today()}.xlsx`);
 }
+const CLP = {from:'', to:''};   // 거래처 원장 기간 (현금출납장과 따로) — 처음엔 거래 시작한 해 1월 1일 ~ 오늘
+const clPeriodBar = () => `<label class="qrow" style="gap:6px;align-items:center">기간 <input type="date" value="${CLP.from}" onchange="CLP.from=this.value;render()"> ~ <input type="date" value="${CLP.to}" onchange="CLP.to=this.value;render()"></label>
+  <button class="btn sm" onclick="CLP.from=mStart();CLP.to=today();render()">이번 달</button>
+  <button class="btn sm" onclick="CLP.from=today().slice(0,4)+'-01-01';CLP.to=today();render()">올해</button>
+  <button class="btn sm" onclick="CLP.from='2000-01-01';CLP.to=today();render()">전체</button>`;
 function cLedger(){
   if(!db.clients.length) return '<div class="empty">거래처가 없어요. [🏢 거래처 목록]에서 먼저 등록하세요.</div>';
   if(!L.client || (L.client!=='__all' && !find('clients',L.client))) L.client = '__all';
+  if(!CLP.from) CLP.from = (db.vouchers.concat(db.invoices).map(x => x.date||'').filter(Boolean).sort()[0] || today().slice(0,4)+'-01-01').slice(0,4)+'-01-01';
+  if(!CLP.to) CLP.to = today();
   if(L.client==='__all') return cLedgerAll();
+  Q.client = L.client;
   const kind = L.side, c = find('clients',L.client);
   const ev = ledgerEvents(L.client, kind);
-  const open = sumBy(ev.filter(e => e.date < L.from), e => e.up-e.down);
-  const rows = ev.filter(e => e.date >= L.from && e.date <= L.to);
+  const open = sumBy(ev.filter(e => e.date < CLP.from), e => e.up-e.down);
+  const rows = ev.filter(e => e.date >= CLP.from && e.date <= CLP.to);
   let bal = open; const R = rows.map(e => { bal += e.up-e.down; return Object.assign({bal}, e); });
   const up = sumBy(rows,'up'), down = sumBy(rows,'down');
   return `<div class="bar">
     <select id="cl_c" onchange="setV(L,'client',this)" style="font-weight:700"><option value="__all">📋 전체 거래처</option>${clientOpts().map(([a,b]) => `<option value="${a}"${a===L.client?' selected':''}>${esc(b)}</option>`).join('')}</select>
     <select id="cl_s" onchange="setV(L,'side',this)"><option value="매출"${kind==='매출'?' selected':''}>매출 (받을 돈)</option><option value="매입"${kind==='매입'?' selected':''}>매입 (줄 돈)</option></select>
-    ${periodBar()}<span class="grow"></span><button class="btn" onclick="window.print()">🖨️ 인쇄</button></div>
-  <div class="printhead"><h2>거래처 원장 — ${esc(c.name)} (${kind==='매출'?'매출':'매입'})</h2><p>${L.from} ~ ${L.to} · ${esc(db.company.name)}</p></div>
+    ${clPeriodBar()}<span class="grow"></span><button class="btn" onclick="window.print()">🖨️ 인쇄</button></div>
+  <div class="printhead"><h2>거래처 원장 — ${esc(c.name)} (${kind==='매출'?'매출':'매입'})</h2><p>${CLP.from} ~ ${CLP.to} · ${esc(db.company.name)}</p></div>
   <div class="cards">${card('전기 이월', wonc(open))}${card(kind==='매출'?'청구(발행)':'매입(발행)', won(up))}${card(kind==='매출'?'수금':'지급', won(down),'green')}${card(kind==='매출'?'받을 잔액':'줄 잔액', wonc(bal), bal>0?'red':'')}</div>
   ${tbl([
     {l:'날짜',f:r => esc(r.date||'')},{l:'내용',f:r => r.date===undefined ? '<b>전기 이월</b>' : esc(r.desc)},
@@ -2540,8 +2549,8 @@ function cLedgerAll(){
   const kind = L.side, mode = L.lmode || 'sum', onlyBal = !!L.onlyBal;
   const per = db.clients.map(c => {
     const ev = ledgerEvents(c.id, kind); if(!ev.length) return null;
-    const open = sumBy(ev.filter(e => e.date < L.from), e => e.up-e.down);
-    const rows = ev.filter(e => e.date >= L.from && e.date <= L.to);
+    const open = sumBy(ev.filter(e => e.date < CLP.from), e => e.up-e.down);
+    const rows = ev.filter(e => e.date >= CLP.from && e.date <= CLP.to);
     const up = sumBy(rows,'up'), down = sumBy(rows,'down');
     return {c, open, rows, up, down, bal: open + up - down};
   }).filter(x => x && (x.rows.length || x.open)).filter(x => !onlyBal || Math.abs(x.bal) > 0)
@@ -2573,8 +2582,8 @@ function cLedgerAll(){
     <select id="cl_s" onchange="setV(L,'side',this)"><option value="매출"${kind==='매출'?' selected':''}>매출 (받을 돈)</option><option value="매입"${kind==='매입'?' selected':''}>매입 (줄 돈)</option></select>
     <select onchange="L.lmode=this.value;render()"><option value="sum"${mode==='sum'?' selected':''}>거래처별 요약</option><option value="full"${mode==='full'?' selected':''}>전체 원장 (상세)</option></select>
     <label style="display:flex;align-items:center;gap:4px;font-size:14px"><input type="checkbox" ${onlyBal?'checked':''} onchange="L.onlyBal=this.checked;render()"> 잔액 있는 곳만</label>
-    ${periodBar()}<button class="btn sm" onclick="L.from=(db.invoices.map(i=>i.date).filter(Boolean).sort()[0]||'2026-01-01');L.to=today();render()">전체 기간</button><span class="grow"></span><button class="btn" onclick="window.print()">🖨️ 인쇄</button></div>
-  <div class="printhead"><h2>거래처 원장 — 전체 거래처 (${kind})</h2><p>${L.from} ~ ${L.to} · ${esc(db.company.name)}</p></div>
+    ${clPeriodBar()}<span class="grow"></span><button class="btn" onclick="window.print()">🖨️ 인쇄</button></div>
+  <div class="printhead"><h2>거래처 원장 — 전체 거래처 (${kind})</h2><p>${CLP.from} ~ ${CLP.to} · ${esc(db.company.name)}</p></div>
   <div class="cards">${card('거래처', per.length+'곳')}${card('전기 이월', wonc(T('open')))}${card(lb[0]+'(발행)', won(T('up')))}${card(lb[1], won(T('down')),'green')}${card(lb[2], wonc(T('bal')), T('bal')>0?'red':'')}</div>
   ${body}
   <p class="hint">거래처 이름이나 [원장 보기]를 누르면 그 거래처 원장만 볼 수 있어요. 잔액이 큰 순서로 나와요.</p>`;
