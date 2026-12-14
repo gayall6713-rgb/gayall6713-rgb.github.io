@@ -1344,6 +1344,12 @@ function walletVouchers(name){
 const mStart = () => today().slice(0,8)+'01';
 const QV = {date:today(), type:'출금', wallet:''};
 const VF = {month:today().slice(0,7), type:'', account:'', wallet:'', q:''};
+/* 거래처 칸: 목록에서 고르거나 직접 입력 — 등록된 이름이면 거래처로 연결, 아니면 이름만 저장 */
+const qvClientName = id => { const c = find('clients', id); return c ? c.name : ''; };
+function qvClientResolve(txt){ txt = (txt||'').trim(); if(!txt) return {client:'', cname:''};
+  const c = db.clients.find(x => x.name===txt) || db.clients.find(x => cLabel(x)===txt);
+  return c ? {client:c.id, cname:''} : {client:'', cname:txt}; }
+function vfSearch(){ VF.q = ($('#vf_q').value||'').trim(); render(); }
 const L = {from:mStart(), to:today(), wallet:'', account:'', client:'', side:'매출', mode:'일', day:today(), month:today().slice(0,7)};
 function setV(o, k, el){
   o[k] = el.value; const id = el.id, pos = el.selectionStart;
@@ -1406,9 +1412,10 @@ function vBook(){
 function bVouchers(){
   if(!QV.wallet || !db.wallets.some(w => w.name===QV.wallet)) QV.wallet = db.wallets[0].name;
   const accts = db.accounts.filter(a => a.type===QV.type);
-  const rows = db.vouchers.filter(v => (VF.month==='all' || (v.date||'').startsWith(VF.month)) && (!VF.type || v.type===VF.type)
+  const qn = VF.q.replace(/[,\s원]/g,'');
+  const rows = db.vouchers.filter(v => (VF.q || VF.month==='all' || (v.date||'').startsWith(VF.month)) && (!VF.type || v.type===VF.type)
     && (!VF.account || v.account===VF.account) && (!VF.wallet || v.wallet===VF.wallet)
-    && matchQ(VF.q, v.desc, v.account, cNm(v), sNm(v), v.memo)).sort((a,b) => byDateAsc(b,a));
+    && (matchQ(VF.q, v.desc, v.account, cNm(v), v.cname, sNm(v), v.memo, v.wallet, v.date) || (/^\d+$/.test(qn) && String(N(v.amount)).includes(qn)))).sort((a,b) => byDateAsc(b,a));
   const inS = sumBy(rows.filter(v => v.type==='입금'),'amount'), outS = sumBy(rows.filter(v => v.type==='출금'),'amount');
   return `<div class="panel noprint"><h3>⚡ 빠른 전표 입력 <small style="font-weight:400;color:#888">— 금액 칸에서 Enter를 누르면 바로 추가돼요. 전에 쓴 적요를 넣으면 계정과목이 자동으로 골라져요.</small></h3>
     <div class="qrow">
@@ -1416,12 +1423,13 @@ function bVouchers(){
       <label>구분<select id="qv_type" onchange="qvType(this.value)"><option${QV.type==='입금'?' selected':''}>입금</option><option${QV.type==='출금'?' selected':''}>출금</option></select></label>
       <label>계정과목<select id="qv_acct">${accts.map(a => `<option>${esc(a.name)}</option>`).join('')}</select></label>
       <label>결제수단<select id="qv_wallet" onchange="QV.wallet=this.value">${db.wallets.map(w => `<option${w.name===QV.wallet?' selected':''}>${esc(w.name)}</option>`).join('')}</select></label>
-      <label>거래처<select id="qv_client"><option value="">(없음)</option>${clientOpts().map(([a,b]) => `<option value="${a}">${esc(b)}</option>`).join('')}</select></label>
+      <label>거래처<input id="qv_client" list="qvClientList" placeholder="고르거나 직접 입력" autocomplete="off" onfocus="this.select()"></label>
       <label>현장<select id="qv_site"><option value="">(없음)</option>${siteOpts().map(([a,b]) => `<option value="${a}">${esc(b)}</option>`).join('')}</select></label>
       <label class="grow2">적요<input id="qv_desc" placeholder="예: 현장 점심 식대" list="descList" onchange="qvGuess(this.value)"></label>
       <label>금액<input id="qv_amt" inputmode="numeric" style="text-align:right;width:140px" oninput="fmtNum(this)" onkeydown="if(event.key==='Enter')quickAdd()"></label>
       <button class="btn pri big" onclick="quickAdd()">➕ 추가</button>
     </div>
+    <datalist id="qvClientList">${[...new Set(db.clients.map(c => c.name))].sort((a,b) => a.localeCompare(b,'ko')).map(n => `<option value="${esc(n)}">`).join('')}</datalist>
     <datalist id="descList">${[...new Set(db.rules.map(r => r.kw))].slice(0,300).map(k => `<option value="${esc(k)}">`).join('')}</datalist>
   </div>
   <div class="bar">
@@ -1430,16 +1438,18 @@ function bVouchers(){
     <select id="vf_t" onchange="setV(VF,'type',this)"><option value="">입금·출금</option><option${VF.type==='입금'?' selected':''}>입금</option><option${VF.type==='출금'?' selected':''}>출금</option></select>
     <select id="vf_a" onchange="setV(VF,'account',this)"><option value="">모든 계정</option>${db.accounts.map(a => `<option${VF.account===a.name?' selected':''}>${esc(a.name)}</option>`).join('')}</select>
     <select id="vf_w" onchange="setV(VF,'wallet',this)"><option value="">모든 결제수단</option>${db.wallets.map(w => `<option${VF.wallet===w.name?' selected':''}>${esc(w.name)}</option>`).join('')}</select>
-    <input class="search" id="vf_q" placeholder="🔍 적요, 거래처, 현장" value="${esc(VF.q)}" oninput="setV(VF,'q',this)">
+    <input class="search" id="vf_q" placeholder="적요·거래처·현장·금액·메모" value="${esc(VF.q)}" onkeydown="if(event.key==='Enter')vfSearch()">
+    <button class="btn pri" onclick="vfSearch()">🔍 검색</button>${VF.q ? `<button class="btn" onclick="VF.q='';render()">✕ 검색 지우기</button>` : ''}
     <span class="grow"></span><button class="btn" onclick="edit('vouchers')">상세 입력</button>
   </div>
+  ${VF.q ? `<div style="background:#fff;border-left:4px solid #c62828;padding:6px 12px;margin:6px 0 10px;font-weight:700;color:#c62828">🔍 '${esc(VF.q)}' 검색 결과 ${rows.length}건 (전체 기간) &nbsp;|&nbsp; 입금 ${won(inS)} &nbsp;|&nbsp; 출금 ${won(outS)}</div>` : ''}
   ${tbl([
     {l:'날짜',f:v => esc(v.date)},{l:'구분',f:v => typeTag(v.type)},{l:'계정과목',f:v => esc(v.account)},
     {l:'거래처',f:v => esc(cNm(v))},{l:'현장',f:v => esc(sNm(v))},{l:'적요',f:v => esc(v.desc)},
     {l:'입금',n:1,f:v => v.type==='입금'?won(v.amount):''},{l:'출금',n:1,f:v => v.type==='출금'?won(v.amount):''},
     {l:'결제수단',f:v => esc(v.wallet)},
     {l:'',a:1,f:v => `<button class="btn sm" onclick="edit('vouchers','${v.id}')">수정</button><button class="btn sm red" onclick="del('vouchers','${v.id}')">삭제</button>`}
-  ], rows, '이 기간에 전표가 없어요. 위 빠른 입력 칸에 적어 보세요.', rows.length?['합계','','','','','',won(inS),won(outS),'차액 '+wonc(inS-outS),'']:null)}
+  ], rows, VF.q ? '검색된 전표가 없어요.' : '이 기간에 전표가 없어요. 위 빠른 입력 칸에 적어 보세요.', rows.length?['합계','','','','','',won(inS),won(outS),'차액 '+wonc(inS-outS),'']:null)}
   <p class="hint">'외상대 수금·지급' 계정에 거래처를 넣으면 그 거래처의 세금계산서 미수금·미지급금에서 빠지게 할 수 있어요. 전표를 나중에 지워도 세금계산서 결제 기록은 그대로 남으니, 그때는 세금계산서에서 결제액을 고쳐 주세요.</p>`;
 }
 function qvType(t){
@@ -1448,15 +1458,15 @@ function qvType(t){
   $('#qv_desc').value = keep.d; $('#qv_amt').value = keep.a; $('#qv_client').value = keep.c; $('#qv_site').value = keep.s;
 }
 function qvGuess(desc){
-  const r = findRule(desc); if(!r) { const c = guessClient(desc); if(c) $('#qv_client').value = c; return; }
+  const r = findRule(desc); if(!r) { const c = guessClient(desc); if(c && !$('#qv_client').value) $('#qv_client').value = qvClientName(c); return; }
   if(r.type !== QV.type) qvType(r.type);
-  $('#qv_acct').value = r.account; if(r.client) $('#qv_client').value = r.client;
+  $('#qv_acct').value = r.account; if(r.client && !$('#qv_client').value) $('#qv_client').value = qvClientName(r.client);
 }
 function quickAdd(){
   const amount = N($('#qv_amt').value);
   if(amount<=0){ toast('금액을 입력해 주세요'); $('#qv_amt').focus(); return; }
   const v = {id:uid(), ts:Date.now(), date:$('#qv_date').value||today(), type:QV.type, account:$('#qv_acct').value, wallet:$('#qv_wallet').value,
-    client:$('#qv_client').value, site:$('#qv_site').value, desc:$('#qv_desc').value.trim(), amount};
+    ...qvClientResolve($('#qv_client').value), site:$('#qv_site').value, desc:$('#qv_desc').value.trim(), amount};
   if(!v.account){ toast('계정과목을 골라 주세요'); return; }
   QV.date = v.date; QV.wallet = v.wallet;
   db.vouchers.push(v); learnRule(v.desc, v.type, v.account, v.client); payHook(v, true);
