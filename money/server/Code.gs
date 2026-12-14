@@ -4,10 +4,13 @@
  * - 배포: 웹 앱 / 실행: 나 / 액세스: 모든 사용자  — 비밀번호가 맞아야만 자료에 접근
  * - 자료: 내 구글 드라이브 '우리집 자금관리' 폴더의 우리집자금관리_data.json
  * - 백업: 같은 폴더의 '백업' 폴더에 하루 한 번 사본 (최근 60개 보관)
+ * - 자료 넣는 곳: 통장·카드별 폴더에 엑셀을 넣으면 프로그램을 열 때 자동 입력 → '처리 완료' / '확인 필요' 폴더로 옮김
  */
 const FOLDER_NAME = '우리집 자금관리';
 const FILE_NAME = '우리집자금관리_data.json';
 const KEEP_BACKUPS = 60;
+const INBOX_NAME = '자료 넣는 곳', DONE_NAME = '처리 완료', CHECK_NAME = '확인 필요';
+const INBOX_MAX_FILES = 20, INBOX_MAX_BYTES = 15 * 1024 * 1024;
 
 function doGet() {
   return HtmlService.createHtmlOutput('<p style="font-family:sans-serif">우리집 자금관리 서버입니다. 프로그램은 <a href="https://gayall6713-rgb.github.io/money/" target="_top">여기</a>에서 여세요.</p>');
@@ -67,10 +70,54 @@ function doPost(e) {
         return out_({ ok: true, rev: rev });
       } finally { lock.releaseLock(); }
     }
+    case 'inbox': return out_(inbox_(req.accounts || []));
+    case 'inboxDone': {
+      const ib = sub_(folder_(), INBOX_NAME), done = sub_(ib, DONE_NAME), chk = sub_(ib, CHECK_NAME);
+      (req.done || []).forEach(function (d) {
+        try { const f = DriveApp.getFileById(d.id); f.moveTo(d.ok ? done : chk); f.setDescription((d.ok ? '완료: ' : '확인 필요: ') + String(d.msg || '').slice(0, 400)); } catch (e) {}
+      });
+      return out_({ ok: true });
+    }
   }
   return out_({ ok: false, error: '허용되지 않은 기능입니다.' });
 }
 
+function sub_(parent, name) {
+  const it = parent.getFoldersByName(name);
+  return it.hasNext() ? it.next() : parent.createFolder(name);
+}
+/** '자료 넣는 곳' 폴더: 통장·카드별 폴더를 맞추고, 새 파일을 프로그램에 넘김 (읽기는 프로그램이 함) */
+function inbox_(accounts) {
+  const ib = sub_(folder_(), INBOX_NAME), done = sub_(ib, DONE_NAME), chk = sub_(ib, CHECK_NAME);
+  const skip = {}; skip[done.getId()] = 1; skip[chk.getId()] = 1;
+  const byAcc = {}, it = ib.getFolders();
+  while (it.hasNext()) { const f = it.next(), d = f.getDescription() || ''; if (d.indexOf('acc:') === 0) byAcc[d.slice(4)] = f; }
+  accounts.forEach(function (a) {
+    const name = String(a.label || '').replace(/[\/\\:*?"<>|]/g, ' ').trim().slice(0, 80);
+    if (!a.id || !name) return;
+    const f = byAcc[a.id];
+    if (!f) { const nf = ib.createFolder(name); nf.setDescription('acc:' + a.id); byAcc[a.id] = nf; }
+    else if (f.getName() !== name) f.setName(name);
+  });
+  const files = []; let bytes = 0;
+  (function walk(folder, path, accId) {
+    const fs = folder.getFiles();
+    while (fs.hasNext() && files.length < INBOX_MAX_FILES) {
+      const f = fs.next(), mime = f.getMimeType(), o = { id: f.getId(), name: f.getName(), path: path, accId: accId || '' };
+      if (mime === MimeType.GOOGLE_SHEETS) o.err = '구글 시트 파일은 읽지 못합니다 — 엑셀(.xlsx)로 내려받아 넣어 주세요';
+      else if (!/\.(xlsx|xls|xlsm|csv|txt)$/i.test(o.name) && !/excel|spreadsheet|csv|text\/plain/.test(mime)) o.err = '엑셀·CSV 파일이 아닙니다';
+      else { const sz = f.getSize(); if (bytes + sz > INBOX_MAX_BYTES && files.length) break; bytes += sz; o.b64 = Utilities.base64Encode(f.getBlob().getBytes()); }
+      files.push(o);
+    }
+    const subs = folder.getFolders();
+    while (subs.hasNext() && files.length < INBOX_MAX_FILES) {
+      const sf = subs.next(); if (skip[sf.getId()]) continue;
+      const d = sf.getDescription() || '';
+      walk(sf, path ? path + '/' + sf.getName() : sf.getName(), accId || (d.indexOf('acc:') === 0 ? d.slice(4) : ''));
+    }
+  })(ib, '', '');
+  return { ok: true, folder: ib.getUrl(), files: files };
+}
 function folder_() {
   const it = DriveApp.getFoldersByName(FOLDER_NAME);
   return it.hasNext() ? it.next() : DriveApp.createFolder(FOLDER_NAME);
