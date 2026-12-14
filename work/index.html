@@ -855,6 +855,24 @@ async function htxFill(inp){
   for(const f of files){
     const wb = XLSX.read(await f.arrayBuffer(), {type:'array'});
     const A = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], {header:1, raw:false, defval:''});
+    // ① 홈택스 '거래처 목록' 파일 (거래처등록번호·거래처상호·대표자명·업태·종목·이메일…)
+    const ph = A.findIndex(r => r.some(x => String(x).replace(/\s/g,'')==='거래처등록번호') && r.some(x => String(x).replace(/\s/g,'')==='거래처상호'));
+    if(ph >= 0){
+      const H = A[ph].map(x => String(x).replace(/\s/g,'')), col = k => H.indexOf(k);
+      const m = {bizno:col('거래처등록번호'), name:col('거래처상호'), ceo:col('대표자명'), addr:col('사업자주소'), btype:col('업태'), bizItem:col('종목'), manager:col('성명'), tel:col('휴대전화번호'), tel2:col('전화번호'), email:col('이메일주소'), memo:col('비고'), since:col('등록일자')};
+      A.slice(ph+1).forEach(r => {
+        const g = k => m[k] >= 0 ? String(r[m[k]]||'').trim() : '';
+        const info = {bizno:bizFmt(g('bizno')), name:g('name'), ceo:g('ceo'), addr:g('addr'), btype:g('btype'), bizItem:g('bizItem'), manager:g('manager'), tel:g('tel') || g('tel2'), email:g('email')};
+        if(!info.name && !bizD(info.bizno)) return; rows++;
+        const d = bizD(info.bizno);
+        let c = (d.length===10 && db.clients.find(x => bizD(x.bizno)===d)) || (db.clients.filter(x => x.name===info.name).length===1 ? db.clients.find(x => x.name===info.name) : null);
+        if(!c){ const sd = g('since').replace(/\D/g,''); c = {id:uid(), name:info.name, kind:'매출처(발주처)', since: sd.length===8 ? sd.slice(0,4)+'-'+sd.slice(4,6)+'-'+sd.slice(6) : '', memo:'홈택스 거래처 목록으로 자동 등록'}; db.clients.push(c); created++; }
+        let ch = 0; ['bizno','ceo','addr','btype','bizItem','manager','tel','email'].forEach(k => { if(info[k] && !/^email@email\.com$/i.test(info[k]) && !String(c[k]||'').trim()){ c[k] = info[k]; ch++; } });
+        if(ch){ filled += ch; touched.add(c.id); }
+      });
+      continue;
+    }
+    // ② 홈택스 '전자세금계산서 목록' 파일
     const hi = A.findIndex(r => r.some(x => String(x).trim()==='승인번호') && r.some(x => /등록번호/.test(x)));
     if(hi < 0){ bad.push(f.name); continue; }
     const H = A[hi].map(x => String(x).replace(/\s/g,''));
@@ -882,10 +900,10 @@ async function htxFill(inp){
     });
   }
   if(created || filled) save(); render();
-  modal('🏛️ 홈택스 파일로 거래처 정보 채우기', `<p>읽은 세금계산서 <b>${rows}건</b> · 정보를 채운 거래처 <b>${touched.size}곳</b> (칸 ${filled}개) · 새로 등록한 거래처 <b>${created}곳</b></p>
-    <p class="hint">대표자명·주소·이메일·사업자번호 중 <b>비어 있던 칸만</b> 채웠어요. 이미 적힌 내용은 바꾸지 않아요. 업태·종목·개업일은 홈택스 목록 파일에 없어서 사업자등록증으로 채워야 해요.</p>
-    ${bad.length ? `<p style="color:#c62828">읽지 못한 파일: ${bad.map(esc).join(', ')} (홈택스 '전자세금계산서 목록' 엑셀인지 확인해 주세요)</p>` : ''}
-    ${touched.size ? tbl([{l:'거래처',f:c => esc(c.name)},{l:'사업자번호',f:c => esc(c.bizno||'')},{l:'대표자',f:c => esc(c.ceo||'')},{l:'이메일',f:c => esc(c.email||'')},{l:'주소',f:c => esc(c.addr||'')}], [...touched].map(id => find('clients', id)).filter(Boolean)) : ''}`, null, true);
+  modal('🏛️ 홈택스 파일로 거래처 정보 채우기', `<p>읽은 자료 <b>${rows}줄</b> · 정보를 채운 거래처 <b>${touched.size}곳</b> (칸 ${filled}개) · 새로 등록한 거래처 <b>${created}곳</b></p>
+    <p class="hint">사업자번호·대표자·주소·이메일 (거래처 목록 파일이면 업태·종목·담당자·연락처까지) 중 <b>비어 있던 칸만</b> 채웠어요. 이미 적힌 내용은 바꾸지 않아요.</p>
+    ${bad.length ? `<p style="color:#c62828">읽지 못한 파일: ${bad.map(esc).join(', ')} (홈택스 '전자세금계산서 목록' 또는 '거래처 목록' 엑셀인지 확인해 주세요)</p>` : ''}
+    ${touched.size ? tbl([{l:'거래처',f:c => esc(c.name)},{l:'사업자번호',f:c => esc(c.bizno||'')},{l:'대표자',f:c => esc(c.ceo||'')},{l:'업태',f:c => esc(c.btype||'')},{l:'종목',f:c => esc(c.bizItem||'')},{l:'이메일',f:c => esc(c.email||'')},{l:'주소',f:c => esc(c.addr||'')}], [...touched].map(id => find('clients', id)).filter(Boolean)) : ''}`, null, true);
 }
 function vClientList(){
   const all = db.clients.map(c => { const r = {c}; CL_COLS.forEach(col => r[col.k] = col.v(c)); return r; });
@@ -915,7 +933,7 @@ function vClientList(){
   <div class="bar">${searchBox('거래처명, 사업자번호, 대표자, 품목, 이메일, 주소, 메모')}
     ${nf?`<button class="btn" onclick="CL.f={};render()">필터 지우기 (${nf})</button>`:''}
     <span class="hint" style="margin:0">머리글 ▾ 로 필터, 머리글 글자를 누르면 정렬돼요.</span>
-    <span class="grow"></span><button class="btn big" onclick="document.getElementById('htxFile').click()" title="홈택스 매입·매출 전자세금계산서 목록 엑셀(여러 개 가능)">🏛️ 홈택스 파일로 거래처 정보 채우기</button>
+    <span class="grow"></span><button class="btn big" onclick="document.getElementById('htxFile').click()" title="홈택스 거래처 목록 또는 매입·매출 전자세금계산서 목록 엑셀 (여러 개 가능)">🏛️ 홈택스 파일로 거래처 정보 채우기</button>
     <input type="file" id="htxFile" accept=".xls,.xlsx,.csv" multiple style="display:none" onchange="htxFill(this)">
     <button class="btn pri big" onclick="edit('clients')">➕ 새 거래처</button></div>
   <div style="background:#fff;border-left:4px solid #1e3a6e;padding:6px 12px;margin:6px 0 10px;font-weight:700">🏢 ${rows.length}곳 ${rows.length!==all.length?`(전체 ${all.length}곳)`:''} &nbsp;|&nbsp; <span class="neg">미수금 ${won(sumBy(rows.filter(r => r.ar>0),'ar'))}</span> &nbsp;|&nbsp; <span style="color:#b45309">미지급금 ${won(sumBy(rows.filter(r => r.ap>0),'ap'))}</span></div>
