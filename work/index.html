@@ -1327,6 +1327,18 @@ function ensureDefaults(){
 }
 const byDateAsc = (a,b) => (a.date||'').localeCompare(b.date||'') || (a.ts||0)-(b.ts||0);
 const signed = v => v.type==='입금' ? N(v.amount) : -N(v.amount);
+/* 통장에서 낸 카드값(계정 '카드대금…' 출금)을 카드 쪽 '입금(상환)'으로 자동 반영 — 따로 전표를 넣지 않아도 카드 잔액이 맞춰짐 */
+const isCardPay = v => v.type==='출금' && /^카드대금/.test(v.account||'') && v.wallet!=='법인카드' && v.src!=='법인카드';
+function walletVouchers(name){
+  const w = db.wallets.find(x => x.name===name);
+  const own = db.vouchers.filter(v => v.wallet===name);
+  if(!w || w.kind!=='카드') return own;
+  const firstCard = (db.wallets.find(x => x.kind==='카드')||{}).name;
+  const manual = new Set(own.filter(v => v.type==='입금' && /^카드대금/.test(v.account||'')).map(v => v.date+'|'+N(v.amount)));
+  const mirror = db.vouchers.filter(v => isCardPay(v) && (v.card ? v.card===name : name===firstCard) && !manual.has(v.date+'|'+N(v.amount)))
+    .map(v => Object.assign({}, v, {id:v.id+'~상환', type:'입금', wallet:name, account:'카드대금 상환', desc:`카드값 결제 (${v.wallet}에서 출금)`, mirror:1}));
+  return own.concat(mirror);
+}
 const mStart = () => today().slice(0,8)+'01';
 const QV = {date:today(), type:'출금', wallet:''};
 const VF = {month:today().slice(0,7), type:'', account:'', wallet:'', q:''};
@@ -1454,7 +1466,7 @@ function quickAdd(){
 function bCashbook(){
   if(!L.wallet || !db.wallets.some(w => w.name===L.wallet)) L.wallet = db.wallets[0].name;
   const w = db.wallets.find(x => x.name===L.wallet);
-  const all = db.vouchers.filter(v => v.wallet===L.wallet).sort(byDateAsc);
+  const all = walletVouchers(L.wallet).sort(byDateAsc);
   const open = N(w.open) + sumBy(all.filter(v => v.date < L.from), signed);
   const rows = all.filter(v => v.date >= L.from && v.date <= L.to);
   let bal = open; const R = rows.map(v => { bal += signed(v); return {v, bal}; });
@@ -1470,7 +1482,7 @@ function bCashbook(){
     {l:'입금',n:1,f:r => r.v && r.v.type==='입금' ? won(r.v.amount) : ''},{l:'출금',n:1,f:r => r.v && r.v.type==='출금' ? won(r.v.amount) : ''},
     {l:'잔액',n:1,f:r => `<b>${wonc(r.bal)}</b>`}
   ], [{v:null, bal:open}, ...R], '', ['합계','','','',won(inS),won(outS),wonc(bal)])}
-  ${w.kind==='카드' ? '<p class="hint">카드는 쓴 금액이 출금으로 쌓여서 잔액이 마이너스(갚을 카드값)로 보여요. 카드값을 통장에서 낼 때는 통장에 [카드대금 결제] 출금, 카드에 같은 금액 입금 전표를 넣으면 0원으로 맞춰져요.</p>' : ''}`;
+  ${w.kind==='카드' ? '<p class="hint">카드는 쓴 금액이 출금으로 쌓여서 잔액이 마이너스(갚을 카드값)로 보여요. 통장에서 [카드대금] 계정으로 출금한 카드값은 여기에 '카드대금 상환' 입금으로 자동으로 들어와요 (따로 입력하지 않아도 돼요).</p>' : ''}`;
 }
 
 /* ----- 계정별 원장 ----- */
@@ -1505,8 +1517,9 @@ function bDaily(){
   const group = type => { const m = {}; rows.filter(v => v.type===type).forEach(v => { m[v.account] = (m[v.account]||{n:0,a:0}); m[v.account].n++; m[v.account].a += N(v.amount); }); return Object.entries(m).map(([k,x]) => ({k, n:x.n, a:x.a})).sort((a,b) => b.a-a.a); };
   const gi = group('입금'), go_ = group('출금');
   const inS = sumBy(gi,'a'), outS = sumBy(go_,'a');
-  const wl = db.wallets.map(w => { const vs = db.vouchers.filter(v => v.wallet===w.name); const open = N(w.open)+sumBy(vs.filter(v => v.date < startKey), signed); const p = rows.filter(v => v.wallet===w.name); const i = sumBy(p.filter(v => v.type==='입금'),'amount'), o = sumBy(p.filter(v => v.type==='출금'),'amount'); return {w, open, i, o, close:open+i-o}; });
-  const openAll = sumBy(wl,'open');
+  const inRange = v => isDay ? v.date===L.day : (v.date||'').startsWith(L.month);
+  const wl = db.wallets.map(w => { const vs = walletVouchers(w.name); const open = N(w.open)+sumBy(vs.filter(v => v.date < startKey), signed); const p = vs.filter(inRange); const i = sumBy(p.filter(v => v.type==='입금'),'amount'), o = sumBy(p.filter(v => v.type==='출금'),'amount'); return {w, open, i, o, close:open+i-o}; });
+  const openAll = sumBy(wl,'open'), wIn = sumBy(wl,'i'), wOut = sumBy(wl,'o');
   const label = isDay ? L.day : L.month.replace('-','년 ')+'월';
   const gcols = [{l:'계정과목',f:x => esc(x.k)},{l:'건수',n:1,f:x => x.n},{l:'금액',n:1,f:x => won(x.a)}];
   return `<div class="bar">
@@ -1514,12 +1527,12 @@ function bDaily(){
     ${isDay ? `<input type="date" id="dl_d" value="${L.day}" onchange="setV(L,'day',this)">` : `<input type="month" id="dl_m" value="${L.month}" onchange="setV(L,'month',this)">`}
     <span class="grow"></span><button class="btn" onclick="window.print()">🖨️ 인쇄</button></div>
   <div class="printhead"><h2>${isDay?'일계표':'월계표'} — ${label}</h2><p>${esc(db.company.name)}</p></div>
-  <div class="cards">${card(isDay?'전일 이월':'전월 이월', wonc(openAll))}${card('입금', won(inS),'green')}${card('출금', won(outS),'orange')}${card(isDay?'금일 잔액':'월말 잔액', wonc(openAll+inS-outS))}</div>
+  <div class="cards">${card(isDay?'전일 이월':'전월 이월', wonc(openAll))}${card('입금', won(inS),'green')}${card('출금', won(outS),'orange')}${card(isDay?'금일 잔액':'월말 잔액', wonc(openAll+wIn-wOut))}</div>
   <div class="two">
     <section class="panel"><h3>입금</h3>${tbl(gcols, gi, '입금 없음', gi.length?['합계','',won(inS)]:null)}</section>
     <section class="panel"><h3>출금</h3>${tbl(gcols, go_, '출금 없음', go_.length?['합계','',won(outS)]:null)}</section>
   </div>
-  <section class="panel"><h3>결제수단별 잔액</h3>${tbl([{l:'현금·통장·카드',f:x => esc(x.w.name)+' <small style="color:#888">'+esc(x.w.kind)+'</small>'},{l:'이월',n:1,f:x => wonc(x.open)},{l:'입금',n:1,f:x => won(x.i)},{l:'출금',n:1,f:x => won(x.o)},{l:'잔액',n:1,f:x => `<b>${wonc(x.close)}</b>`}], wl, '', ['합계',wonc(openAll),won(inS),won(outS),wonc(openAll+inS-outS)])}</section>`;
+  <section class="panel"><h3>결제수단별 잔액</h3>${tbl([{l:'현금·통장·카드',f:x => esc(x.w.name)+' <small style="color:#888">'+esc(x.w.kind)+'</small>'},{l:'이월',n:1,f:x => wonc(x.open)},{l:'입금',n:1,f:x => won(x.i)},{l:'출금',n:1,f:x => won(x.o)},{l:'잔액',n:1,f:x => `<b>${wonc(x.close)}</b>`}], wl, '', ['합계',wonc(openAll),won(wIn),won(wOut),wonc(openAll+wIn-wOut)])}<p class="hint">카드 줄의 입금에는 통장에서 낸 카드값(카드대금 상환)이 자동으로 들어가요. 합계는 통장에서 카드로 옮겨진 돈이라 양쪽에 같이 잡혀요.</p></section>`;
 }
 
 /* ----- 계정·통장 설정 ----- */
@@ -1535,7 +1548,7 @@ function bSetup(){
     <button class="btn" onclick="editCompany()">✏️ 회사 정보 수정</button></section>
   <section class="panel"><h3>💳 현금·통장·카드</h3>
     ${tbl([{l:'이름',f:w => esc(w.name)},{l:'종류',f:w => esc(w.kind)},{l:'시작 잔액',n:1,f:w => won(w.open)},
-      {l:'현재 잔액',n:1,f:w => wonc(N(w.open)+sumBy(db.vouchers.filter(v => v.wallet===w.name), signed))},{l:'메모',f:w => esc(w.memo)},
+      {l:'현재 잔액',n:1,f:w => wonc(N(w.open)+sumBy(walletVouchers(w.name), signed))},{l:'메모',f:w => esc(w.memo)},
       {l:'',a:1,f:w => { const i = db.wallets.indexOf(w); return `<button class="btn sm" onclick="editWallet(${i})">수정</button>${db.wallets.length>1?`<button class="btn sm red" onclick="delWallet(${i})">삭제</button>`:''}`; }}], db.wallets)}
     <div class="bar" style="margin-top:10px"><button class="btn pri" onclick="editWallet(-1)">➕ 통장·카드 추가</button></div></section>
   <div class="two">${['입금','출금'].map(t => `<section class="panel"><h3>${t} 계정과목</h3>
@@ -1882,7 +1895,7 @@ function rSet(k, el){ RQ[k] = el.value; render(); }
 function rpTxt(k, ph, w){ return `<input type="text" value="${esc(RQ[k])}" placeholder="${ph}" style="${w?'width:'+w+'px':''}" onchange="rSet('${k}',this)">`; }
 function rpYear(){ const ys = [...new Set([String(new Date().getFullYear()), ...db.vouchers.map(v => (v.date||'').slice(0,4))].filter(Boolean))].sort().reverse();
   return `<label>기준 연도<select onchange="rSet('year',this)">${ys.map(y => `<option${y===RQ.year?' selected':''}>${y}</option>`).join('')}</select></label>`; }
-function walletBal(name){ const w = db.wallets.find(x => x.name===name); return N(w && w.open) + sumBy(db.vouchers.filter(v => v.wallet===name), v => v.type==='입금' ? N(v.amount) : -N(v.amount)); }
+function walletBal(name){ const w = db.wallets.find(x => x.name===name); return N(w && w.open) + sumBy(walletVouchers(name), signed); }
 function arApRows(){
   const by = {};
   db.invoices.forEach(i => { const k = (i.client||i.cname)+'|'+i.kind; const r = by[k] || (by[k] = {name:cNm(i), kind:i.kind, client:i.client, billed:0, paid:0});
