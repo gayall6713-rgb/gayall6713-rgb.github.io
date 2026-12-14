@@ -686,7 +686,7 @@ function render(){
    · 칸을 누르면 전체 목록이 뜨고, 글자를 치면 그 글자가 들어간 것만 추려짐
    · 거래처·현장 입력 창에서는 목록에 없는 이름도 그대로 저장됨 (이름만) */
 let comboN = 0;
-function comboAll(root){ if(!root) return; root.querySelectorAll('select:not([data-combo]):not([data-nocombo])').forEach(sel => { if(sel.options.length >= 8) comboMake(sel); }); }
+function comboAll(root){ if(!root) return; root.querySelectorAll('select:not([data-combo]):not([data-nocombo])').forEach(sel => { if(sel.options.length >= 8 && !sel.closest('th, thead, td, .hf, [data-nocombo]') && getComputedStyle(sel).opacity !== '0') comboMake(sel); }); }
 function comboText(sel){ const o = sel.options[sel.selectedIndex]; return o && o.value!=='' ? o.text : (sel.dataset.freetxt || ''); }
 function comboMake(sel){
   sel.dataset.combo = '1';
