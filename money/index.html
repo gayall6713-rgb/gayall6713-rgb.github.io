@@ -151,6 +151,7 @@ footer{color:var(--muted);font-size:13px;text-align:center;padding:10px}
       <label class="grow2">계정 이름<input name="name" placeholder="예: 신랑 급여통장"></label>
       <label>기관<input name="inst" placeholder="예: 국민은행"></label>
       <label>끝 4자리<input name="last4" maxlength="4" style="width:90px" placeholder="1234"></label>
+      <label title="통장만 전체 번호 저장 (카드는 끝 4자리만)">통장 번호<input name="acctNo" style="width:170px" placeholder="통장만 · 예: 123456-01-123456"></label>
       <label>종류<select name="type"><option>은행</option><option>신용카드</option><option>체크카드</option><option>현금영수증</option><option>모임통장</option><option>캐피탈</option><option>기타</option></select></label>
       <label>명의<select name="owner" class="ownerSel"></select></label>
       <label>카드 결제일<input name="payDay" type="number" min="1" max="31" style="width:100px" placeholder="카드만"></label>
@@ -302,7 +303,7 @@ footer{color:var(--muted);font-size:13px;text-align:center;padding:10px}
       <label>잔액 기준일<input id="gStartDate" type="date"></label>
     </div>
     <div class="qrow">
-      <label class="grow2">회원 (한 줄에 한 명: 이름, 입금자명, 월회비) <textarea id="gMembers" rows="3" style="width:100%;background:var(--sheet-yellow);border:1px solid #e6d58a;border-radius:4px" placeholder="신랑, 홍길동, 1000000&#10;나, 김영희, 1000000"></textarea></label>
+      <label class="grow2">회원 (한 줄에 한 명: 이름, 입금자명, 월회비 — 입금자명이 여럿이면 / 로 구분: 김영희/영희엄마) <textarea id="gMembers" rows="3" style="width:100%;background:var(--sheet-yellow);border:1px solid #e6d58a;border-radius:4px" placeholder="신랑, 홍길동, 1000000&#10;나, 김영희, 1000000"></textarea></label>
     </div>
     <div class="qrow"><button class="btn pri" onclick="grpSave()">저장</button><button class="btn" onclick="grpReset()">새로 입력</button>
       <span class="hint">입금자명은 통장 거래내역에 찍히는 이름입니다. 회비는 이 이름으로 들어온 입금을 찾아 자동 체크합니다.</span></div>
@@ -314,6 +315,12 @@ footer{color:var(--muted);font-size:13px;text-align:center;padding:10px}
     <div class="panel"><h3>■ 모임 지출 (분류별)</h3><div class="tw"><table id="grpCatTable"></table></div></div>
     <div class="panel"><h3>■ 월별 입출금·잔액</h3><div class="tw"><table id="grpMonTable"></table></div></div>
   </div>
+  <div class="panel" id="grpRep"><h3>■ 회비 납부 보고서</h3>
+    <div class="qrow"><label>시작 월<input type="month" id="grFrom" onchange="renderGrp()"></label><label>끝 월<input type="month" id="grTo" onchange="renderGrp()"></label>
+      <button class="btn green noexp" onclick="grpKakao()">📋 카톡용 글 복사</button><span class="hint">PDF·이미지는 화면 위 내보내기 버튼으로 저장하세요.</span></div>
+    <div class="cards" id="grRepKpis"></div><div class="tw"><table id="grRepTable"></table></div>
+    <h3 style="margin-top:14px">■ 누가 보냈는지 모르는 입금</h3><p class="hint">입금자 이름이 회원 이름과 다르게 찍힌 입금입니다. 회원을 골라 [연결]하면 그 이름을 기억해서 다음부터 자동으로 맞춥니다.</p>
+    <div class="tw" style="max-height:300px"><table id="grUnknown"></table></div></div>
   <div class="panel"><h3>■ 모임통장 거래내역</h3><div class="tw"><table id="grpTxTable"></table></div></div>
 </section>
 
@@ -478,8 +485,13 @@ $('#whoSel').onchange=()=>localStorage.setItem('hh_who',$('#whoSel').value);
 const FORM={lnk:{list:'links',box:'#lnkForm'},acc:{list:'accounts',box:'#accForm'},rec:{list:'recurring',box:'#recForm'},debt:{list:'debts',box:'#debtForm'}};
 const NUMS=['payDay','cardEst','amount','day','cycle','principal','balance','rate','monthly','active'];
 let editing={acc:null,rec:null,debt:null,lnk:null};
+function accFix(o){const dig=String(o.acctNo||'').replace(/\D/g,'');
+  if(/카드/.test(o.type)){if(dig.length>=4)o.last4=dig.slice(-4);if(o.acctNo)toast('카드 번호는 안전을 위해 끝 4자리만 저장합니다');o.acctNo=''}
+  else if(dig.length>=4)o.last4=dig.slice(-4);
+  if(o.last4)o.last4=String(o.last4).replace(/\D/g,'').slice(-4)}
 function saveForm(k){const f=FORM[k],o={};
   $$(f.box+' [name]').forEach(el=>{o[el.name]=NUMS.includes(el.name)?(el.value===''?null:Number(el.value)):el.value.trim()});
+  if(k==='acc')accFix(o);
   if(!o.name){alert('이름을 입력해 주세요');return}
   const L=D[f.list];
   if(editing[k])Object.assign(L.find(x=>x.id===editing[k]),o);else{o.id=uid();L.push(o)}
@@ -532,13 +544,16 @@ function renderDash(){
 }
 
 /* ============ 통장·카드 ============ */
+const shownNo=new Set();
+const maskNo=n=>{let seen=0;const total=(String(n).match(/\d/g)||[]).length;return String(n).replace(/\d/g,d=>{seen++;return seen<=3||seen>total-3?d:'*'})};
+const accNoCell=a=>a.acctNo?`<span class="accno" data-mask="${esc(maskNo(a.acctNo))}">${esc(shownNo.has(a.id)?a.acctNo:maskNo(a.acctNo))}</span> <button class="btn sm noexp" title="번호 보기/가리기" onclick="shownNo.has('${a.id}')?shownNo.delete('${a.id}'):shownNo.add('${a.id}');renderAcc()">👁</button> <button class="btn sm noexp" title="번호 복사" onclick="navigator.clipboard.writeText('${esc(a.acctNo)}').then(()=>toast('통장 번호를 복사했습니다'))">📋</button>`:(a.last4?`<span style="color:var(--muted)">****${esc(a.last4)}</span>`:'-');
 function renderAcc(){
   const insts=[...new Set(D.accounts.map(a=>a.inst||'(기관 없음)'))].sort();
   $('#accMatrix').innerHTML=`<thead><tr><th>명의</th>${insts.map(i=>`<th>${esc(i)}</th>`).join('')}<th class="r">합계</th></tr></thead><tbody>`+
     (D.accounts.length?D.owners.map(o=>{const mine=D.accounts.filter(a=>a.owner===o);return`<tr><td><b>${ownerDot(o)}</b></td>${insts.map(i=>{const xs=mine.filter(a=>(a.inst||'(기관 없음)')===i);return`<td>${xs.map(a=>`<span class="tag ${/카드/.test(a.type)?'t-orange':'t-blue'}" style="margin:1px">${esc(a.type)}${a.last4?' '+esc(a.last4):''}</span>`).join(' ')||'<span style="color:#ccc">-</span>'}</td>`}).join('')}<td class="r">${mine.length}개</td></tr>`}).join(''):'<tr><td class="empty">통장·카드를 먼저 등록하세요.</td></tr>')+'</tbody>';
-  let h=`<thead><tr><th>명의</th><th>이름</th><th>기관</th><th>끝 4자리</th><th>종류</th><th class="r">결제일</th><th class="r">예상 결제액</th><th class="r">자동이체</th><th class="r">거래 건수</th><th>메모</th><th></th></tr></thead><tbody>`;
+  let h=`<thead><tr><th>명의</th><th>이름</th><th>기관</th><th>번호</th><th>종류</th><th class="r">결제일</th><th class="r">예상 결제액</th><th class="r">자동이체</th><th class="r">거래 건수</th><th>메모</th><th></th></tr></thead><tbody>`;
   for(const o of D.owners){const mine=sortedAcc().filter(a=>a.owner===o);if(!mine.length)continue;
-    h+=mine.map(a=>`<tr><td>${ownerDot(a.owner)}</td><td><b>${esc(a.name)}</b></td><td>${esc(a.inst)}</td><td>${esc(a.last4||'-')}</td><td><span class="tag ${/카드/.test(a.type)?'t-orange':'t-blue'}">${esc(a.type)}</span></td><td class="r">${a.payDay?a.payDay+'일':'-'}</td><td class="r">${a.cardEst?won(a.cardEst):'-'}</td><td class="r">${D.recurring.filter(r=>r.accountId===a.id).length}</td><td class="r">${D.tx.filter(t=>t.accountId===a.id).length}</td><td style="color:var(--muted)">${esc(a.memo)}${(D.links||[]).filter(l=>l.accountId===a.id).map(l=>` <a class="link" href="${esc(l.url)}" target="_blank" rel="noopener">🔗${esc(l.name)}</a>`).join('')}</td>${actBtns('acc',a.id)}</tr>`).join('');
+    h+=mine.map(a=>`<tr><td>${ownerDot(a.owner)}</td><td><b>${esc(a.name)}</b></td><td>${esc(a.inst)}</td><td style="white-space:nowrap">${accNoCell(a)}</td><td><span class="tag ${/카드/.test(a.type)?'t-orange':'t-blue'}">${esc(a.type)}</span></td><td class="r">${a.payDay?a.payDay+'일':'-'}</td><td class="r">${a.cardEst?won(a.cardEst):'-'}</td><td class="r">${D.recurring.filter(r=>r.accountId===a.id).length}</td><td class="r">${D.tx.filter(t=>t.accountId===a.id).length}</td><td style="color:var(--muted)">${esc(a.memo)}${(D.links||[]).filter(l=>l.accountId===a.id).map(l=>` <a class="link" href="${esc(l.url)}" target="_blank" rel="noopener">🔗${esc(l.name)}</a>`).join('')}</td>${actBtns('acc',a.id)}</tr>`).join('');
     h+=`<tr class="total"><td colspan="6">${esc(o)} · 통장 ${mine.filter(a=>!/카드/.test(a.type)).length}개, 카드 ${mine.filter(a=>/카드/.test(a.type)).length}개</td><td class="r">${won(mine.reduce((s,a)=>s+(a.cardEst||0),0))}</td><td colspan="4"></td></tr>`;}
   if(!D.accounts.length)h+='<tr><td colspan="11" class="empty">통장·카드를 먼저 등록하세요. 같은 카드사라도 신랑·나 카드를 따로 등록하고 끝 4자리를 넣어 주세요.</td></tr>';
   $('#accTable').innerHTML=h+'</tbody>';
@@ -1189,6 +1204,42 @@ function pvaAddItem(i){const u=window._un[i],y=$('#pvaYear').value,P=D.plans[y],
 
 /* ============ 모임통장 ============ */
 let gEditing=null;
+const payerHit=(mem,desc)=>String(mem.payer||mem.name).split('/').map(nsp).filter(Boolean).some(p=>nsp(desc).includes(p));
+let grRep=null;
+function renderGrpReport(g,all){
+  const now=new Date(),cur=nowYM();
+  if(!$('#grFrom').value||$('#grFrom').dataset.g!==g.id){$('#grFrom').value=cur.slice(0,4)+'-01';$('#grTo').value=cur;$('#grFrom').dataset.g=g.id}
+  const F=$('#grFrom').value,T=$('#grTo').value,startYM=g.startDate?addM(g.startDate.slice(0,7),+g.startDate.slice(8,10)>=25?1:0):'';
+  const months=[];for(let m=F;m<=T;m=addM(m,1))months.push(m);
+  const inR=all.filter(t=>ym(t.date)>=F&&ym(t.date)<=T),ins=inR.filter(t=>t.type==='수입'),outs=inR.filter(t=>t.type==='지출');
+  const today=now.toISOString().slice(0,10),due=m=>(!startYM||m>=startYM)&&(m<cur||(m===cur&&(!g.day||now.getDate()>=g.day)));
+  const rows=g.members.map(mem=>{const dueM=months.filter(due),need=mem.fee*dueM.length,mine=ins.filter(t=>payerHit(mem,t.desc)),got=mine.reduce((s,t)=>s+t.amount,0);
+    const byM=Object.fromEntries(months.map(m=>[m,mine.filter(t=>ym(t.date)===m).reduce((s,t)=>s+t.amount,0)]));
+    // 미납 달: 낸 돈을 오래된 달부터 채워 나감 (몰아서 낸 경우도 인정)
+    // 달마다 낸 돈을 보고, 다른 달에 더 낸 돈(미리 낸 돈)이 있으면 빠진 달을 앞에서부터 채움
+    let extra=months.reduce((s,m)=>s+(due(m)?Math.max(0,byM[m]-mem.fee):byM[m]),0);const unpaid=[];
+    dueM.forEach(m=>{const lack=mem.fee-Math.min(byM[m],mem.fee);if(!lack)return;if(extra>=lack){extra-=lack;return}extra=0;unpaid.push(m)});
+    return{mem,need,got,short:Math.max(0,need-got),over:Math.max(0,got-need),unpaid,n:mine.length}});
+  const matched=new Set();ins.forEach(t=>{if(g.members.some(mem=>payerHit(mem,t.desc)))matched.add(t.id)});
+  const unknown=ins.filter(t=>!matched.has(t.id));
+  const balEnd=g.startBal+all.filter(t=>(!g.startDate||t.date>g.startDate)&&ym(t.date)<=T).reduce((s,t)=>s+(t.type==='수입'?t.amount:-t.amount),0);
+  const sIn=ins.reduce((s,t)=>s+t.amount,0),sOut=outs.reduce((s,t)=>s+t.amount,0),short=rows.reduce((s,r)=>s+r.short,0);
+  grRep={g,F,T,rows,sIn,sOut,balEnd,unknown,short};
+  $('#grRepKpis').innerHTML=card('기간',`${F.replace('-','.')}~${T.replace('-','.')}`,months.length+'개월')+card('들어온 돈',won(sIn),ins.length+'건')+card('나간 돈',won(sOut),outs.length+'건','red')+card(`잔액 (${T.replace('-','.')}말)`,won(balEnd))+card('미납 합계',won(short),rows.filter(r=>r.short).length+'명',short?'red':'');
+  const lab=m=>+m.slice(5,7)+'월';
+  $('#grRepTable').innerHTML=`<thead><tr><th>회원</th><th class="r">월 회비</th><th class="r">낼 돈</th><th class="r">낸 돈</th><th class="r">미납</th><th>미납한 달</th><th class="r">더 낸 돈</th><th>상태</th></tr></thead><tbody>`+
+    rows.map(r=>`<tr><td><b>${esc(r.mem.name)}</b> <span class="hint">${esc(r.mem.payer||'')}</span></td><td class="r">${won(r.mem.fee)}</td><td class="r">${won(r.need)}</td><td class="r"><b>${won(r.got)}</b> <span class="hint">${r.n}건</span></td><td class="r" style="${r.short?'color:var(--red);font-weight:800':''}">${r.short?won(r.short):'-'}</td><td style="${r.unpaid.length?'color:var(--red)':''}">${r.unpaid.map(lab).join(', ')||'-'}</td><td class="r" style="color:var(--green)">${r.over?won(r.over):'-'}</td><td>${r.short?'<span class="tag t-red">미납</span>':'<span class="tag t-green">완납</span>'}</td></tr>`).join('')+
+    `<tr class="total"><td>합계 (${rows.length}명)</td><td></td><td class="r">${won(rows.reduce((s,r)=>s+r.need,0))}</td><td class="r">${won(rows.reduce((s,r)=>s+r.got,0))}</td><td class="r">${won(short)}</td><td></td><td class="r">${won(rows.reduce((s,r)=>s+r.over,0))}</td><td></td></tr></tbody>`;
+  const memOpts=g.members.map((m,i)=>`<option value="${i}">${esc(m.name)}</option>`).join('');
+  $('#grUnknown').innerHTML=unknown.length?`<thead><tr><th>날짜</th><th>입금자(내용)</th><th class="r">금액</th><th>누구?</th></tr></thead><tbody>`+unknown.map((t,i)=>`<tr><td>${t.date}</td><td>${esc(t.desc)}</td><td class="r">${won(t.amount)}</td><td class="acts" style="text-align:left"><select id="gu${i}"><option value="">회원 선택…</option>${memOpts}</select> <button class="btn sm pri" onclick="grpLink(${i})">연결</button></td></tr>`).join('')+'</tbody>':'<tr><td class="empty">모든 입금이 회원과 맞춰졌습니다 👍</td></tr>';
+}
+function grpLink(i){const t=grRep.unknown[i],mi=$('#gu'+i).value;if(mi===''){alert('회원을 골라 주세요');return}const mem=grRep.g.members[+mi];
+  const name=t.desc.trim();mem.payer=[...String(mem.payer||mem.name).split('/').map(x=>x.trim()).filter(Boolean),name].join('/');persist();renderGrp();toast(`'${name}' 입금을 ${mem.name}님으로 기억합니다`)}
+function grpKakao(){const R=grRep;if(!R)return;const f=m=>m.slice(0,4)+'.'+m.slice(5,7);
+  const lines=[`[${R.g.name}] ${f(R.F)}~${f(R.T)} 회비 현황`,''];
+  R.rows.forEach(r=>lines.push(r.short?`❗ ${r.mem.name}: ${won(r.got)}원 냄 / 미납 ${won(r.short)}원 (${r.unpaid.map(m=>+m.slice(5,7)+'월').join(', ')})`:`✅ ${r.mem.name}: ${won(r.got)}원 완납${r.over?` (+${won(r.over)}원 더 냄)`:''}`));
+  lines.push('',`들어온 돈 ${won(R.sIn)}원 · 나간 돈 ${won(R.sOut)}원`,`잔액 ${won(R.balEnd)}원 (${f(R.T)}월 말)`);if(R.short)lines.push(`미납 합계 ${won(R.short)}원`);
+  const txt=lines.join('\n');navigator.clipboard.writeText(txt).then(()=>toast('카톡에 붙여 넣을 글을 복사했습니다'),()=>{openModal(`<div class="mhead"><h2>카톡용 글</h2><button class="x" onclick="closeModal()">✕</button></div><div class="mbody"><textarea style="width:100%;height:300px">${esc(txt)}</textarea></div>`)})}
 function grpSave(){
   const name=$('#gName').value.trim(),accountId=$('#gAcc').value,fee=+$('#gFee').value||0;
   if(!name||!accountId){alert('모임 이름과 연결 통장을 정해 주세요');return}
@@ -1214,7 +1265,7 @@ function renderGrp(){
   const after=t=>!g.startDate||t.date>g.startDate,bal=g.startBal+all.filter(after).reduce((s,t)=>s+(t.type==='수입'?t.amount:-t.amount),0);
   const yt=all.filter(t=>t.date.startsWith(y)),inY=yt.filter(t=>t.type==='수입').reduce((s,t)=>s+t.amount,0),outY=yt.filter(t=>t.type==='지출').reduce((s,t)=>s+t.amount,0);
   const startM=g.startDate&&g.startDate.startsWith(y)?+g.startDate.slice(5,7):1;
-  const paid=(mem,m)=>yt.filter(t=>t.type==='수입'&&+t.date.slice(5,7)===m+1&&nsp(t.desc).includes(nsp(mem.payer))).reduce((s,t)=>s+t.amount,0);
+  const paid=(mem,m)=>yt.filter(t=>t.type==='수입'&&+t.date.slice(5,7)===m+1&&payerHit(mem,t.desc)).reduce((s,t)=>s+t.amount,0);
   let unpaid=0;const grid=g.members.map(mem=>{const cells=MON.map(m=>{const p=paid(mem,m),due=m+1<=lastM&&m+1>=startM&&mem.fee>0;if(due&&p<mem.fee)unpaid+=mem.fee-p;return{p,due}});return{mem,cells}});
   $('#grpKpis').innerHTML=card('현재 잔액 (추정)',won(bal),g.startDate?`${esc(g.startDate)} 잔액 ${won(g.startBal)}부터 계산`:'시작 잔액을 넣으면 정확해집니다')+card(y+'년 들어온 돈',won(inY))+card(y+'년 나간 돈',won(outY),'','red')+card('회비 미납',won(unpaid),lastM?`${lastM}월까지`:'',unpaid?'red':'')+card('회원',g.members.length+'명','월 회비 합 '+won(g.members.reduce((s,m)=>s+m.fee,0)));
   $('#grpFeeTable').innerHTML=`<thead><tr><th>회원</th><th>입금자명</th><th class="r">월 회비</th>${MON.map(m=>`<th class="r">${m+1}월</th>`).join('')}<th class="r">낸 돈</th><th class="r">미납</th></tr></thead><tbody>`+
@@ -1226,6 +1277,7 @@ function renderGrp(){
   let run=g.startBal+all.filter(t=>after(t)&&t.date<y).reduce((s,t)=>s+(t.type==='수입'?t.amount:-t.amount),0);
   $('#grpMonTable').innerHTML=`<thead><tr><th>월</th><th class="r">들어온 돈</th><th class="r">나간 돈</th><th class="r">월말 잔액</th></tr></thead><tbody>`+MON.map(m=>{const ts=yt.filter(t=>+t.date.slice(5,7)===m+1),i=ts.filter(t=>t.type==='수입').reduce((s,t)=>s+t.amount,0),o=ts.filter(t=>t.type==='지출').reduce((s,t)=>s+t.amount,0);
     run+=ts.filter(after).reduce((s,t)=>s+(t.type==='수입'?t.amount:-t.amount),0);return`<tr><td>${m+1}월</td><td class="r">${i?won(i):'-'}</td><td class="r">${o?won(o):'-'}</td><td class="r"><b>${ts.length||m<lastM?won(run):'-'}</b></td></tr>`}).join('')+'</tbody>';
+  renderGrpReport(g,all);
   $('#grpTxTable').innerHTML=`<thead><tr><th>날짜</th><th>내용</th><th>분류</th><th class="r">입금</th><th class="r">출금</th></tr></thead><tbody>`+[...yt].reverse().slice(0,300).map(t=>`<tr><td>${t.date}</td><td>${esc(t.desc)}</td><td>${esc(t.category)}</td><td class="r" style="color:var(--green)">${t.type==='수입'?won(t.amount):''}</td><td class="r">${t.type==='지출'?won(t.amount):''}</td></tr>`).join('')+'</tbody>';
 }
 
@@ -1307,6 +1359,7 @@ function exportClone(sec){ // 입력칸·버튼을 글자로 바꾼 복사본
   const srcIn=sec.querySelectorAll('input,select,textarea'),clIn=cl.querySelectorAll('input,select,textarea');
   clIn.forEach((el,i)=>{const s=srcIn[i];let v='';if(el.tagName==='SELECT')v=s.selectedOptions[0]?s.selectedOptions[0].text:'';else if(el.type==='checkbox')v=s.checked?'✓':'';else if(el.type==='file')v='';else v=s.value;
     if(el.type==='number'&&v!=='')v=won(+v);const sp=document.createElement('span');sp.textContent=v;sp.style.whiteSpace='nowrap';if(el.type==='number'){sp.style.display='block';sp.style.textAlign='right';if(+s.value<0)sp.style.color='#c62828'}el.replaceWith(sp)});
+  cl.querySelectorAll('.accno').forEach(e=>e.textContent=e.dataset.mask);
   cl.querySelectorAll('.acts,.noexp,button').forEach(e=>e.remove());cl.querySelectorAll('canvas').forEach((c,i)=>{const s=sec.querySelectorAll('canvas')[i];const img=document.createElement('img');img.src=s.toDataURL('image/png');img.style.width='100%';img.style.height='100%';c.replaceWith(img)});
   cl.querySelectorAll('.tw').forEach(t=>{t.style.maxHeight='none';t.style.overflow='visible'});
   return cl;}
