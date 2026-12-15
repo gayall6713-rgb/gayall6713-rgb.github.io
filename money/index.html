@@ -506,7 +506,7 @@ function saveForm(k){const f=FORM[k],o={};
   if(k==='acc')accFix(o);
   if(!o.name){alert('이름을 입력해 주세요');return}
   const L=D[f.list];
-  if(editing[k])Object.assign(L.find(x=>x.id===editing[k]),o);else{o.id=uid();L.push(o)}
+  if(editing[k]){const it=L.find(x=>x.id===editing[k]);if(k==='acc'&&it.owner!==o.owner&&D.tx.some(t=>t.accountId===it.id)&&confirm(`이 계정의 거래 ${D.tx.filter(t=>t.accountId===it.id).length}건도 명의를 '${o.owner}'(으)로 바꿀까요?`))D.tx.forEach(t=>{if(t.accountId===it.id)t.owner=o.owner});Object.assign(it,o)}else{o.id=uid();L.push(o)}
   resetForm(k);persist();renderAll();toast('저장했습니다');}
 function resetForm(k){editing[k]=null;$$(FORM[k].box+' [name]').forEach(el=>{if(el.tagName==='SELECT')el.selectedIndex=0;else el.value=''})}
 function editItem(k,id){const it=D[FORM[k].list].find(x=>x.id===id);editing[k]=id;
@@ -637,6 +637,32 @@ function impOpen(){impQ=[];impCur=null;impDone=[];impPend=[];
   dr.ondragover=e=>{e.preventDefault();dr.classList.add('over')};dr.ondragleave=()=>dr.classList.remove('over');
   dr.ondrop=e=>{e.preventDefault();dr.classList.remove('over');impAdd([...e.dataTransfer.files])};
 }
+/* --- 카드사 파일: 카드사·카드별 계정을 [통장·카드]에 자동으로 만들기 --- */
+const KR_INST=[[/현대/,'현대'],[/삼성/,'삼성'],[/국민|KB/i,'국민'],[/신한/,'신한'],[/롯데/,'롯데'],[/하나/,'하나'],[/우리/,'우리'],[/농협|NH/i,'농협'],[/비씨|BC/i,'BC'],[/씨티/,'씨티'],[/카카오/,'카카오'],[/토스/,'토스']];
+function detectCardInst(name,rows,mp){let t=String(name);EN_INST.forEach(([re,k])=>{if(re.test(t))t+=' '+k});
+  if(mp&&mp.cC>=0)t+=' '+rows.slice(mp.hr+1,mp.hr+40).map(r=>String(r[mp.cC])).join(' ');
+  for(const[re,k] of KR_INST)if(re.test(t))return k;return''}
+const otherOwner=o=>o===D.owners[0]?D.owners[1]:o===D.owners[1]?D.owners[0]:o;
+function autoCards(it){
+  const isCard=/카드|card/i.test(it.name)||(it.rows[it.mp.hr]||[]).some(c=>/가맹점|승인|이용카드|카드번호/.test(hx(c)));
+  if(!isCard||it.g.cash||!it.mapOk||it.mp.cI>=0&&!/카드|card/i.test(it.name))return false;
+  const inst=detectCardInst(it.name,it.rows,it.mp);if(!inst)return false;
+  const instName=inst+'카드',me=it.g.own||localStorage.getItem('hh_who')||D.owners[1];D.cardMap=D.cardMap||{};const made=[];
+  const findOrMake=(owner,label,l4,type)=>{let a=(l4&&D.accounts.find(x=>x.last4===l4&&instShort(x.inst)===inst))||D.accounts.find(x=>x.owner===owner&&instShort(x.inst)===inst&&nsp(x.name).includes(nsp(label)));
+    if(!a){const same=D.accounts.filter(x=>x.owner===owner&&instShort(x.inst)===inst&&/카드/.test(x.type));const mapped=new Set(Object.values(D.cardMap));if(same.length===1&&!mapped.has(same[0].id))a=same[0]}
+    if(!a){a={id:uid(),name:`${owner} ${label}`.replace(/\s+/g,' ').trim(),inst:instName,type,owner,last4:l4||'',memo:'카드 내역서에서 자동으로 만듦'};D.accounts.push(a);made.push(a)}
+    else if(l4&&!a.last4)a.last4=l4;return a};
+  const famCol=(it.rows[it.mp.hr]||[]).findIndex(c=>/본인.?가족/.test(hx(c)));
+  if(it.mp.cC>=0){const seen=new Map();
+    it.rows.slice(it.mp.hr+1).forEach(r=>{if(!parseDate(r[it.mp.cD]))return;if(it.mp.cX>=0&&/취소/.test(String(r[it.mp.cX]))&&!/정상|승인거래/.test(String(r[it.mp.cX])))return;const raw=String(r[it.mp.cC]).trim(),v=raw.replace(/\s/g,'');if(!v||seen.has(v))return;seen.set(v,famCol>=0?String(r[famCol]):raw)});
+    for(const[v,famTxt] of seen){if(D.cardMap[v]&&D.accounts.some(a=>a.id===D.cardMap[v]))continue;
+      const fam=/가족/.test(famTxt),owner=fam?otherOwner(me):me,l4=(v.match(/(\d{4})\D*$/)||[])[1]||'';
+      let label=v.replace(/^(본인|가족)/,'').replace(/[\d*\-]{6,}/g,'').replace(/KB국민|국민|현대|삼성|신한|롯데|하나|우리|카드$/g,'').trim();
+      label=(label?`${instName} ${label}`:instName)+(l4&&!label?` ${l4}`:'');
+      const a=findOrMake(owner,label,l4,/체크/.test(v)?'체크카드':'신용카드');D.cardMap[v]=a.id}
+    it.cardOk=true;it.acc='';}
+  else{const a=findOrMake(me,instName,'', '신용카드');it.acc=a.id}
+  it.made=made;fillSelects();return true}
 function cashAcc(own){own=own||D.owners[1];let a=D.accounts.find(x=>x.type==='현금영수증'&&x.owner===own);
   if(!a){a={id:uid(),name:`${own} 현금영수증`,inst:'홈택스',type:'현금영수증',owner:own,memo:'현금영수증 파일에서 자동으로 만듦'};D.accounts.push(a)}return a}
 async function impAdd(files){
@@ -646,7 +672,8 @@ async function impAdd(files){
     it.mapOk=it.mp.cD>=0&&it.mp.cO>=0;
     if(it.g.cash&&!it.g.acc)it.cashOwn=it.g.own||D.owners[1];
     it.acc=it.g.acc?it.g.acc.id:'';
-    if(it.mapOk&&it.mp.cC>=0){const vals=[...new Set(it.rows.slice(it.mp.hr+1).filter(r=>parseDate(r[it.mp.cD])).map(r=>String(r[it.mp.cC]).replace(/\s/g,'')).filter(Boolean))];
+    if(!it.acc&&!it.cashOwn)autoCards(it);
+    if(it.mapOk&&it.mp.cC>=0&&!it.cardOk){const vals=[...new Set(it.rows.slice(it.mp.hr+1).filter(r=>parseDate(r[it.mp.cD])).map(r=>String(r[it.mp.cC]).replace(/\s/g,'')).filter(Boolean))];
       it.cards=vals;it.cardOk=vals.length&&vals.every(v=>(D.cardMap||{})[v]||D.accounts.some(a=>a.last4&&v.includes(a.last4)));if(!it.cardOk)it.mp={...it.mp,cC:-1}}
     it.why=!it.mapOk?'날짜·금액 칸을 못 찾음':(!it.acc&&!it.cashOwn&&it.mp.cC<0)?(it.g.multi?'어느 계정인지 골라 주세요':'계정을 골라 주세요'):'';
     if(!it.why&&$('#impAuto').checked)impRun(it);else impPend.push(it)}
@@ -655,6 +682,7 @@ function impRun(it){
   if(!it.acc&&it.cashOwn)it.acc=cashAcc(it.cashOwn).id;
   if(it.acc&&it.cards&&!it.cardOk&&it.cards.length===1){D.cardMap=D.cardMap||{};D.cardMap[it.cards[0]]=it.acc} // 다음부터 이 카드 이름은 이 계정으로
   const a=D.accounts.find(x=>x.id===it.acc),r=importRows(it.rows,it.mp,it.acc||'',a?a.owner:(it.g.own||D.owners[0]));
+  if(it.made&&it.made.length)impDone.push(`💳 [통장·카드]에 새로 만든 카드: ${it.made.map(a=>esc(accLabel(a))).join(', ')}`);
   impDone.push(`✅ <b>${esc(it.name)}</b> → ${esc(a?accLabel(a):(r.split?'카드번호·이용자별로 나눠 넣음':'계정 없음'))} : <b>${r.add}건</b> 추가${r.upd?`, 이름 채움 ${r.upd}건`:''}${r.dup?`, 중복 ${r.dup}건 건너뜀`:''}${r.cancel?`, 취소 ${r.cancel}건 뺌`:''}${r.split?` (카드별 ${r.split}건 구분)`:''}`);
   return r}
 function impFinish(){const xn=linkTransfers(),cd=markCashDup();D.tx.sort((a,b)=>b.date.localeCompare(a.date));persist();
