@@ -817,7 +817,7 @@ function renderTx(){
   const L=filteredTx(),sp=L.filter(x=>x.type==='지출').reduce((s,x)=>s+x.amount,0),inc=L.filter(x=>x.type==='수입').reduce((s,x)=>s+x.amount,0);
   $('#txKpis').innerHTML=card('조회 건수',won(L.length))+card('지출 합계',won(sp),'','red')+card('수입 합계',won(inc));
   txSel=new Set([...txSel].filter(id=>L.some(x=>x.id===id)));
-  const catOpts=[...cats(),'수입',XFER];
+  const catOpts=[...cats(),'수입','잡이익',XFER];
   $('#txBulk').innerHTML=txSel.size?`<b>${txSel.size}건 선택</b>
     <select id="bkCat"><option value="">분류 그대로</option>${catOpts.map(c=>`<option>${esc(c)}</option>`).join('')}</select>
     <select id="bkOwn"><option value="">명의 그대로</option>${D.owners.map(o=>`<option>${esc(o)}</option>`).join('')}</select>
@@ -835,7 +835,7 @@ function txBulkApply(){const c=$('#bkCat').value,o=$('#bkOwn').value,a=$('#bkAcc
   D.tx.forEach(t=>{if(!txSel.has(t.id))return;if(c)t.category=c;if(o)t.owner=o;if(a)t.accountId=a});toast(txSel.size+'건을 바꿨습니다');txSel.clear();persist();renderTx()}
 function txBulkDel(){if(!confirm(txSel.size+'건을 삭제할까요?'))return;D.tx=D.tx.filter(t=>!txSel.has(t.id));toast('삭제했습니다');txSel.clear();persist();renderTx()}
 function txEdit(id){const t=id?D.tx.find(x=>x.id===id):{date:new Date().toISOString().slice(0,10),desc:'',amount:'',type:'지출',category:'기타',owner:localStorage.getItem('hh_who')||D.owners[0],accountId:'',memo:''};
-  const catOpts=[...cats(),'수입',XFER];
+  const catOpts=[...cats(),'수입','잡이익',XFER];
   openModal(`<div class="mhead"><h2>${id?'✏️ 거래 수정':'➕ 거래 직접 입력'}</h2><button class="x" onclick="closeModal()">✕</button></div><div class="mbody">
    <div class="qrow"><label>날짜<input type="date" id="teDate" value="${esc(t.date)}"></label><label>구분<select id="teType"><option${t.type==='지출'?' selected':''}>지출</option><option${t.type==='수입'?' selected':''}>수입</option></select></label>
     <label>금액<input type="number" id="teAmt" value="${t.amount}" style="width:150px"></label></div>
@@ -847,7 +847,7 @@ function txEdit(id){const t=id?D.tx.find(x=>x.id===id):{date:new Date().toISOStr
   </div><div class="mfoot">${id?`<button class="btn red" style="margin-right:auto" onclick="closeModal();delTx('${id}')">삭제</button>`:''}<button class="btn" onclick="closeModal()">취소</button><button class="btn pri" onclick="txSave('${id||''}')">저장</button></div>`);}
 function txSave(id){const amt=+$('#teAmt').value,desc=$('#teDesc').value.trim(),date=$('#teDate').value;
   if(!date||!(amt>0)){alert('날짜와 금액(0보다 큰 수)을 넣어 주세요');return}
-  const o={date,type:$('#teType').value,amount:amt,desc:desc||'(내용 없음)',category:$('#teType').value==='수입'&&$('#teCat').value!==XFER?'수입':$('#teCat').value,owner:$('#teOwn').value,accountId:$('#teAcc').value,memo:$('#teMemo').value.trim()};
+  const o={date,type:$('#teType').value,amount:amt,desc:desc||'(내용 없음)',category:$('#teType').value==='수입'&&![XFER,'잡이익'].includes($('#teCat').value)?'수입':$('#teCat').value,owner:$('#teOwn').value,accountId:$('#teAcc').value,memo:$('#teMemo').value.trim()};
   if(id)Object.assign(D.tx.find(x=>x.id===id),o);else{D.tx.push({id:uid(),manual:true,...o})}
   D.tx.sort((a,b)=>b.date.localeCompare(a.date));persist();closeModal();renderAll();toast(id?'수정했습니다':'추가했습니다')}
 function setCat(id,c){const t=D.tx.find(x=>x.id===id);t.category=c;
@@ -1241,19 +1241,28 @@ function renderGrpReport(g,all){
     const adv=months.filter(m=>!due(m)).reduce((s,m)=>s+byM[m],0);
     return{mem,need,got,short,over:extra+adv,adv,unpaid,n:mine.length}});
   const matched=new Set();ins.forEach(t=>{if(g.members.some(mem=>payerHit(mem,t.desc)))matched.add(t.id)});
-  const unknown=ins.filter(t=>!matched.has(t.id)&&t.desc!=='은행이자'&&t.category!==XFER);
+  const isOther=t=>t.category==='잡이익'||(g.others||[]).includes(nsp(t.desc));
+  const others=ins.filter(t=>!matched.has(t.id)&&isOther(t)),unknown=ins.filter(t=>!matched.has(t.id)&&t.desc!=='은행이자'&&t.category!==XFER&&!isOther(t));
   const balEnd=g.startBal+all.filter(t=>(!g.startDate||t.date>g.startDate)&&ym(t.date)<=T).reduce((s,t)=>s+(t.type==='수입'?t.amount:-t.amount),0);
-  const sIn=ins.reduce((s,t)=>s+t.amount,0),sOut=outs.reduce((s,t)=>s+t.amount,0),short=rows.reduce((s,r)=>s+r.short,0);
-  grRep={g,F,T,rows,sIn,sOut,balEnd,unknown,short};
-  $('#grRepKpis').innerHTML=card('기간',`${F.replace('-','.')}~${T.replace('-','.')}`,months.length+'개월')+card('들어온 돈',won(sIn),ins.length+'건')+card('나간 돈',won(sOut),outs.length+'건','red')+card(`잔액 (${T.replace('-','.')}말)`,won(balEnd))+card('미납 합계',won(short),rows.filter(r=>r.short).length+'명',short?'red':'');
+  const sOther=others.reduce((s,t)=>s+t.amount,0)+ins.filter(t=>t.desc==='은행이자').reduce((s,t)=>s+t.amount,0),sIn=ins.reduce((s,t)=>s+t.amount,0),sOut=outs.reduce((s,t)=>s+t.amount,0),short=rows.reduce((s,r)=>s+r.short,0);
+  grRep={g,F,T,rows,sIn,sOut,balEnd,unknown,short,sOther};
+  $('#grRepKpis').innerHTML=card('기간',`${F.replace('-','.')}~${T.replace('-','.')}`,months.length+'개월')+card('들어온 돈',won(sIn),`회비 ${won(sIn-sOther)} · 이자·잡이익 ${won(sOther)}`)+card('나간 돈',won(sOut),outs.length+'건','red')+card(`잔액 (${T.replace('-','.')}말)`,won(balEnd))+card('미납 합계',won(short),rows.filter(r=>r.short).length+'명',short?'red':'');
   const lab=m=>+m.slice(5,7)+'월';
   $('#grRepTable').innerHTML=`<thead><tr><th>회원</th><th class="r">월 회비</th><th class="r">낼 돈</th><th class="r">낸 돈</th><th class="r">미납</th><th>미납한 달</th><th class="r">더·미리 낸 돈</th><th>상태</th></tr></thead><tbody>`+
     rows.map(r=>`<tr><td><b>${esc(r.mem.name)}</b> <span class="hint">${esc(r.mem.payer||'')}</span></td><td class="r">${won(r.mem.fee)}</td><td class="r">${won(r.need)}</td><td class="r"><b>${won(r.got)}</b> <span class="hint">${r.n}건</span></td><td class="r" style="${r.short?'color:var(--red);font-weight:800':''}">${r.short?won(r.short):'-'}</td><td style="${r.unpaid.length?'color:var(--red)':''}">${r.unpaid.map(lab).join(', ')||'-'}</td><td class="r" style="color:var(--green)">${r.over?won(r.over):'-'}</td><td>${r.short?'<span class="tag t-red">미납</span>':'<span class="tag t-green">완납</span>'}</td></tr>`).join('')+
     `<tr class="total"><td>합계 (${rows.length}명)</td><td></td><td class="r">${won(rows.reduce((s,r)=>s+r.need,0))}</td><td class="r">${won(rows.reduce((s,r)=>s+r.got,0))}</td><td class="r">${won(short)}</td><td></td><td class="r">${won(rows.reduce((s,r)=>s+r.over,0))}</td><td></td></tr></tbody>`;
   const memOpts=g.members.map((m,i)=>`<option value="${i}">${esc(m.name)}</option>`).join('');
-  $('#grUnknown').innerHTML=unknown.length?`<thead><tr><th>날짜</th><th>입금자(내용)</th><th class="r">금액</th><th>누구?</th></tr></thead><tbody>`+unknown.map((t,i)=>`<tr><td>${t.date}</td><td>${esc(t.desc)}</td><td class="r">${won(t.amount)}</td><td class="acts" style="text-align:left"><select id="gu${i}"><option value="">회원 선택…</option>${g.members.map((m,k)=>`<option value="${k}"${nsp(t.desc).includes(nsp(m.name).slice(-2))?' selected':''}>${esc(m.name)}</option>`).join('')}</select> <button class="btn sm pri" onclick="grpLink(${i})">연결</button></td></tr>`).join('')+'</tbody>':'<tr><td class="empty">모든 입금이 회원과 맞춰졌습니다 👍</td></tr>';
+  $('#grUnknown').innerHTML=unknown.length?`<thead><tr><th>날짜</th><th>입금자(내용)</th><th class="r">금액</th><th>누구?</th></tr></thead><tbody>`+unknown.map((t,i)=>`<tr><td>${t.date}</td><td>${esc(t.desc)}</td><td class="r">${won(t.amount)}</td><td class="acts" style="text-align:left"><select id="gu${i}"><option value="">회원 선택…</option>${g.members.map((m,k)=>`<option value="${k}"${nsp(t.desc).includes(nsp(m.name).slice(-2))?' selected':''}>${esc(m.name)}</option>`).join('')}<option value="x">― 회원 아님: 잡이익</option></select> <button class="btn sm pri" onclick="grpLink(${i})">연결</button></td></tr>`).join('')+'</tbody>':'<tr><td class="empty">모든 입금이 회원과 맞춰졌습니다 👍</td></tr>';
+  if(unknown.length)$('#grUnknown').insertAdjacentHTML('afterbegin',`<caption style="caption-side:top;text-align:left;padding:6px 0"><button class="btn sm" onclick="grpAllOther()">이 목록 전부 잡이익으로 (${unknown.length}건)</button></caption>`);
+  if(others.length)$('#grUnknown').insertAdjacentHTML('beforeend',`<tbody><tr><td colspan="4" class="hint">잡이익으로 뺀 입금 ${others.length}건 · ${won(others.reduce((s,t)=>s+t.amount,0))}원 <button class="btn sm" onclick="grpShowOthers()">보기·되돌리기</button></td></tr></tbody>`);
 }
-function grpLink(i){const t=grRep.unknown[i],mi=$('#gu'+i).value;if(mi===''){alert('회원을 골라 주세요');return}const mem=grRep.g.members[+mi];
+function grpOther(t){const g=grRep.g;g.others=[...new Set([...(g.others||[]),nsp(t.desc)])];D.tx.filter(x=>x.accountId===g.accountId&&x.type==='수입'&&nsp(x.desc)===nsp(t.desc)).forEach(x=>x.category='잡이익')}
+function grpAllOther(){if(!confirm(`목록의 ${grRep.unknown.length}건을 모두 '잡이익'(회비 아님)으로 뺄까요?\n같은 이름으로 들어오는 입금도 다음부터 잡이익으로 봅니다.`))return;grRep.unknown.forEach(grpOther);persist();renderAll();toast('잡이익으로 뺐습니다')}
+function grpShowOthers(){const g=grRep.g,L=D.tx.filter(t=>t.accountId===g.accountId&&t.type==='수입'&&(t.category==='잡이익'||(g.others||[]).includes(nsp(t.desc))));
+  openModal(`<div class="mhead"><h2>잡이익으로 뺀 입금 (${L.length}건)</h2><button class="x" onclick="closeModal()">✕</button></div><div class="mbody"><div class="tw"><table><thead><tr><th>날짜</th><th>내용</th><th class="r">금액</th><th></th></tr></thead><tbody>${L.map(t=>`<tr><td>${t.date}</td><td>${esc(t.desc)}</td><td class="r">${won(t.amount)}</td><td class="acts"><button class="btn sm" onclick="grpUnOther('${t.id}')">되돌리기</button></td></tr>`).join('')}</tbody></table></div></div>`,true)}
+function grpUnOther(id){const g=grRep.g,t=D.tx.find(x=>x.id===id),k=nsp(t.desc);g.others=(g.others||[]).filter(x=>x!==k);D.tx.filter(x=>x.accountId===g.accountId&&nsp(x.desc)===k&&x.category==='잡이익').forEach(x=>x.category='수입');persist();closeModal();renderAll()}
+function grpLink(i){const t=grRep.unknown[i],mi=$('#gu'+i).value;if(mi===''){alert('회원을 골라 주세요');return}
+  if(mi==='x'){grpOther(t);persist();renderGrp();toast(`'${t.desc}' 입금을 잡이익으로 뺐습니다`);return}const mem=grRep.g.members[+mi];
   const name=t.desc.trim();mem.payer=[...String(mem.payer||mem.name).split('/').map(x=>x.trim()).filter(Boolean),name].join('/');persist();renderGrp();toast(`'${name}' 입금을 ${mem.name}님으로 기억합니다`)}
 function grpKakao(){const R=grRep;if(!R)return;const f=m=>m.slice(0,4)+'.'+m.slice(5,7);
   const lines=[`[${R.g.name}] ${f(R.F)}~${f(R.T)} 회비 현황`,''];
