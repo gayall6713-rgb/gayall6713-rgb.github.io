@@ -310,6 +310,9 @@ footer{color:var(--muted);font-size:13px;text-align:center;padding:10px}
     <div class="qrow">
       <label class="grow2">회원 (한 줄에 한 명: 이름, 입금자명, 월회비 — 입금자명이 여럿이면 / 로 구분: 김영희/영희엄마) <textarea id="gMembers" rows="3" style="width:100%;background:var(--sheet-yellow);border:1px solid #e6d58a;border-radius:4px" placeholder="신랑, 홍길동, 1000000&#10;나, 김영희, 1000000&#10;(입금자명이 회원 이름과 같으면 '이름, 회비'만 적어도 됩니다)"></textarea></label>
     </div>
+    <div class="qrow">
+      <label class="grow2">지출 분류 (한 줄에 하나: 분류: 들어가는 단어들 — 비우면 기본값)<textarea id="gCats" rows="3" style="width:100%;background:var(--sheet-yellow);border:1px solid #e6d58a;border-radius:4px" placeholder="농자재: 농협, 농약, 비료, 퇴비&#10;나무·묘목: 묘목, 나무, 조경&#10;세금: 재산세, 지방세, 종부세, 위택스"></textarea></label>
+    </div>
     <div class="qrow"><button class="btn pri" onclick="grpSave()">저장</button><button class="btn" onclick="grpReset()">새로 입력</button>
       <span class="hint">입금자명은 통장 거래내역에 찍히는 이름입니다. 회비는 이 이름으로 들어온 입금을 찾아 자동 체크합니다.</span></div>
   </div>
@@ -328,6 +331,8 @@ footer{color:var(--muted);font-size:13px;text-align:center;padding:10px}
     <div class="cards" id="grRepKpis"></div><div class="tw"><table id="grRepTable"></table></div>
     <h3 style="margin-top:14px">■ 누가 보냈는지 모르는 입금</h3><p class="hint">입금자 이름이 회원 이름과 다르게 찍힌 입금입니다. 회원을 골라 [연결]하면 그 이름을 기억해서 다음부터 자동으로 맞춥니다.</p>
     <div class="tw" style="max-height:300px"><table id="grUnknown"></table></div></div>
+  <div class="panel"><h3>■ 지출 내역 (분류·메모 고치기)</h3><p class="hint">분류를 바꾸면 같은 곳의 지출도 함께 바꾸고 다음부터 자동으로 넣습니다. 메모에 '묘목 50주', '2026년 재산세' 처럼 적어 두면 나중에 보기 좋습니다.</p>
+    <div class="qrow"><label>분류<select id="gxCat" onchange="renderGrp()"></select></label></div><div class="tw" style="max-height:420px"><table id="grpExpTable"></table></div></div>
   <div class="panel"><h3>■ 모임통장 거래내역</h3><div class="tw"><table id="grpTxTable"></table></div></div>
 </section>
 
@@ -1245,8 +1250,9 @@ function renderGrpReport(g,all){
   const others=ins.filter(t=>!matched.has(t.id)&&isOther(t)),unknown=ins.filter(t=>!matched.has(t.id)&&t.desc!=='은행이자'&&t.category!==XFER&&!isOther(t));
   const balEnd=g.startBal+all.filter(t=>(!g.startDate||t.date>g.startDate)&&ym(t.date)<=T).reduce((s,t)=>s+(t.type==='수입'?t.amount:-t.amount),0);
   const sOther=others.reduce((s,t)=>s+t.amount,0)+ins.filter(t=>t.desc==='은행이자').reduce((s,t)=>s+t.amount,0),sIn=ins.reduce((s,t)=>s+t.amount,0),sOut=outs.reduce((s,t)=>s+t.amount,0),short=rows.reduce((s,r)=>s+r.short,0);
-  grRep={g,F,T,rows,sIn,sOut,balEnd,unknown,short,sOther};
-  $('#grRepKpis').innerHTML=card('기간',`${F.replace('-','.')}~${T.replace('-','.')}`,months.length+'개월')+card('들어온 돈',won(sIn),`회비 ${won(sIn-sOther)} · 이자·잡이익 ${won(sOther)}`)+card('나간 돈',won(sOut),outs.length+'건','red')+card(`잔액 (${T.replace('-','.')}말)`,won(balEnd))+card('미납 합계',won(short),rows.filter(r=>r.short).length+'명',short?'red':'');
+  const outCat={};outs.forEach(t=>{const c=gcatOf(t,g);outCat[c]=(outCat[c]||0)+t.amount});
+  grRep={g,F,T,rows,sIn,sOut,balEnd,unknown,short,sOther,outCat};
+  $('#grRepKpis').innerHTML=card('기간',`${F.replace('-','.')}~${T.replace('-','.')}`,months.length+'개월')+card('들어온 돈',won(sIn),`회비 ${won(sIn-sOther)} · 이자·잡이익 ${won(sOther)}`)+card('나간 돈',won(sOut),Object.entries(outCat).sort((a,b)=>b[1]-a[1]).slice(0,3).map(([c,v])=>`${esc(c)} ${won(v)}`).join(' · ')||outs.length+'건','red')+card(`잔액 (${T.replace('-','.')}말)`,won(balEnd))+card('미납 합계',won(short),rows.filter(r=>r.short).length+'명',short?'red':'');
   const lab=m=>+m.slice(5,7)+'월';
   $('#grRepTable').innerHTML=`<thead><tr><th>회원</th><th class="r">월 회비</th><th class="r">낼 돈</th><th class="r">낸 돈</th><th class="r">미납</th><th>미납한 달</th><th class="r">더·미리 낸 돈</th><th>상태</th></tr></thead><tbody>`+
     rows.map(r=>`<tr><td><b>${esc(r.mem.name)}</b> <span class="hint">${esc(r.mem.payer||'')}</span></td><td class="r">${won(r.mem.fee)}</td><td class="r">${won(r.need)}</td><td class="r"><b>${won(r.got)}</b> <span class="hint">${r.n}건</span></td><td class="r" style="${r.short?'color:var(--red);font-weight:800':''}">${r.short?won(r.short):'-'}</td><td style="${r.unpaid.length?'color:var(--red)':''}">${r.unpaid.map(lab).join(', ')||'-'}</td><td class="r" style="color:var(--green)">${r.over?won(r.over):'-'}</td><td>${r.short?'<span class="tag t-red">미납</span>':'<span class="tag t-green">완납</span>'}</td></tr>`).join('')+
@@ -1267,20 +1273,33 @@ function grpLink(i){const t=grRep.unknown[i],mi=$('#gu'+i).value;if(mi===''){ale
 function grpKakao(){const R=grRep;if(!R)return;const f=m=>m.slice(0,4)+'.'+m.slice(5,7);
   const lines=[`[${R.g.name}] ${f(R.F)}~${f(R.T)} 회비 현황`,''];
   R.rows.forEach(r=>lines.push(r.short?`❗ ${r.mem.name}: ${won(r.got)}원 냄 / 미납 ${won(r.short)}원 (${r.unpaid.map(m=>+m.slice(5,7)+'월').join(', ')})`:`✅ ${r.mem.name}: ${won(r.got)}원 완납${r.over?` (+${won(r.over)}원 더 냄)`:''}`));
-  lines.push('',`들어온 돈 ${won(R.sIn)}원 · 나간 돈 ${won(R.sOut)}원`,`잔액 ${won(R.balEnd)}원 (${f(R.T)}월 말)`);if(R.short)lines.push(`미납 합계 ${won(R.short)}원`);
+  lines.push('',`들어온 돈 ${won(R.sIn)}원 (회비 ${won(R.sIn-R.sOther)}원${R.sOther?`, 이자·잡이익 ${won(R.sOther)}원`:''})`,`나간 돈 ${won(R.sOut)}원`);
+  Object.entries(R.outCat).sort((a,b)=>b[1]-a[1]).forEach(([c,v])=>lines.push(`  - ${c} ${won(v)}원`));
+  lines.push(`잔액 ${won(R.balEnd)}원 (${f(R.T)}월 말)`);if(R.short)lines.push(`미납 합계 ${won(R.short)}원`);
   const txt=lines.join('\n');navigator.clipboard.writeText(txt).then(()=>toast('카톡에 붙여 넣을 글을 복사했습니다'),()=>{openModal(`<div class="mhead"><h2>카톡용 글</h2><button class="x" onclick="closeModal()">✕</button></div><div class="mbody"><textarea style="width:100%;height:300px">${esc(txt)}</textarea></div>`)})}
+/* --- 모임 지출 분류 (땅 관리처럼 모임마다 다른 분류) --- */
+const GCAT_DEFAULT=[['농자재','농협,농약,비료,퇴비,종묘,농자재,비닐,부직포,멀칭,농기구,철물'],['나무·묘목','묘목,나무,수목,조경,식재,화원,종자'],['세금','재산세,지방세,종부세,종합부동산,토지세,위택스,WETAX,세무서,국세,지방소득세,시청,군청,구청'],['인건비·작업비','인건비,일당,작업,품삯,인력,벌초,예초,굴삭기,포크레인,장비'],['관리·공과금','전기,수도,한전,관리비,보험,측량'],['식비·경조사','식당,식사,마트,축의,조의,부의']].map(([cat,kw])=>({cat,kw:kw.split(',')}));
+const gCats=g=>g.cats&&g.cats.length?g.cats:GCAT_DEFAULT;
+function parseGCats(txt){return String(txt||'').split('\n').map(l=>l.split(/[:：]/)).filter(p=>p[0]&&p[0].trim()).map(p=>({cat:p[0].trim(),kw:(p[1]||'').split(/[,，]/).map(x=>x.trim()).filter(Boolean)}))}
+function gcatOf(t,g){if(t.gcat)return t.gcat;const d=nsp(t.desc+' '+(t.memo||''));for(const c of gCats(g))if(c.kw.some(k=>k&&d.includes(nsp(k))))return c.cat;return'기타'}
+function gcatSet(id,v){const t=D.tx.find(x=>x.id===id),g=D.groups.find(x=>x.id===$('#grpSel').value);t.gcat=v;
+  if(g&&confirm(`'${t.desc}' 같은 곳에 쓴 다른 지출도 '${v}'(으)로 바꾸고, 다음부터 자동으로 넣을까요?`)){D.tx.filter(x=>x.accountId===g.accountId&&x.type==='지출'&&x.desc===t.desc).forEach(x=>x.gcat=v);
+    g.cats=gCats(g).map(c=>({cat:c.cat,kw:[...c.kw]}));let c=g.cats.find(c=>c.cat===v);if(!c){c={cat:v,kw:[]};g.cats.push(c)}if(!c.kw.includes(t.desc.trim()))c.kw.push(t.desc.trim())}
+  persist();renderGrp()}
+function gmemo(id,v){D.tx.find(x=>x.id===id).memo=v.trim();persist()}
 function grpSave(){
   const name=$('#gName').value.trim(),accountId=$('#gAcc').value,fee=+$('#gFee').value||0;
   if(!name||!accountId){alert('모임 이름과 연결 통장을 정해 주세요');return}
   // 한 줄: 이름, 입금자명, 월회비 — 순서와 상관없이 숫자는 회비, 글자는 입금자명으로 봄 ('신경인, 100000'도 됨)
   const members=$('#gMembers').value.split('\n').map(l=>l.split(/[,\t]/).map(s=>s.trim()).filter(Boolean)).filter(p=>p[0]).map(p=>{const rest=p.slice(1),num=rest.find(x=>/^[\d,]+원?$/.test(x)),txt=rest.filter(x=>x!==num);
     return{name:p[0],payer:txt.join('/')||p[0],fee:num?parseAmt(num):fee}});
-  const o={name,accountId,fee,day:+$('#gDay').value||null,startBal:+$('#gStart').value||0,startDate:$('#gStartDate').value||'',members,external:$('#gExt')?$('#gExt').checked:false};
+  const cats=parseGCats($('#gCats').value);
+  const o={name,accountId,fee,day:+$('#gDay').value||null,startBal:+$('#gStart').value||0,startDate:$('#gStartDate').value||'',members,...(cats.length?{cats}:{})};
   if(gEditing)Object.assign(D.groups.find(g=>g.id===gEditing),o);else{o.id=uid();o.external=confirm('우리 가족 통장이 아닌 바깥 모임(친구·동창 계모임 등)인가요?\n\n[확인] 바깥 모임 — 모임통장 지출은 우리집 지출 분석에서 빼고, 내가 낸 회비만 지출로 봅니다\n[취소] 가족 통장 — 모임통장 지출도 우리집 지출로 봅니다');D.groups.push(o);gEditing=o.id}
   const a=D.accounts.find(x=>x.id===accountId);if(a&&a.type!=='모임통장')a.type='모임통장';
   persist();$('#grpSel').value=gEditing;grpReset();renderAll();toast('모임통장을 저장했습니다')}
-function grpReset(){gEditing=null;['#gName','#gFee','#gDay','#gStart','#gStartDate','#gMembers'].forEach(id=>$(id).value='');$('#gAcc').value=''}
-function grpEdit(id){const g=D.groups.find(x=>x.id===id);gEditing=id;$('#gName').value=g.name;$('#gAcc').value=g.accountId;$('#gFee').value=g.fee||'';$('#gDay').value=g.day||'';$('#gStart').value=g.startBal||'';$('#gStartDate').value=g.startDate||'';
+function grpReset(){gEditing=null;['#gName','#gFee','#gDay','#gStart','#gStartDate','#gMembers','#gCats'].forEach(id=>$(id).value='');$('#gAcc').value=''}
+function grpEdit(id){const g=D.groups.find(x=>x.id===id);gEditing=id;$('#gCats').value=gCats(g).map(c=>c.cat+': '+c.kw.join(', ')).join('\n');$('#gName').value=g.name;$('#gAcc').value=g.accountId;$('#gFee').value=g.fee||'';$('#gDay').value=g.day||'';$('#gStart').value=g.startBal||'';$('#gStartDate').value=g.startDate||'';
   $('#gMembers').value=g.members.map(m=>`${m.name}, ${m.payer}, ${m.fee}`).join('\n');$('#grpForm').scrollIntoView({behavior:'smooth'})}
 function grpDel(id){if(!confirm('이 모임을 지울까요? (통장과 거래내역은 그대로 둡니다)'))return;D.groups=D.groups.filter(g=>g.id!==id);persist();renderAll()}
 function grpToggleExt(id){const g=D.groups.find(x=>x.id===id);g.external=!g.external;persist();renderAll()}
@@ -1325,12 +1344,15 @@ function renderGrp(){
     grid.map(({mem,cells})=>{let tot=0,un=0;const tds=cells.map(({p,due})=>{tot+=p;if(due&&p<mem.fee)un+=mem.fee-p;return`<td class="r" style="${due&&p<mem.fee?'background:var(--red2);color:var(--red);font-weight:700':''}">${p?(p>=mem.fee?'✓ ':'')+won(p):due?'미납':'-'}</td>`}).join('');
       return`<tr><td><b>${esc(mem.name)}</b></td><td>${esc(mem.payer)}</td><td class="r">${won(mem.fee)}</td>${tds}<td class="r"><b>${won(tot)}</b></td><td class="r" style="${un?'color:var(--red);font-weight:700':''}">${won(un)}</td></tr>`}).join('')+
     `<tr class="total"><td colspan="3">합계</td>${MON.map(m=>`<td class="r">${won(grid.reduce((s,r)=>s+r.cells[m].p,0))}</td>`).join('')}<td class="r">${won(grid.reduce((s,r)=>s+r.cells.reduce((a,c)=>a+c.p,0),0))}</td><td class="r">${won(unpaid)}</td></tr></tbody>`;
-  const bc={};yt.filter(t=>t.type==='지출').forEach(t=>bc[t.category]=(bc[t.category]||0)+t.amount);
+  const bc={};yt.filter(t=>t.type==='지출').forEach(t=>{const c=gcatOf(t,g);bc[c]=(bc[c]||0)+t.amount});
   $('#grpCatTable').innerHTML=`<thead><tr><th>분류</th><th class="r">금액</th><th class="r">비중</th></tr></thead><tbody>`+Object.entries(bc).sort((a,b)=>b[1]-a[1]).map(([c,v])=>`<tr><td>${esc(c)}</td><td class="r">${won(v)}</td><td class="r">${outY?Math.round(v/outY*100):0}%</td></tr>`).join('')+`<tr class="total"><td>합계</td><td class="r">${won(outY)}</td><td class="r">100%</td></tr></tbody>`;
   let run=g.startBal+all.filter(t=>after(t)&&t.date<y).reduce((s,t)=>s+(t.type==='수입'?t.amount:-t.amount),0);
   $('#grpMonTable').innerHTML=`<thead><tr><th>월</th><th class="r">들어온 돈</th><th class="r">나간 돈</th><th class="r">월말 잔액</th></tr></thead><tbody>`+MON.map(m=>{const ts=yt.filter(t=>+t.date.slice(5,7)===m+1),i=ts.filter(t=>t.type==='수입').reduce((s,t)=>s+t.amount,0),o=ts.filter(t=>t.type==='지출').reduce((s,t)=>s+t.amount,0);
     run+=ts.filter(after).reduce((s,t)=>s+(t.type==='수입'?t.amount:-t.amount),0);return`<tr><td>${m+1}월</td><td class="r">${i?won(i):'-'}</td><td class="r">${o?won(o):'-'}</td><td class="r"><b>${ts.length||m<lastM?won(run):'-'}</b></td></tr>`}).join('')+'</tbody>';
   renderGrpReport(g,all);renderGrpInfo(g,all,bal);
+  {const cs=[...new Set([...gCats(g).map(c=>c.cat),'기타'])],sx=$('#gxCat'),v=sx.value;sx.innerHTML='<option value="">전체</option>'+cs.map(c=>`<option>${esc(c)}</option>`).join('');sx.value=cs.includes(v)?v:'';
+   const ex=yt.filter(t=>t.type==='지출'&&(!sx.value||gcatOf(t,g)===sx.value)).reverse();
+   $('#grpExpTable').innerHTML=`<thead><tr><th>날짜</th><th>쓴 곳</th><th>분류</th><th class="r">금액</th><th>메모</th></tr></thead><tbody>`+(ex.map(t=>`<tr><td>${t.date}</td><td>${esc(t.desc)}</td><td><select onchange="gcatSet('${t.id}',this.value)">${cs.map(c=>`<option${c===gcatOf(t,g)?' selected':''}>${esc(c)}</option>`).join('')}</select></td><td class="r">${won(t.amount)}</td><td><input value="${esc(t.memo||'')}" style="width:100%;min-width:180px" onchange="gmemo('${t.id}',this.value)"></td></tr>`).join('')||'<tr><td colspan="5" class="empty">지출이 없습니다</td></tr>')+(ex.length?`<tr class="total"><td colspan="3">합계 ${ex.length}건</td><td class="r">${won(ex.reduce((s,t)=>s+t.amount,0))}</td><td></td></tr>`:'')+'</tbody>'}
   $('#grpTxTable').innerHTML=`<thead><tr><th>날짜</th><th>내용</th><th>분류</th><th class="r">입금</th><th class="r">출금</th></tr></thead><tbody>`+[...yt].reverse().slice(0,300).map(t=>`<tr><td>${t.date}</td><td>${esc(t.desc)}</td><td>${esc(t.category)}</td><td class="r" style="color:var(--green)">${t.type==='수입'?won(t.amount):''}</td><td class="r">${t.type==='지출'?won(t.amount):''}</td></tr>`).join('')+'</tbody>';
 }
 
