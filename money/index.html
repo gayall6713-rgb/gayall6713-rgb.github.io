@@ -412,6 +412,7 @@ const API_URL = 'https://script.google.com/macros/s/AKfycbxf07OBJ30JLnMaAFN3PTaV
 /* ============ 데이터 ============ */
 const KEY='hh_money_v1';
 const DEFAULT_RULES=[
+ ['지역화폐 충전','지역화폐,시루충전,시흥화폐,지역사랑,온누리상품권,제로페이충전,경기지역화폐,인천e음,이음카드충전,페이충전'],
  ['식비','마트,이마트,홈플러스,롯데마트,쿠팡이츠,배달의민족,배민,요기요,식당,김밥,치킨,피자,베이커리,빵,정육,반찬'],
  ['카페·간식','스타벅스,커피,카페,투썸,이디야,메가,빽다방,편의점,GS25,CU,세븐일레븐'],
  ['주거·관리비','관리비,월세,도시가스,가스,전기,한전,수도,재산세'],
@@ -427,8 +428,10 @@ const DEFAULT_RULES=[
  ['저축·투자','적금,청약,펀드,증권,예금'],
 ];
 let D=load();
-function blank(){return{owners:['신랑','나','공동'],accounts:[],recurring:[],debts:[],tx:[],rules:DEFAULT_RULES.map(([c,k])=>({cat:c,kw:k})),plans:{},groups:[],excludeCats:['내 계좌 이체'],assets:{dates:[],rows:[],refInTotal:false},links:[]}}
-function load(){try{const d=JSON.parse(localStorage.getItem(KEY));if(d&&d.accounts)return Object.assign(blank(),d)}catch(e){}return blank()}
+function blank(){return{owners:['신랑','나','공동'],accounts:[],recurring:[],debts:[],tx:[],rules:DEFAULT_RULES.map(([c,k])=>({cat:c,kw:k})),plans:{},groups:[],excludeCats:['내 계좌 이체','지역화폐 충전'],assets:{dates:[],rows:[],refInTotal:false},links:[]}}
+function migrate(d){if(!d.rules.some(r=>r.cat==='지역화폐 충전'))d.rules.unshift({cat:'지역화폐 충전',kw:DEFAULT_RULES[0][1]});
+  if(!d.excludeCats.includes('지역화폐 충전'))d.excludeCats.push('지역화폐 충전');return d}
+function load(){try{const d=JSON.parse(localStorage.getItem(KEY));if(d&&d.accounts)return migrate(Object.assign(blank(),d))}catch(e){}return blank()}
 function persist(){try{localStorage.setItem(KEY,JSON.stringify(D))}catch(e){alert('브라우저 저장 공간이 부족합니다. 백업 후 오래된 거래를 정리해 주세요.')}
   localStorage.setItem('hh_dirty','1');scheduleSave();}
 const uid=()=>Math.random().toString(36).slice(2,10)+Date.now().toString(36).slice(-4);
@@ -590,59 +593,113 @@ function renderDebt(){D.debts.forEach(loanSync);if(debtCur&&$('#debtDetail'))set
 }
 
 /* ============ 자료 자동입력 (엑셀·CSV) ============ */
-let impQ=[],impCur=null,impDone=[];
-function impOpen(){impQ=[];impCur=null;impDone=[];
+let impQ=[],impCur=null,impDone=[],impPend=[];
+function impOpen(){impQ=[];impCur=null;impDone=[];impPend=[];
   openModal(`<div class="mhead"><h2>📥 자료 자동입력</h2><button class="x" onclick="closeModal();renderAll()">✕</button></div>
   <div class="mbody">
-    <p class="hint" style="margin-top:0">은행·카드사 홈페이지나 가계부 앱(뱅크샐러드 등)에서 내려받은 <b>엑셀(.xlsx/.xls)·CSV</b> 파일을 올리세요. 여러 파일을 한 번에 올려도 됩니다.<br>날짜·내용·금액 칸은 자동으로 찾고, 이미 들어간 거래는 중복으로 빠집니다.</p>
-    <div class="edit-box" style="padding:10px 14px"><b>📂 드라이브 폴더로 넣기</b> — 구글 드라이브 <b>'우리집 자금관리 › 자료 넣는 곳'</b> 폴더의 <b>통장·카드 이름 폴더</b>에 파일을 넣어 두면, 프로그램을 열 때 자동으로 들어옵니다. <span class="inboxLink"></span> <button class="btn sm green" onclick="inboxRun(true)">지금 가져오기</button></div>
-    <div class="drop" id="drop" onclick="$('#impFiles').click()">여기에 파일을 끌어다 놓거나 <b>눌러서 선택</b>하세요<input type="file" id="impFiles" multiple accept=".xlsx,.xls,.csv" hidden></div>
+    <p class="hint" style="margin-top:0">은행·카드사·홈택스(현금영수증)·가계부 앱에서 내려받은 <b>엑셀(.xls/.xlsx)·CSV</b> 파일을 <b>여러 개 한꺼번에</b> 끌어다 놓으세요. 날짜·내용·금액 칸과 계정을 알아서 찾아 바로 넣고, 이미 들어간 거래와 취소된 거래는 빠집니다.</p>
+    <div class="edit-box" style="padding:10px 14px"><b>📂 드라이브 폴더로 넣기</b> — 구글 드라이브 <b>'우리집 자금관리 › 자료 넣는 곳'</b> 폴더의 <b>통장·카드 이름 폴더</b>에 넣어 두면 프로그램을 열 때 자동으로 들어옵니다. <span class="inboxLink"></span> <button class="btn sm green" onclick="inboxRun(true)">지금 가져오기</button></div>
+    <div class="drop" id="drop" onclick="$('#impFiles').click()">여기에 파일을 <b>여러 개</b> 끌어다 놓거나 <b>눌러서 선택</b>하세요<input type="file" id="impFiles" multiple accept=".xlsx,.xls,.csv,.txt" hidden></div>
+    <label style="display:flex;gap:6px;align-items:center;margin-top:8px;font-size:14px"><input type="checkbox" id="impAuto" checked> 알아본 파일은 확인 없이 바로 넣기</label>
+    <div id="impPend" style="margin-top:14px"></div>
     <div id="impWork" style="margin-top:14px"></div>
-    <div id="impLog" class="hint"></div>
+    <div id="impLog" style="margin-top:10px;font-size:14px;line-height:1.7"></div>
   </div>`,true);
   renderInboxLog();const dr=$('#drop');
-  $('#impFiles').onchange=e=>impAdd(e.target.files);
+  $('#impFiles').onchange=e=>{impAdd([...e.target.files]);e.target.value=''};
   dr.ondragover=e=>{e.preventDefault();dr.classList.add('over')};dr.ondragleave=()=>dr.classList.remove('over');
-  dr.ondrop=e=>{e.preventDefault();dr.classList.remove('over');impAdd(e.dataTransfer.files)};
+  dr.ondrop=e=>{e.preventDefault();dr.classList.remove('over');impAdd([...e.dataTransfer.files])};
 }
-async function impAdd(files){for(const f of files)impQ.push(f);if(!impCur)impNext()}
+function cashAcc(own){own=own||D.owners[1];let a=D.accounts.find(x=>x.type==='현금영수증'&&x.owner===own);
+  if(!a){a={id:uid(),name:`${own} 현금영수증`,inst:'홈택스',type:'현금영수증',owner:own,memo:'현금영수증 파일에서 자동으로 만듦'};D.accounts.push(a)}return a}
+async function impAdd(files){
+  $('#impLog').insertAdjacentHTML('beforeend',`<div class="hint">⏳ 파일 ${files.length}개를 읽는 중…</div>`);
+  for(const f of files){const it={f,name:f.name};
+    try{it.rows=readBook(await f.arrayBuffer(),f.name);it.mp=autoMap(it.rows);it.g=guessAcc(f.name,it.rows)}catch(e){impDone.push(`❌ ${esc(f.name)}: 파일을 읽지 못했습니다 (${esc(e.message)})`);continue}
+    it.mapOk=it.mp.cD>=0&&it.mp.cO>=0;
+    if(it.g.cash&&!it.g.acc)it.cashOwn=it.g.own||D.owners[1];
+    it.acc=it.g.acc?it.g.acc.id:'';
+    if(it.mapOk&&it.mp.cC>=0){const vals=[...new Set(it.rows.slice(it.mp.hr+1).filter(r=>parseDate(r[it.mp.cD])).map(r=>String(r[it.mp.cC]).replace(/\s/g,'')).filter(Boolean))];
+      it.cards=vals;it.cardOk=vals.length&&vals.every(v=>(D.cardMap||{})[v]||D.accounts.some(a=>a.last4&&v.includes(a.last4)));if(!it.cardOk)it.mp={...it.mp,cC:-1}}
+    it.why=!it.mapOk?'날짜·금액 칸을 못 찾음':(!it.acc&&!it.cashOwn&&it.mp.cC<0)?(it.g.multi?'어느 계정인지 골라 주세요':'계정을 골라 주세요'):'';
+    if(!it.why&&$('#impAuto').checked)impRun(it);else impPend.push(it)}
+  impFinish();}
+function impRun(it){
+  if(!it.acc&&it.cashOwn)it.acc=cashAcc(it.cashOwn).id;
+  if(it.acc&&it.cards&&!it.cardOk&&it.cards.length===1){D.cardMap=D.cardMap||{};D.cardMap[it.cards[0]]=it.acc} // 다음부터 이 카드 이름은 이 계정으로
+  const a=D.accounts.find(x=>x.id===it.acc),r=importRows(it.rows,it.mp,it.acc||'',a?a.owner:(it.g.own||D.owners[0]));
+  impDone.push(`✅ <b>${esc(it.name)}</b> → ${esc(a?accLabel(a):(r.split?'카드번호·이용자별로 나눠 넣음':'계정 없음'))} : <b>${r.add}건</b> 추가${r.dup?`, 중복 ${r.dup}건 건너뜀`:''}${r.cancel?`, 취소 ${r.cancel}건 뺌`:''}${r.split?` (카드별 ${r.split}건 구분)`:''}`);
+  return r}
+function impFinish(){const xn=linkTransfers(),cd=markCashDup();D.tx.sort((a,b)=>b.date.localeCompare(a.date));persist();
+  if(xn)impDone.push(`🔁 내 계좌끼리 옮긴 돈 ${xn}쌍을 '내 계좌 이체'로 표시 (분석에서 뺌)`);
+  if(cd)impDone.push(`🧾 현금영수증 중 통장 출금과 겹치는 ${cd}건은 두 번 세지 않도록 분석에서 뺐습니다`);
+  $('#impLog').innerHTML=impDone.join('<br>');renderImpPend();
+  const ok=impDone.filter(x=>x.startsWith('✅')).length;if(ok)toast(`파일 ${ok}개를 넣었습니다`);}
+function renderImpPend(){const P=impPend;if(!P.length){$('#impPend').innerHTML='';return}
+  const accOpts=v=>'<option value="">(계정 선택)</option>'+sortedAcc().map(a=>`<option value="${a.id}"${a.id===v?' selected':''}>${accLabel(a)}</option>`).join('');
+  $('#impPend').innerHTML=`<h3 style="margin:0 0 6px">■ 확인이 필요한 파일 ${P.length}개</h3><div class="tw"><table><thead><tr><th>파일</th><th>찾은 칸</th><th>확인할 것</th><th>계정</th><th></th></tr></thead><tbody>`+
+    P.map((it,i)=>{const h=(it.rows[it.mp.hr]||[]).map(hx);return`<tr><td><b>${esc(it.name)}</b></td><td style="font-size:12.5px;color:var(--muted)">${it.mapOk?`날짜:${esc(h[it.mp.cD])} · 내용:${esc(h[it.mp.cS]||'-')} · 금액:${esc(h[it.mp.cO])}`:'-'}</td><td style="color:var(--orange);font-weight:700">${esc(it.why||'확인')}${it.g.multi?`<br><span class="hint">${esc(it.g.multi)}</span>`:''}</td>
+      <td><select onchange="impPend[${i}].acc=this.value;impPend[${i}].why=impPend[${i}].mapOk?'':impPend[${i}].why">${accOpts(it.acc)}</select></td><td class="acts"><button class="btn sm" onclick="impManual(${i})">칸 직접 고르기</button> <button class="btn sm red" onclick="impPend.splice(${i},1);renderImpPend()">빼기</button></td></tr>`}).join('')+
+    `</tbody></table></div><div class="qrow" style="margin-top:8px"><button class="btn pri" onclick="impRunAll()">모두 가져오기</button><span class="hint">계정을 고른 파일을 한 번에 넣습니다. 칸을 못 찾은 파일은 [칸 직접 고르기]로 넣어 주세요.</span></div>`}
+function impRunAll(){const keep=[];for(const it of impPend){if(it.mapOk&&(it.acc||it.cashOwn||it.mp.cC>=0))impRun(it);else keep.push(it)}impPend=keep;impFinish();if(keep.length)alert(`${keep.length}개 파일은 계정을 고르거나 칸을 직접 골라 주세요`)}
+function impManual(i){const it=impPend[i];impCur=it;impCur._pi=i;showMapping(it)}
+function markCashDup(){let n=0;const bank=D.tx.filter(t=>t.type==='지출'&&!t.cashDup&&(D.accounts.find(a=>a.id===t.accountId)||{}).type!=='현금영수증');
+  for(const t of D.tx){if(t.type!=='지출'||t.cashDup||(D.accounts.find(a=>a.id===t.accountId)||{}).type!=='현금영수증')continue;
+    if(bank.some(b=>b.amount===t.amount&&Math.abs(new Date(b.date)-new Date(t.date))<=2*864e5)){t.cashDup=true;n++}}return n}
+
 /* --- 공통: 파일 읽기·칸 찾기·계정 찾기·넣기 (화면 입력과 드라이브 폴더 입력이 함께 씀) --- */
-const RX={date:/일자|일시|날짜|거래일|이용일|승인일/,desc:/가맹점|이용처|내용|적요|기재|거래처|받는|보낸|상호|메모/,out:/출금|지급|찾으신|이용금액|결제금액|승인금액|금액/,inn:/입금|맡기신/,card:/카드번호|카드\s*번호|이용자|사용자|이용카드|카드명|본인.?가족/};
-function readBook(buf,name){let wb;
-  if(/\.csv$|\.txt$/i.test(name)){let txt;try{txt=new TextDecoder('utf-8',{fatal:true}).decode(buf)}catch(_){txt=new TextDecoder('euc-kr').decode(buf)}wb=XLSX.read(txt,{type:'string',raw:true})}
+const RX={date:/일자|일시(?!불)|날짜|거래일|이용일|승인일|사용일/,
+  desc:[/가맹점명|이용가맹점|이용하신\s*곳|이용처|사용처|상호|가맹점$/,/적요|기재\s*내용|내용|거래처|받는\s*분|보낸\s*분|메모|가맹점/],
+  out:[/국내\s*이용\s*금액|이용\s*금액|승인\s*금액|사용\s*금액|결제\s*금액|출금|지급|찾으신/,/금액/],inn:/입금|맡기신/,
+  card:/카드\s*번호|이용\s*카드|이용자|사용자|카드명|본인.?가족/,ref:/승인\s*번호|거래\s*번호/,time:/시간|시각/,cancel:/취소\s*여부|거래\s*구분|상태|승인\s*구분|정상.?취소/};
+const hx=h=>String(h).replace(/\s+/g,'');
+function readBook(buf,name){let wb;const head=new Uint8Array(buf.slice(0,512));let k=0;while(k<head.length&&(head[k]<=32||head[k]===0xEF||head[k]===0xBB||head[k]===0xBF))k++;
+  if(head[k]===0x3C){ // '<' : 은행·카드사가 엑셀처럼 이름만 붙인 웹페이지(HTML) 파일
+    let txt;try{txt=new TextDecoder('utf-8',{fatal:true}).decode(buf)}catch(_){txt=new TextDecoder('euc-kr').decode(buf)}
+    txt=txt.replace(/<\/(\w+)\s+>/g,'</$1>').replace(/<br\s*\/?>/gi,' ');wb=XLSX.read(txt,{type:'string',raw:true});}
+  else if(/\.csv$|\.txt$/i.test(name)){let txt;try{txt=new TextDecoder('utf-8',{fatal:true}).decode(buf)}catch(_){txt=new TextDecoder('euc-kr').decode(buf)}wb=XLSX.read(txt,{type:'string',raw:true})}
   else wb=XLSX.read(buf,{type:'array',cellDates:true});
   // 거래 표가 있는 시트를 고름 (머리글이 있는 가장 큰 시트)
   let best=null;for(const sn of wb.SheetNames){const rows=XLSX.utils.sheet_to_json(wb.Sheets[sn],{header:1,defval:'',raw:true});const m=autoMap(rows);const sc=(m.cD>=0&&m.cO>=0?1e6:0)+rows.length;if(!best||sc>best.sc)best={rows,sc}}
   return best?best.rows:[];}
 function autoMap(rows,hr){
-  if(hr==null){hr=rows.findIndex(r=>r.filter(c=>String(c).trim()).length>=3&&r.some(c=>RX.date.test(String(c))));if(hr<0)hr=0}
-  const head=(rows[hr]||[]).map(c=>String(c).trim()),pick=(re,not)=>head.findIndex((h,i)=>re.test(h)&&!(not||[]).includes(i));
-  const cD=pick(RX.date),cI=pick(RX.inn),cO=pick(RX.out,[cI]),cS=pick(RX.desc),cC=pick(RX.card);
-  return{hr,cD,cS,cO,cI,cC};}
-function guessAcc(name){const fn=String(name).replace(/\s/g,'');
+  const isHead=r=>r.filter(c=>String(c).trim()).length>=3&&r.some(c=>RX.date.test(hx(c)));
+  if(hr==null){hr=rows.findIndex(r=>isHead(r)&&r.some(c=>[...RX.out,RX.inn].some(re=>re.test(hx(c)))));if(hr<0)hr=rows.findIndex(isHead);if(hr<0)hr=0}
+  const head=(rows[hr]||[]).map(hx),pick=(res,not)=>{for(const re of [].concat(res)){const i=head.findIndex((h,j)=>h&&re.test(h)&&!(not||[]).includes(j));if(i>=0)return i}return-1};
+  const cD=pick(RX.date),cI=pick(RX.inn),cO=pick(RX.out,[cI,cD]),cS=pick(RX.desc,[cD,cO]),cC=pick(RX.card),cX=pick(RX.cancel),cR=pick(RX.ref),cT=pick(RX.time,[cD]);
+  return{hr,cD,cS,cO,cI,cC,cX,cR,cT};}
+const EN_INST=[[/hyundai/i,'현대'],[/samsung/i,'삼성'],[/kbcard|kookmin|\bkb/i,'국민'],[/shinhan/i,'신한'],[/lotte/i,'롯데'],[/hana/i,'하나'],[/woori/i,'우리'],[/nonghyup|\bnh/i,'농협'],[/\bbc/i,'BC'],[/ibk/i,'기업'],[/toss/i,'토스'],[/kakao/i,'카카오'],[/citi/i,'씨티']];
+const instShort=i=>nsp(i).replace(/카드$|은행$|뱅크$|캐피탈$/,'');
+function guessAcc(name,rows){let fn=String(name).replace(/\s/g,'');EN_INST.forEach(([re,k])=>{if(re.test(fn))fn+=k});
+  const own=OWN_ALIAS((String(name).match(/마님|마눌|마누라|아내|와이프|신랑|남편|공동/)||[''])[0])||'';
+  const isCash=/현금영수증/.test(fn)||(rows&&rows.slice(0,8).some(r=>r.some(c=>/발급수단|공제여부|현금영수증/.test(hx(c)))));
+  if(isCash){let a=D.accounts.find(x=>x.type==='현금영수증'&&(!own||x.owner===own));return{acc:a||null,multi:'',cash:true,own}}
   let acc=D.accounts.find(a=>a.last4&&fn.includes(a.last4))||D.accounts.find(a=>fn.includes(String(a.name).replace(/\s/g,'')));let multi='';
-  if(!acc){const c=D.accounts.filter(a=>a.inst&&fn.includes(a.inst.replace(/\s/g,'')));if(c.length===1)acc=c[0];else if(c.length>1)multi=c.map(a=>accLabel(a)).join(', ')}
-  return{acc,multi};}
+  if(!acc){let c=D.accounts.filter(a=>a.inst&&instShort(a.inst).length>=2&&nsp(fn).includes(instShort(a.inst)));if(own&&c.length>1){const c2=c.filter(a=>a.owner===own);if(c2.length)c=c2}
+    if(c.length===1)acc=c[0];else if(c.length>1)multi=c.map(a=>accLabel(a)).join(', ')}
+  return{acc,multi,own};}
 function importRows(rows,mp,acc,owner){
-  const{hr,cD,cS,cO,cI,cC}=mp,accObj=D.accounts.find(x=>x.id===acc);
-  const rowAcc=cell=>{const t=String(cell).replace(/\s/g,'');if(!t)return null;return D.accounts.find(a=>a.last4&&t.includes(a.last4))||D.accounts.find(a=>a.owner&&t.includes(a.owner)&&(!accObj||a.inst===accObj.inst))||null};
-  const seen=new Set(D.tx.map(t=>t.date+t.desc+t.amount+t.type+(t.accountId||'')));let add=0,dup=0,split=0,miss=0;
-  for(const r of rows.slice(hr+1)){const date=parseDate(r[cD]);if(!date)continue;
-    const desc=cS>=0?String(r[cS]).trim():'',out=parseAmt(r[cO]),inn=cI>=0?parseAmt(r[cI]):0;let type,amount;
+  const{hr,cD,cS,cO,cI,cC,cX,cR,cT}=mp,accObj=D.accounts.find(x=>x.id===acc);let cancel=0;
+  const rowAcc=cell=>{const t=String(cell).replace(/\s/g,'');if(!t)return null;const mm=(D.cardMap||{})[t];if(mm&&D.accounts.some(a=>a.id===mm))return D.accounts.find(a=>a.id===mm);return D.accounts.find(a=>a.last4&&t.includes(a.last4))||D.accounts.find(a=>a.owner&&t.includes(a.owner)&&(!accObj||a.inst===accObj.inst))||null};
+  const seen=new Set(D.tx.map(t=>t.date+t.desc+t.amount+t.type+(t.accountId||'')+'|'+(t.ref||'')));let add=0,dup=0,split=0,miss=0;
+  const body=rows.slice(hr+1),isC=r=>cX>=0&&/취소/.test(String(r[cX]))&&!/정상|승인거래/.test(String(r[cX])),skipR=new Set();
+  // 취소 줄이 마이너스 금액이면(현금영수증 등) 같은 가맹점·같은 금액의 승인 줄과 짝지어 둘 다 뺌
+  body.forEach((r,i)=>{if(!isC(r)||!(parseAmt(r[cO])<0))return;const j=body.findIndex((o,k)=>!skipR.has(k)&&!isC(o)&&parseAmt(o[cO])===-parseAmt(r[cO])&&String(o[cS])===String(r[cS]));if(j>=0){skipR.add(i);skipR.add(j)}});
+  for(const[i,r] of body.entries()){const date=parseDate(r[cD]);if(!date)continue;
+    if(skipR.has(i)){if(isC(r))cancel++;continue}
+    if(isC(r)&&!(parseAmt(r[cO])<0)){cancel++;continue}
+    const desc=(cS>=0?String(r[cS]).trim():'')||'(내용 없음)',out=parseAmt(r[cO]),inn=cI>=0?parseAmt(r[cI]):0;let type,amount;
     if(out>0){type='지출';amount=out}else if(inn>0){type='수입';amount=inn}else if(out<0){type='수입';amount=-out}else continue;
     let rAcc=acc,rOwn=owner;if(cC>=0){const m=rowAcc(r[cC]);if(m){rAcc=m.id;rOwn=m.owner;split++}}
     if(!rAcc&&!acc){miss++;}
-    const key=date+desc+amount+type+(rAcc||'');if(seen.has(key)){dup++;continue}seen.add(key);
-    D.tx.push({id:uid(),date,desc,amount,type,category:type==='수입'?'수입':classify(desc),owner:rOwn,accountId:rAcc});add++;}
-  return{add,dup,split,miss};}
+    const ref=[cR>=0?String(r[cR]).trim():'',cT>=0?String(r[cT]).trim():''].filter(Boolean).join('/');
+    const key=date+desc+amount+type+(rAcc||'')+'|'+ref;if(seen.has(key)){dup++;continue}seen.add(key);
+    D.tx.push({id:uid(),date,desc,amount,type,category:type==='수입'?'수입':classify(desc),owner:rOwn,accountId:rAcc,...(ref?{ref}:{})});add++;}
+  return{add,dup,split,miss,cancel};}
 
-async function impNext(){
-  impCur=impQ.shift();
-  if(!impCur){$('#impWork').innerHTML='';if(impDone.length){$('#impLog').innerHTML=impDone.join('<br>')+'<br><b>완료!</b> 창을 닫으면 반영된 내용을 볼 수 있습니다.'}return}
-  const f=impCur;
-  try{f.rows=readBook(await f.arrayBuffer(),f.name)}catch(e){impDone.push(`❌ ${esc(f.name)}: 파일을 읽지 못했습니다`);return impNext()}
-  const mp=autoMap(f.rows),{acc,multi}=guessAcc(f.name);f.multi=multi;
-  $('#impWork').innerHTML=`<h3 style="margin:0 0 8px">■ ${esc(f.name)} ${impQ.length?`<span class="hint">(남은 파일 ${impQ.length}개)</span>`:''}</h3>
+function showMapping(f){
+  const mp=f.mp,acc=D.accounts.find(a=>a.id===f.acc)||null;f.multi=f.g.multi;
+  $('#impWork').innerHTML=`<h3 style="margin:0 0 8px">■ ${esc(f.name)} </h3>
    <div class="qrow">
     <label>명의<select id="impOwner">${D.owners.map(o=>`<option>${esc(o)}</option>`).join('')}</select></label>
     <label>계정<select id="impAcc" onchange="const a=D.accounts.find(x=>x.id===this.value);if(a)$('#impOwner').value=a.owner"><option value="">(선택)</option>${sortedAcc().map(a=>`<option value="${a.id}">${accLabel(a)}</option>`).join('')}</select></label>
@@ -655,7 +712,7 @@ async function impNext(){
    </div>
    ${f.multi?`<p class="hint" style="color:var(--orange)">⚠ 같은 기관 계정이 여러 개입니다: ${f.multi} — 어느 계정인지 골라 주세요. (한 파일에 둘 다 섞여 있으면 '카드번호·이용자 칸'을 고르면 줄마다 나눠 넣습니다)</p>`:''}
    <div class="tw" style="max-height:230px"><table id="mapPreview"></table></div>
-   <div class="qrow" style="margin-top:10px"><button class="btn pri" onclick="doImport()">가져오기</button><button class="btn" onclick="impDone.push('⏭ ${esc(f.name).replace(/'/g,'')}: 건너뜀');impNext()">이 파일 건너뛰기</button></div>`;
+   <div class="qrow" style="margin-top:10px"><button class="btn pri" onclick="doImport()">가져오기</button><button class="btn" onclick="$('#impWork').innerHTML=''">닫기</button></div>`;
   if(acc){$('#impAcc').value=acc.id;$('#impOwner').value=acc.owner||D.owners[0]}
   buildMapping();
 }
@@ -674,18 +731,17 @@ function parseDate(v){
   m=s.match(/^(\d{2})[.\-\/](\d{1,2})[.\-\/](\d{1,2})/);if(m)return`20${m[1]}-${m[2].padStart(2,'0')}-${m[3].padStart(2,'0')}`;
   return null;}
 const parseAmt=v=>{if(typeof v==='number')return v;const n=parseFloat(String(v).replace(/[^0-9.\-]/g,''));return isNaN(n)?0:n};
-function classify(desc){const s=String(desc).toUpperCase();for(const r of D.rules)for(const k of r.kw.split(',').map(x=>x.trim()).filter(Boolean))if(s.includes(k.toUpperCase()))return r.cat;return'기타'}
+function classify(desc){const s=nsp(desc);for(const r of D.rules)for(const k of r.kw.split(',').map(nsp).filter(Boolean))if(s.includes(k))return r.cat;return'기타'}
 function doImport(){
   const hr=Math.max(1,+$('#mapHeader').value)-1,ci=id=>$(id).value===''?-1:+$(id).value;
   const mp={hr,cD:ci('#mapDate'),cS:ci('#mapDesc'),cO:ci('#mapOut'),cI:ci('#mapIn'),cC:ci('#mapCard')};
   if(mp.cD<0||mp.cO<0){alert('날짜 칸과 금액 칸은 꼭 골라 주세요');return}
   const owner=$('#impOwner').value,acc=$('#impAcc').value;
   if(!acc&&mp.cC<0&&!confirm('계정을 고르지 않았습니다. 계정 없이 가져올까요?'))return;
-  const r=importRows(impCur.rows,mp,acc,owner);
-  const xn=linkTransfers();D.tx.sort((a,b)=>b.date.localeCompare(a.date));persist();
-  if(xn)impDone.push(`🔁 내 계좌끼리 옮긴 돈 ${xn}쌍을 '내 계좌 이체'로 표시 (분석에서 제외)`);
-  impDone.push(`✅ ${esc(impCur.name)}: ${r.add}건 추가${r.dup?`, 중복 ${r.dup}건 건너뜀`:''}${mp.cC>=0?` (카드번호·이용자로 ${r.split}건 자동 구분)`:''}`);$('#impLog').innerHTML=impDone.join('<br>');
-  toast(r.add+'건 가져왔습니다');impNext();
+  mp.cX=impCur.mp.cX;const r=importRows(impCur.rows,mp,acc,owner);
+  impDone.push(`✅ <b>${esc(impCur.name)}</b> : <b>${r.add}건</b> 추가${r.dup?`, 중복 ${r.dup}건 건너뜀`:''}${r.cancel?`, 취소 ${r.cancel}건 뺌`:''}${mp.cC>=0?` (카드별 ${r.split}건 구분)`:''}`);
+  if(acc&&impCur.cards&&impCur.cards.length===1&&mp.cC<0){D.cardMap=D.cardMap||{};D.cardMap[impCur.cards[0]]=acc}
+  impPend=impPend.filter(x=>x!==impCur);impCur=null;$('#impWork').innerHTML='';impFinish();
 }
 
 /* ============ 드라이브 '자료 넣는 곳' 폴더 자동입력 ============ */
@@ -702,12 +758,12 @@ async function inboxRun(manual){
         const bin=atob(f.b64),buf=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)buf[i]=bin.charCodeAt(i);
         const rows=readBook(buf.buffer,f.name),mp=autoMap(rows);
         if(mp.cD<0||mp.cO<0)throw new Error('날짜·금액 칸을 찾지 못했습니다 — 화면의 [📥 자료 자동입력]으로 칸을 골라 넣어 주세요');
-        let acc=D.accounts.find(a=>a.id===f.accId);if(!acc){const g=guessAcc(f.path+' '+f.name);acc=g.acc;if(!acc&&mp.cC<0)throw new Error(g.multi?`어느 계정인지 모릅니다 (${g.multi}) — 해당 계정 폴더에 넣어 주세요`:'어느 통장·카드인지 모릅니다 — 계정 폴더에 넣어 주세요')}
+        let acc=D.accounts.find(a=>a.id===f.accId);if(!acc){const g=guessAcc(f.path+' '+f.name,rows);acc=g.acc||(g.cash?cashAcc(g.own):null);if(!acc&&mp.cC<0)throw new Error(g.multi?`어느 계정인지 모릅니다 (${g.multi}) — 해당 계정 폴더에 넣어 주세요`:'어느 통장·카드인지 모릅니다 — 계정 폴더에 넣어 주세요')}
         const r=importRows(rows,mp,acc?acc.id:'',acc?acc.owner:D.owners[0]);total+=r.add;
-        res={id:f.id,ok:true,msg:`${r.add}건 추가${r.dup?', 중복 '+r.dup+'건':''}`};
+        res={id:f.id,ok:true,msg:`${r.add}건 추가${r.dup?', 중복 '+r.dup+'건':''}${r.cancel?', 취소 '+r.cancel+'건 뺌':''}`};
       }catch(e){res={id:f.id,ok:false,msg:String(e.message||e)}}
       done.push(res);log.push({at:new Date().toLocaleString('ko-KR'),file:f.name,path:f.path,ok:res.ok,msg:res.msg});}
-    const xn=linkTransfers();D.tx.sort((a,b)=>b.date.localeCompare(a.date));
+    const xn=linkTransfers();markCashDup();D.tx.sort((a,b)=>b.date.localeCompare(a.date));
     D.importLog=[...log,...(D.importLog||[])].slice(0,60);persist();renderAll();
     await api({action:'inboxDone',password:PW,done});
     const bad=log.filter(l=>!l.ok).length;
@@ -737,7 +793,7 @@ function renderTx(){
     <button class="btn sm pri" onclick="txBulkApply()">선택한 줄 바꾸기</button> <button class="btn sm red" onclick="txBulkDel()">선택한 줄 삭제</button> <button class="btn sm" onclick="txSel.clear();renderTx()">선택 해제</button>`:'<span class="hint">왼쪽 칸을 체크하면 여러 줄을 한꺼번에 바꾸거나 지울 수 있습니다.</span>';
   const shown=L.slice(0,500),allOn=shown.length&&shown.every(x=>txSel.has(x.id));
   $('#txTable').innerHTML=`<thead><tr><th><input type="checkbox" ${allOn?'checked':''} onchange="txSelAll(this.checked)"></th><th>날짜</th><th>내용</th><th>분류</th><th>명의</th><th>계정</th><th class="r">지출</th><th class="r">수입</th><th>메모</th><th></th></tr></thead><tbody>`+
-   shown.map(x=>`<tr><td><input type="checkbox" ${txSel.has(x.id)?'checked':''} onchange="txSelOne('${x.id}',this.checked)"></td><td>${x.date}</td><td>${esc(x.desc)}${x.manual?' <span class="tag">직접</span>':''}</td><td><select onchange="setCat('${x.id}',this.value)">${catOpts.map(c=>`<option${c===x.category?' selected':''}>${esc(c)}</option>`).join('')}</select></td><td>${ownerDot(x.owner)}</td><td>${esc(accName(x.accountId))}</td><td class="r">${x.type==='지출'?won(x.amount):''}</td><td class="r" style="color:var(--green)">${x.type==='수입'?won(x.amount):''}</td><td style="color:var(--muted);font-size:13px">${esc(x.memo||'')}</td><td class="acts"><button class="btn sm" onclick="txEdit('${x.id}')">수정</button> <button class="btn sm red" onclick="delTx('${x.id}')">✕</button></td></tr>`).join('')+
+   shown.map(x=>`<tr><td><input type="checkbox" ${txSel.has(x.id)?'checked':''} onchange="txSelOne('${x.id}',this.checked)"></td><td>${x.date}</td><td>${esc(x.desc)}${x.manual?' <span class="tag">직접</span>':''}${x.cashDup?' <span class="tag t-orange" title="같은 날 같은 금액이 통장에서도 나가서 분석에서 뺐습니다">통장과 중복</span>':''}</td><td><select onchange="setCat('${x.id}',this.value)">${catOpts.map(c=>`<option${c===x.category?' selected':''}>${esc(c)}</option>`).join('')}</select></td><td>${ownerDot(x.owner)}</td><td>${esc(accName(x.accountId))}</td><td class="r">${x.type==='지출'?won(x.amount):''}</td><td class="r" style="color:var(--green)">${x.type==='수입'?won(x.amount):''}</td><td style="color:var(--muted);font-size:13px">${esc(x.memo||'')}</td><td class="acts"><button class="btn sm" onclick="txEdit('${x.id}')">수정</button> <button class="btn sm red" onclick="delTx('${x.id}')">✕</button></td></tr>`).join('')+
    (L.length>500?`<tr><td colspan="10" class="hint">처음 500건만 표시합니다. 기간·조건으로 좁혀 보세요.</td></tr>`:'')+
    (!L.length?'<tr><td colspan="10" class="empty">거래내역이 없습니다. [📥 자료 자동입력]으로 엑셀을 올리거나 [➕ 직접 입력]을 누르세요.</td></tr>':'')+'</tbody>';
 }
@@ -855,7 +911,7 @@ let PW=localStorage.getItem('hh_pw')||'',serverRev=localStorage.getItem('hh_rev'
 function setSync(st,txt){const b=$('#syncBtn');b.textContent=txt;b.style.background={ok:'#2e7d32',busy:'#b45309',off:'#2b4a82',err:'#c62828'}[st]}
 async function api(body){const r=await fetch(API_URL,{method:'POST',body:JSON.stringify(body)});return r.json()}
 const dirty=()=>localStorage.getItem('hh_dirty')==='1';
-function applyServer(j){D=Object.assign(blank(),j.data||{});serverRev=j.rev||'';localStorage.setItem('hh_rev',serverRev);localStorage.setItem(KEY,JSON.stringify(D));localStorage.setItem('hh_dirty','0');renderAll()}
+function applyServer(j){D=migrate(Object.assign(blank(),j.data||{}));serverRev=j.rev||'';localStorage.setItem('hh_rev',serverRev);localStorage.setItem(KEY,JSON.stringify(D));localStorage.setItem('hh_dirty','0');renderAll()}
 async function cloudStart(manual){
   if(!API_URL){setSync('off','☁️ 서버 미설정');return}
   if(!PW){setSync('off','☁️ 드라이브 연결');return}
@@ -906,7 +962,7 @@ document.addEventListener('visibilitychange',async()=>{ // 다른 사람이 고�
 /* ============ 공통: 분석 제외 (내 계좌 이체·외부 모임) ============ */
 const XFER='내 계좌 이체';
 const isExtAcc=id=>D.groups.some(g=>g.accountId===id&&g.external);
-const excluded=t=>D.excludeCats.includes(t.category)||isExtAcc(t.accountId);
+const excluded=t=>D.excludeCats.includes(t.category)||isExtAcc(t.accountId)||t.cashDup;
 function linkTransfers(){ // 같은 날(±1일)·같은 금액으로 내 계좌끼리 나가고 들어온 돈 = 내 계좌 이체
   const ins=D.tx.filter(t=>t.type==='수입'&&!t.xfer&&t.accountId&&!isExtAcc(t.accountId));let n=0;
   const byAmt={};ins.forEach(t=>(byAmt[t.amount]=byAmt[t.amount]||[]).push(t));
