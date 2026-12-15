@@ -1229,7 +1229,7 @@ function renderGrpReport(g,all){
     const byM=Object.fromEntries(months.map(m=>[m,mine.filter(t=>ym(t.date)===m).reduce((s,t)=>s+t.amount,0)]));
     // 미납 달: 낸 돈을 오래된 달부터 채워 나감 (몰아서 낸 경우도 인정)
     // 달마다 낸 돈을 보고, 다른 달에 더 낸 돈(미리 낸 돈)이 있으면 빠진 달을 앞에서부터 채움
-    let extra=months.reduce((s,m)=>s+(due(m)?Math.max(0,byM[m]-mem.fee):0),0); // 아직 안 된 달에 미리 낸 돈은 그 달 몫으로 둠const unpaid=[];
+    let extra=months.reduce((s,m)=>s+(due(m)?Math.max(0,byM[m]-mem.fee):0),0); /* 아직 안 된 달에 미리 낸 돈은 그 달 몫으로 둠 */const unpaid=[];
     dueM.forEach(m=>{const lack=mem.fee-Math.min(byM[m],mem.fee);if(!lack)return;if(extra>=lack){extra-=lack;return}extra=0;unpaid.push(m)});
     return{mem,need,got,short:Math.max(0,need-got),over:Math.max(0,got-need),unpaid,n:mine.length}});
   const matched=new Set();ins.forEach(t=>{if(g.members.some(mem=>payerHit(mem,t.desc)))matched.add(t.id)});
