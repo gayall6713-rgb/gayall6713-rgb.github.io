@@ -105,7 +105,7 @@ function inbox_(accounts) {
     while (fs.hasNext() && files.length < INBOX_MAX_FILES) {
       const f = fs.next(), mime = f.getMimeType(), o = { id: f.getId(), name: f.getName(), path: path, accId: accId || '' };
       if (mime === MimeType.GOOGLE_SHEETS) o.err = '구글 시트 파일은 읽지 못합니다 — 엑셀(.xlsx)로 내려받아 넣어 주세요';
-      else if (!/\.(xlsx|xls|xlsm|csv|txt)$/i.test(o.name) && !/excel|spreadsheet|csv|text\/plain/.test(mime)) o.err = '엑셀·CSV 파일이 아닙니다';
+      else if (!/\.(xlsx|xls|xlsm|csv|txt|pdf)$/i.test(o.name) && !/excel|spreadsheet|csv|text\/plain|pdf/.test(mime)) o.err = '엑셀·CSV·PDF 파일이 아닙니다';
       else { const sz = f.getSize(); if (bytes + sz > INBOX_MAX_BYTES && files.length) break; bytes += sz; o.b64 = Utilities.base64Encode(f.getBlob().getBytes()); }
       files.push(o);
     }

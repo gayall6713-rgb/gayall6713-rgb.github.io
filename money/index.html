@@ -624,9 +624,9 @@ let impQ=[],impCur=null,impDone=[],impPend=[];
 function impOpen(){impQ=[];impCur=null;impDone=[];impPend=[];
   openModal(`<div class="mhead"><h2>📥 자료 자동입력</h2><button class="x" onclick="closeModal();renderAll()">✕</button></div>
   <div class="mbody">
-    <p class="hint" style="margin-top:0">은행·카드사·홈택스(현금영수증)·가계부 앱에서 내려받은 <b>엑셀(.xls/.xlsx)·CSV</b> 파일을 <b>여러 개 한꺼번에</b> 끌어다 놓으세요. 날짜·내용·금액 칸과 계정을 알아서 찾아 바로 넣고, 이미 들어간 거래와 취소된 거래는 빠집니다.</p>
+    <p class="hint" style="margin-top:0">은행·카드사·홈택스(현금영수증)·가계부 앱에서 내려받은 <b>엑셀(.xls/.xlsx)·CSV·PDF(카카오뱅크 거래내역서 등)</b> 파일을 <b>여러 개 한꺼번에</b> 끌어다 놓으세요. 날짜·내용·금액 칸과 계정을 알아서 찾아 바로 넣고, 이미 들어간 거래와 취소된 거래는 빠집니다.</p>
     <div class="edit-box" style="padding:10px 14px"><b>📂 드라이브 폴더로 넣기</b> — 구글 드라이브 <b>'우리집 자금관리 › 자료 넣는 곳'</b> 폴더의 <b>통장·카드 이름 폴더</b>에 넣어 두면 프로그램을 열 때 자동으로 들어옵니다. <span class="inboxLink"></span> <button class="btn sm green" onclick="inboxRun(true)">지금 가져오기</button></div>
-    <div class="drop" id="drop" onclick="$('#impFiles').click()">여기에 파일을 <b>여러 개</b> 끌어다 놓거나 <b>눌러서 선택</b>하세요<input type="file" id="impFiles" multiple accept=".xlsx,.xls,.csv,.txt" hidden></div>
+    <div class="drop" id="drop" onclick="$('#impFiles').click()">여기에 파일을 <b>여러 개</b> 끌어다 놓거나 <b>눌러서 선택</b>하세요<input type="file" id="impFiles" multiple accept=".xlsx,.xls,.csv,.txt,.pdf" hidden></div>
     <label style="display:flex;gap:6px;align-items:center;margin-top:8px;font-size:14px"><input type="checkbox" id="impAuto" checked> 알아본 파일은 확인 없이 바로 넣기</label>
     <div id="impPend" style="margin-top:14px"></div>
     <div id="impWork" style="margin-top:14px"></div>
@@ -663,12 +663,25 @@ function autoCards(it){
     it.cardOk=true;it.acc='';}
   else{const a=findOrMake(me,instName,'', '신용카드');it.acc=a.id}
   it.made=made;fillSelects();return true}
+/* --- PDF 거래내역서(카카오뱅크 등) → 표로 바꾸기 --- */
+function pdfTxRows(lines){
+  const out=[['거래일시','입금','출금','잔액','내용','메모(거래구분)']];let acct='';
+  const KIND=/입금|출금|이자|결제|이체|송금|카드|수수료|충전|환불|자동|대체|인출|이용/;
+  for(const l of lines){const a=l.match(/계좌\s*번호\s*[:：]?\s*([\d\-]{8,})/);if(a)acct=a[1].replace(/\D/g,'');
+    const m=l.match(/^\s*(20\d{2}[.\-\/]\d{1,2}[.\-\/]\d{1,2})\s*(\d{1,2}:\d{2}(?::\d{2})?)?\s+(입금취소|출금취소|입금|출금|지급|인출)\s+(-?[\d,]+)\s+(-?[\d,]+)\s*(.*)$/);
+    if(!m)continue;let rest=m[6].trim().split(/\s+/),kind='';if(rest.length>1&&KIND.test(rest[rest.length-1]))kind=rest.pop();
+    const amt=parseAmt(m[4]),isOut=/출금|지급|인출/.test(m[3])&&!/취소/.test(m[3]);
+    out.push([`${m[1]} ${m[2]||''}`.trim(),isOut?'':amt,isOut?amt:'',parseAmt(m[5]),rest.join(' '),kind+(/취소/.test(m[3])?' 취소':'')])}
+  return{rows:out,acct4:acct.length>=4?acct.slice(-4):''}}
+async function readAny(buf,name,ask=true){
+  if(/\.pdf$/i.test(name)){const r=pdfTxRows(await pdfLines(buf,ask));if(r.rows.length<2)throw new Error('PDF에서 거래 줄을 찾지 못했습니다 (이 PDF 모양은 아직 못 읽습니다 — 파일을 보내 주시면 맞춰 드릴게요)');r.rows.acct4=r.acct4;return r.rows}
+  return readBook(buf,name)}
 function cashAcc(own){own=own||D.owners[1];let a=D.accounts.find(x=>x.type==='현금영수증'&&x.owner===own);
   if(!a){a={id:uid(),name:`${own} 현금영수증`,inst:'홈택스',type:'현금영수증',owner:own,memo:'현금영수증 파일에서 자동으로 만듦'};D.accounts.push(a)}return a}
 async function impAdd(files){
   $('#impLog').insertAdjacentHTML('beforeend',`<div class="hint">⏳ 파일 ${files.length}개를 읽는 중…</div>`);
   for(const f of files){const it={f,name:f.name};
-    try{it.rows=readBook(await f.arrayBuffer(),f.name);it.mp=autoMap(it.rows);it.g=guessAcc(f.name,it.rows)}catch(e){impDone.push(`❌ ${esc(f.name)}: 파일을 읽지 못했습니다 (${esc(e.message)})`);continue}
+    try{it.rows=await readAny(await f.arrayBuffer(),f.name);it.mp=autoMap(it.rows);it.g=guessAcc(f.name,it.rows);if(!it.g.acc&&it.rows.acct4){const a=D.accounts.find(x=>x.last4===it.rows.acct4);if(a)it.g={...it.g,acc:a,multi:''}}}catch(e){impDone.push(`❌ ${esc(f.name)}: 파일을 읽지 못했습니다 (${esc(e.message)})`);continue}
     it.mapOk=it.mp.cD>=0&&it.mp.cO>=0;
     if(it.g.cash&&!it.g.acc)it.cashOwn=it.g.own||D.owners[1];
     it.acc=it.g.acc?it.g.acc.id:'';
@@ -821,9 +834,9 @@ async function inboxRun(manual){
     for(const f of j.files){let res;
       try{if(f.err)throw new Error(f.err);
         const bin=atob(f.b64),buf=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)buf[i]=bin.charCodeAt(i);
-        const rows=readBook(buf.buffer,f.name),mp=autoMap(rows);
+        const rows=await readAny(buf.buffer,f.name,false),mp=autoMap(rows);
         if(mp.cD<0||mp.cO<0)throw new Error('날짜·금액 칸을 찾지 못했습니다 — 화면의 [📥 자료 자동입력]으로 칸을 골라 넣어 주세요');
-        let acc=D.accounts.find(a=>a.id===f.accId);if(!acc){const g=guessAcc(f.path+' '+f.name,rows);acc=g.acc||(g.cash?cashAcc(g.own):null);if(!acc&&mp.cC<0)throw new Error(g.multi?`어느 계정인지 모릅니다 (${g.multi}) — 해당 계정 폴더에 넣어 주세요`:'어느 통장·카드인지 모릅니다 — 계정 폴더에 넣어 주세요')}
+        let acc=D.accounts.find(a=>a.id===f.accId)||(rows.acct4&&D.accounts.find(a=>a.last4===rows.acct4));if(!acc){const g=guessAcc(f.path+' '+f.name,rows);acc=g.acc||(g.cash?cashAcc(g.own):null);if(!acc&&mp.cC<0)throw new Error(g.multi?`어느 계정인지 모릅니다 (${g.multi}) — 해당 계정 폴더에 넣어 주세요`:'어느 통장·카드인지 모릅니다 — 계정 폴더에 넣어 주세요')}
         const r=importRows(rows,mp,acc?acc.id:'',acc?acc.owner:D.owners[0]);total+=r.add;
         res={id:f.id,ok:true,msg:`${r.add}건 추가${r.upd?', 이름 채움 '+r.upd+'건':''}${r.dup?', 중복 '+r.dup+'건':''}${r.cancel?', 취소 '+r.cancel+'건 뺌':''}`};
       }catch(e){res={id:f.id,ok:false,msg:String(e.message||e)}}
@@ -1297,7 +1310,7 @@ function grpShowOthers(){const g=grRep.g,L=D.tx.filter(t=>t.accountId===g.accoun
 function grpUnOther(id){const g=grRep.g,t=D.tx.find(x=>x.id===id),k=nsp(t.desc);g.others=(g.others||[]).filter(x=>x!==k);D.tx.filter(x=>x.accountId===g.accountId&&nsp(x.desc)===k&&x.category==='잡이익').forEach(x=>x.category='수입');persist();closeModal();renderAll()}
 function grpLink(i){const t=grRep.unknown[i],mi=$('#gu'+i).value;if(mi===''){alert('회원을 골라 주세요');return}
   if(mi==='x'){grpOther(t);persist();renderGrp();toast(`'${t.desc}' 입금을 잡이익으로 뺐습니다`);return}const mem=grRep.g.members[+mi];
-  const name=t.desc.trim();mem.payer=[...String(mem.payer||mem.name).split('/').map(x=>x.trim()).filter(Boolean),name].join('/');persist();renderGrp();toast(`'${name}' 입금을 ${mem.name}님으로 기억합니다`)}
+  const clean=t.desc.replace(/[\d.,\-~]+\s*월?|월|\s+/g,'').trim(),name=clean.length>=2?clean:t.desc.trim();mem.payer=[...new Set([...String(mem.payer||mem.name).split('/').map(x=>x.trim()).filter(Boolean),name])].join('/');persist();renderGrp();toast(`'${name}' 입금을 ${mem.name}님으로 기억합니다`)}
 function grpKakao(){const R=grRep;if(!R)return;const f=m=>m.slice(0,4)+'.'+m.slice(5,7);
   const lines=[`[${R.g.name}] ${f(R.F)}~${f(R.T)} 회비 현황`,''];
   R.rows.forEach(r=>lines.push(r.short?`❗ ${r.mem.name}: ${won(r.got)}원 냄 / 미납 ${won(r.short)}원 (${r.unpaid.map(m=>+m.slice(5,7)+'월').join(', ')})`:`✅ ${r.mem.name}: ${won(r.got)}원 완납${r.over?` (+${won(r.over)}원 더 냄)`:''}`));
@@ -1571,10 +1584,14 @@ let pdfjsReady=null;
 function loadPdfjs(){if(window.pdfjsLib)return Promise.resolve();if(pdfjsReady)return pdfjsReady;
   pdfjsReady=new Promise((ok,no)=>{const sc=document.createElement('script');sc.src='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js';
     sc.onload=()=>{pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';ok()};sc.onerror=()=>no(new Error('PDF 읽기 도구를 불러오지 못했습니다'));document.head.append(sc)});return pdfjsReady}
-async function pdfLines(buf){await loadPdfjs();const doc=await pdfjsLib.getDocument({data:new Uint8Array(buf)}).promise,lines=[];
+async function pdfLines(buf,ask=true){await loadPdfjs();const task=pdfjsLib.getDocument({data:new Uint8Array(buf)});
+  task.onPassword=(update,reason)=>{if(!ask){task.destroy();return}const pw=prompt(reason===2?'비밀번호가 맞지 않습니다. 다시 넣어 주세요.':'비밀번호가 걸린 PDF입니다. 비밀번호를 넣어 주세요.\n(카카오뱅크는 보통 생년월일 6자리입니다. 비밀번호는 저장하지 않습니다)');if(pw==null){task.destroy();return}update(pw)};
+  const doc=await task.promise.catch(e=>{throw new Error(/password/i.test(e.name+e.message)?'비밀번호가 걸린 PDF라 열지 못했습니다':'PDF를 열지 못했습니다')}),lines=[];
   for(let p=1;p<=doc.numPages;p++){const tc=await(await doc.getPage(p)).getTextContent(),rows=[];
-    tc.items.forEach(it=>{const s=it.str.trim();if(!s)return;const y=it.transform[5],x=it.transform[4];let r=rows.find(r=>Math.abs(r.y-y)<3);if(!r){r={y,items:[]};rows.push(r)}r.items.push({x,s})});
-    rows.sort((a,b)=>b.y-a.y).forEach(r=>lines.push(r.items.sort((a,b)=>a.x-b.x).map(i=>i.s).join(' ')))}
+    tc.items.forEach(it=>{const s=it.str;if(!s.trim())return;const y=it.transform[5],x=it.transform[4],fs=Math.abs(it.transform[0])||10;let r=rows.find(r=>Math.abs(r.y-y)<3);if(!r){r={y,items:[]};rows.push(r)}r.items.push({x,w:it.width||0,fs,s})});
+    // 글자가 한 자씩 따로 있는 PDF(카카오뱅크 등)도 있어서, 실제 간격이 있을 때만 띄어 씀
+    rows.sort((a,b)=>b.y-a.y).forEach(r=>{const its=r.items.sort((a,b)=>a.x-b.x);let out='',end=null;
+      its.forEach(i=>{if(end!=null&&i.x-end>i.fs*0.3)out+=' ';out+=i.s;end=i.x+(i.w||i.s.length*i.fs*0.5)});lines.push(out.replace(/\s+/g,' ').trim())})}
   return lines}
 function parseSchedLines(lines){
   const num=t=>/^-?[\d,]+$/.test(t)&&/\d/.test(t),toks=l=>l.split(/\s+/).filter(Boolean);
