@@ -303,7 +303,7 @@ footer{color:var(--muted);font-size:13px;text-align:center;padding:10px}
       <label>잔액 기준일<input id="gStartDate" type="date"></label>
     </div>
     <div class="qrow">
-      <label class="grow2">회원 (한 줄에 한 명: 이름, 입금자명, 월회비 — 입금자명이 여럿이면 / 로 구분: 김영희/영희엄마) <textarea id="gMembers" rows="3" style="width:100%;background:var(--sheet-yellow);border:1px solid #e6d58a;border-radius:4px" placeholder="신랑, 홍길동, 1000000&#10;나, 김영희, 1000000"></textarea></label>
+      <label class="grow2">회원 (한 줄에 한 명: 이름, 입금자명, 월회비 — 입금자명이 여럿이면 / 로 구분: 김영희/영희엄마) <textarea id="gMembers" rows="3" style="width:100%;background:var(--sheet-yellow);border:1px solid #e6d58a;border-radius:4px" placeholder="신랑, 홍길동, 1000000&#10;나, 김영희, 1000000&#10;(입금자명이 회원 이름과 같으면 '이름, 회비'만 적어도 됩니다)"></textarea></label>
     </div>
     <div class="qrow"><button class="btn pri" onclick="grpSave()">저장</button><button class="btn" onclick="grpReset()">새로 입력</button>
       <span class="hint">입금자명은 통장 거래내역에 찍히는 이름입니다. 회비는 이 이름으로 들어온 입금을 찾아 자동 체크합니다.</span></div>
@@ -1214,7 +1214,9 @@ function pvaAddItem(i){const u=window._un[i],y=$('#pvaYear').value,P=D.plans[y],
 
 /* ============ 모임통장 ============ */
 let gEditing=null;
-const payerHit=(mem,desc)=>String(mem.payer||mem.name).split('/').map(nsp).filter(Boolean).some(p=>nsp(desc).includes(p));
+const payerHit=(mem,desc)=>[mem.name,...String(mem.payer||'').split('/')].map(nsp).filter(p=>p.length>=2&&!/^\d+$/.test(p)).some(p=>nsp(desc).includes(p));
+// 숫자만 들어간 입금자명(예전 입력 방식)은 회비로 고쳐 둠
+function grpFixMembers(g){let ch=false;g.members.forEach(m=>{if(/^[\d,]+$/.test(String(m.payer||'').trim())){if(!m.fee)m.fee=parseAmt(m.payer);m.payer=m.name;ch=true}});if(ch)persist()}
 let grRep=null;
 function renderGrpReport(g,all){
   const now=new Date(),cur=nowYM();
@@ -1227,7 +1229,7 @@ function renderGrpReport(g,all){
     const byM=Object.fromEntries(months.map(m=>[m,mine.filter(t=>ym(t.date)===m).reduce((s,t)=>s+t.amount,0)]));
     // 미납 달: 낸 돈을 오래된 달부터 채워 나감 (몰아서 낸 경우도 인정)
     // 달마다 낸 돈을 보고, 다른 달에 더 낸 돈(미리 낸 돈)이 있으면 빠진 달을 앞에서부터 채움
-    let extra=months.reduce((s,m)=>s+(due(m)?Math.max(0,byM[m]-mem.fee):byM[m]),0);const unpaid=[];
+    let extra=months.reduce((s,m)=>s+(due(m)?Math.max(0,byM[m]-mem.fee):0),0); // 아직 안 된 달에 미리 낸 돈은 그 달 몫으로 둠const unpaid=[];
     dueM.forEach(m=>{const lack=mem.fee-Math.min(byM[m],mem.fee);if(!lack)return;if(extra>=lack){extra-=lack;return}extra=0;unpaid.push(m)});
     return{mem,need,got,short:Math.max(0,need-got),over:Math.max(0,got-need),unpaid,n:mine.length}});
   const matched=new Set();ins.forEach(t=>{if(g.members.some(mem=>payerHit(mem,t.desc)))matched.add(t.id)});
@@ -1241,7 +1243,7 @@ function renderGrpReport(g,all){
     rows.map(r=>`<tr><td><b>${esc(r.mem.name)}</b> <span class="hint">${esc(r.mem.payer||'')}</span></td><td class="r">${won(r.mem.fee)}</td><td class="r">${won(r.need)}</td><td class="r"><b>${won(r.got)}</b> <span class="hint">${r.n}건</span></td><td class="r" style="${r.short?'color:var(--red);font-weight:800':''}">${r.short?won(r.short):'-'}</td><td style="${r.unpaid.length?'color:var(--red)':''}">${r.unpaid.map(lab).join(', ')||'-'}</td><td class="r" style="color:var(--green)">${r.over?won(r.over):'-'}</td><td>${r.short?'<span class="tag t-red">미납</span>':'<span class="tag t-green">완납</span>'}</td></tr>`).join('')+
     `<tr class="total"><td>합계 (${rows.length}명)</td><td></td><td class="r">${won(rows.reduce((s,r)=>s+r.need,0))}</td><td class="r">${won(rows.reduce((s,r)=>s+r.got,0))}</td><td class="r">${won(short)}</td><td></td><td class="r">${won(rows.reduce((s,r)=>s+r.over,0))}</td><td></td></tr></tbody>`;
   const memOpts=g.members.map((m,i)=>`<option value="${i}">${esc(m.name)}</option>`).join('');
-  $('#grUnknown').innerHTML=unknown.length?`<thead><tr><th>날짜</th><th>입금자(내용)</th><th class="r">금액</th><th>누구?</th></tr></thead><tbody>`+unknown.map((t,i)=>`<tr><td>${t.date}</td><td>${esc(t.desc)}</td><td class="r">${won(t.amount)}</td><td class="acts" style="text-align:left"><select id="gu${i}"><option value="">회원 선택…</option>${memOpts}</select> <button class="btn sm pri" onclick="grpLink(${i})">연결</button></td></tr>`).join('')+'</tbody>':'<tr><td class="empty">모든 입금이 회원과 맞춰졌습니다 👍</td></tr>';
+  $('#grUnknown').innerHTML=unknown.length?`<thead><tr><th>날짜</th><th>입금자(내용)</th><th class="r">금액</th><th>누구?</th></tr></thead><tbody>`+unknown.map((t,i)=>`<tr><td>${t.date}</td><td>${esc(t.desc)}</td><td class="r">${won(t.amount)}</td><td class="acts" style="text-align:left"><select id="gu${i}"><option value="">회원 선택…</option>${g.members.map((m,k)=>`<option value="${k}"${nsp(t.desc).includes(nsp(m.name).slice(-2))?' selected':''}>${esc(m.name)}</option>`).join('')}</select> <button class="btn sm pri" onclick="grpLink(${i})">연결</button></td></tr>`).join('')+'</tbody>':'<tr><td class="empty">모든 입금이 회원과 맞춰졌습니다 👍</td></tr>';
 }
 function grpLink(i){const t=grRep.unknown[i],mi=$('#gu'+i).value;if(mi===''){alert('회원을 골라 주세요');return}const mem=grRep.g.members[+mi];
   const name=t.desc.trim();mem.payer=[...String(mem.payer||mem.name).split('/').map(x=>x.trim()).filter(Boolean),name].join('/');persist();renderGrp();toast(`'${name}' 입금을 ${mem.name}님으로 기억합니다`)}
@@ -1253,7 +1255,9 @@ function grpKakao(){const R=grRep;if(!R)return;const f=m=>m.slice(0,4)+'.'+m.sli
 function grpSave(){
   const name=$('#gName').value.trim(),accountId=$('#gAcc').value,fee=+$('#gFee').value||0;
   if(!name||!accountId){alert('모임 이름과 연결 통장을 정해 주세요');return}
-  const members=$('#gMembers').value.split('\n').map(l=>l.split(',').map(s=>s.trim())).filter(p=>p[0]).map(p=>({name:p[0],payer:p[1]||p[0],fee:p[2]?parseAmt(p[2]):fee}));
+  // 한 줄: 이름, 입금자명, 월회비 — 순서와 상관없이 숫자는 회비, 글자는 입금자명으로 봄 ('신경인, 100000'도 됨)
+  const members=$('#gMembers').value.split('\n').map(l=>l.split(/[,\t]/).map(s=>s.trim()).filter(Boolean)).filter(p=>p[0]).map(p=>{const rest=p.slice(1),num=rest.find(x=>/^[\d,]+원?$/.test(x)),txt=rest.filter(x=>x!==num);
+    return{name:p[0],payer:txt.join('/')||p[0],fee:num?parseAmt(num):fee}});
   const o={name,accountId,fee,day:+$('#gDay').value||null,startBal:+$('#gStart').value||0,startDate:$('#gStartDate').value||'',members,external:$('#gExt')?$('#gExt').checked:false};
   if(gEditing)Object.assign(D.groups.find(g=>g.id===gEditing),o);else{o.id=uid();o.external=confirm('우리 가족 통장이 아닌 바깥 모임(친구·동창 계모임 등)인가요?\n\n[확인] 바깥 모임 — 모임통장 지출은 우리집 지출 분석에서 빼고, 내가 낸 회비만 지출로 봅니다\n[취소] 가족 통장 — 모임통장 지출도 우리집 지출로 봅니다');D.groups.push(o);gEditing=o.id}
   const a=D.accounts.find(x=>x.id===accountId);if(a&&a.type!=='모임통장')a.type='모임통장';
@@ -1265,7 +1269,7 @@ function grpDel(id){if(!confirm('이 모임을 지울까요? (통장과 거래�
 function grpToggleExt(id){const g=D.groups.find(x=>x.id===id);g.external=!g.external;persist();renderAll()}
 function renderGrp(){
   {const s=$('#grpSel'),v=s.value;s.innerHTML=D.groups.map(g=>`<option value="${g.id}">${esc(g.name)}</option>`).join('');s.value=D.groups.some(g=>g.id===v)?v:(D.groups[0]||{}).id||''}
-  const g=D.groups.find(x=>x.id===$('#grpSel').value);
+  const g=D.groups.find(x=>x.id===$('#grpSel').value);if(g)grpFixMembers(g);
   if(!g){$('#grpActs').innerHTML='';$('#grpKpis').innerHTML='';['#grpFeeTable','#grpCatTable','#grpMonTable','#grpTxTable'].forEach(id=>$(id).innerHTML='');$('#grpFeeTable').innerHTML='<tr><td class="empty">등록된 모임통장이 없습니다. 위에서 모임 이름·연결 통장·회원을 넣어 주세요. (통장은 먼저 [통장·카드]에 등록)</td></tr>';return}
   const all=D.tx.filter(t=>t.accountId===g.accountId).sort((a,b)=>a.date.localeCompare(b.date));
   const ys=[...new Set([...all.map(t=>t.date.slice(0,4)),String(new Date().getFullYear())])].sort().reverse();
