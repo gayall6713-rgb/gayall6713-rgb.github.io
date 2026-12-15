@@ -1566,10 +1566,39 @@ function loanFindTx(){const d=curDebt(),S=d.sched||[],used=new Set(D.debts.flatM
     else if(d.monthly&&Math.abs(d.monthly-t.amount)<=Math.max(1000,d.monthly*0.03))s={n:null};
     if(!s)continue;(d.payments=d.payments||[]).push({id:uid(),date:t.date,amount:t.amount,n:s.n||undefined,txId:t.id,memo:t.desc});if(s.n)st.paidBy[s.n]=true;used.add(t.id);n++}
   loanAfter(n?`거래내역에서 납부 ${n}건을 찾았습니다`:'맞는 거래를 찾지 못했습니다 (출금 계정·금액·날짜를 확인해 주세요)')}
+/* --- PDF 상환스케줄 읽기 (현대캐피탈 등) --- */
+let pdfjsReady=null;
+function loadPdfjs(){if(window.pdfjsLib)return Promise.resolve();if(pdfjsReady)return pdfjsReady;
+  pdfjsReady=new Promise((ok,no)=>{const sc=document.createElement('script');sc.src='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js';
+    sc.onload=()=>{pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';ok()};sc.onerror=()=>no(new Error('PDF 읽기 도구를 불러오지 못했습니다'));document.head.append(sc)});return pdfjsReady}
+async function pdfLines(buf){await loadPdfjs();const doc=await pdfjsLib.getDocument({data:new Uint8Array(buf)}).promise,lines=[];
+  for(let p=1;p<=doc.numPages;p++){const tc=await(await doc.getPage(p)).getTextContent(),rows=[];
+    tc.items.forEach(it=>{const s=it.str.trim();if(!s)return;const y=it.transform[5],x=it.transform[4];let r=rows.find(r=>Math.abs(r.y-y)<3);if(!r){r={y,items:[]};rows.push(r)}r.items.push({x,s})});
+    rows.sort((a,b)=>b.y-a.y).forEach(r=>lines.push(r.items.sort((a,b)=>a.x-b.x).map(i=>i.s).join(' ')))}
+  return lines}
+function parseSchedLines(lines){
+  const num=t=>/^-?[\d,]+$/.test(t)&&/\d/.test(t),toks=l=>l.split(/\s+/).filter(Boolean);
+  const marks=[],A=[],C=[];
+  for(const l of lines){const t=toks(l);
+    const m=l.match(/^\s*(\d{1,3})\s+(20\d{2}[.\-\/]?\d{2}[.\-\/]?\d{2})\b(.*)$/);if(m&&+m[1]<=600){marks.push({n:+m[1],date:parseDate(m[2].length===8?m[2].replace(/(\d{4})(\d{2})(\d{2})/,'$1-$2-$3'):m[2]),paid:/완납|입금완료|납부완료/.test(m[3])});}
+    const nums=t.filter(num);if(nums.length<5||nums.length>7)continue;
+    if(t.some(x=>/^[A-Z]{2,}[A-Z0-9]{6,}$/.test(x)))C.push(nums.map(parseAmt));else if(!m||nums.length>=5)A.push(nums.map(parseAmt))}
+  // 현대캐피탈형: 회차마다 '원금…할부금 잔액' 줄(A)과 '이자…' 줄(C)이 하나씩
+  if(marks.length&&A.length>=marks.length&&C.length>=marks.length){
+    return marks.map((k,i)=>{const a=A[i],c=C[i],pr=a[0],it=c[0],pay=a.length>=6?a[a.length-2]:pr+it,bal=a[a.length-1];return{n:k.n,date:k.date||'',principal:pr,interest:it,pay:pay||pr+it,balance:a.length>=6?bal:0,_paid:k.paid}})}
+  // 한 줄에 '회차 날짜 … 숫자들'이 다 있는 표
+  const S=[];for(const l of lines){const m=l.match(/^\s*(\d{1,3})\s+(20\d{2}[.\-\/]?\d{2}[.\-\/]?\d{2})\s+(.*)$/);if(!m)continue;const ns=toks(m[3]).filter(num).map(parseAmt);if(ns.length<3)continue;
+    const [pay,pr,it,bal]=ns.length>=4?ns:[ns[0]+ns[1],ns[0],ns[1],ns[2]];S.push({n:+m[1],date:parseDate(m[2].length===8?m[2].replace(/(\d{4})(\d{2})(\d{2})/,'$1-$2-$3'):m[2]),principal:pr,interest:it,pay,balance:bal||0,_paid:/완납/.test(l)})}
+  return S}
 function loanImportOpen(){openModal(`<div class="mhead"><h2>📥 은행 상환스케줄 가져오기</h2><button class="x" onclick="closeModal()">✕</button></div><div class="mbody">
-  <p class="hint" style="margin-top:0">은행에서 받은 상환 예정표 엑셀을 올리세요. <b>회차 · 납입일 · 원금 · 이자 · 납입액(합계) · 잔액</b> 칸을 찾아 넣습니다. 계좌번호 칸이 있으면 지우고 올려 주세요.</p>
-  <input type="file" id="lsFile" accept=".xlsx,.xls,.csv"><div id="lsMsg" class="hint"></div></div><div class="mfoot"><button class="btn" onclick="closeModal()">닫기</button><button class="btn pri" onclick="loanImport()">가져오기</button></div>`)}
+  <p class="hint" style="margin-top:0">은행·캐피탈에서 받은 상환 예정표 <b>엑셀 또는 PDF</b>를 올리세요. <b>회차 · 납입일 · 원금 · 이자 · 납입액(합계) · 잔액</b> 칸을 찾아 넣습니다. 계좌번호 칸이 있으면 지우고 올려 주세요.</p>
+  <input type="file" id="lsFile" accept=".xlsx,.xls,.csv,.pdf"><div id="lsMsg" class="hint"></div></div><div class="mfoot"><button class="btn" onclick="closeModal()">닫기</button><button class="btn pri" onclick="loanImport()">가져오기</button></div>`)}
 async function loanImport(){const f=$('#lsFile').files[0];if(!f){alert('파일을 골라 주세요');return}
+  if(/\.pdf$/i.test(f.name)){$('#lsMsg').textContent='PDF를 읽는 중…';let S;try{S=parseSchedLines(await pdfLines(await f.arrayBuffer()))}catch(e){$('#lsMsg').innerHTML=`<span style="color:var(--red)">${esc(e.message)}</span>`;return}
+    if(!S.length){$('#lsMsg').innerHTML='<span style="color:var(--red)">PDF에서 상환표를 찾지 못했습니다. 파일을 보내 주시면 맞춰 드릴게요.</span>';return}
+    const d=curDebt(),paidN=S.filter(s=>s._paid).map(s=>s.n);S.forEach(s=>delete s._paid);d.sched=S;d.term=S.length;d.principal=S[0].balance+S[0].principal;d.method='custom';
+    if(paidN.length){d.payments=(d.payments||[]).filter(p=>!paidN.includes(p.n));paidN.forEach(n=>{const s=S.find(x=>x.n===n);d.payments.push({id:uid(),date:s.date,amount:s.pay,n,memo:'상환표에 완납으로 표시'})})}
+    closeModal();loanAfter(`PDF에서 상환스케줄 ${S.length}회차를 가져왔습니다${paidN.length?` (완납 ${paidN.length}회차 자동 체크)`:''}`);if(!paidN.length)setTimeout(()=>loanPastPaid(true),300);return}
   const rows=readBook(await f.arrayBuffer(),f.name);
   // 머리글이 한 줄 또는 두 줄(윗줄 '상환예정금액', 아랫줄 '원금·이자')인 표 모두 읽음
   let hr=rows.findIndex(r=>r.some(c=>/회차|순번/.test(hx(c))));
