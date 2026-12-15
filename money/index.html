@@ -1531,6 +1531,7 @@ function renderDebtDetail(){const box=$('#debtDetail'),d=D.debts.find(x=>x.id===
    <div class="edit-box"><b>납부 기록</b>
     <div class="qrow" style="margin-top:8px">
      <button class="btn green" onclick="loanFindTx()">🔍 거래내역에서 납부 찾기</button>
+     <button class="btn" onclick="loanPastPaid()" title="이미 갚아 온 대출을 처음 넣을 때">✓ 오늘 이전 회차 모두 낸 것으로</button>
      <label>날짜<input type="date" id="lpDate" value="${today}"></label><label>금액<input type="number" id="lpAmt" style="width:130px" value="${st.next?st.next.pay:''}"></label>
      <label style="flex-direction:row;align-items:center;gap:5px"><input type="checkbox" id="lpPre"> 중도상환(원금만)</label>
      <label class="grow2">메모<input id="lpMemo"></label><button class="btn pri" onclick="loanPayAdd()">납부 추가</button>
@@ -1545,13 +1546,16 @@ function loanAfter(msg){const d=curDebt();loanSync(d);persist();renderDebt();ren
 function loanMake(){const d=curDebt(),P=+$('#lnP').value,n=+$('#lnN').value,F=$('#lnF').value,day=+$('#lnD').value||d.payDay||1;
   if(!(P>0)||!(n>0)||!F){alert('대출 원금, 기간(개월), 첫 납부 월을 넣어 주세요');return}
   if(d.sched&&d.sched.length&&!confirm('기존 스케줄을 새로 바꿀까요? (납부 기록은 그대로 둡니다)'))return;
-  const mth=$('#lnMethod').value==='custom'?'equal':$('#lnMethod').value;Object.assign(d,{principal:P,rate:+$('#lnR').value||0,term:n,method:mth,payDay:day});d.sched=loanGen(P,d.rate,n,d.method,F,day);loanAfter(n+'회차 상환 스케줄을 만들었습니다')}
+  const mth=$('#lnMethod').value==='custom'?'equal':$('#lnMethod').value;Object.assign(d,{principal:P,rate:+$('#lnR').value||0,term:n,method:mth,payDay:day});d.sched=loanGen(P,d.rate,n,d.method,F,day);loanAfter(n+'회차 상환 스케줄을 만들었습니다');setTimeout(()=>loanPastPaid(true),300)}
 function loanRemake(){const d=curDebt(),st=loanState(d);if(!st.rest.length){alert('남은 회차가 없습니다');return}
   if(!confirm(`남은 잔액 ${won(st.bal)}원, 남은 ${st.rest.length}회차로 남은 스케줄을 다시 계산할까요?\n(이미 낸 회차는 그대로 둡니다)`))return;
   const done=d.sched.filter(s=>st.paidBy[s.n]),start=st.rest[0],meth=d.method&&d.method!=='custom'?d.method:(d.sched.every(x=>Math.abs(x.principal-d.sched[0].principal)<=d.sched[0].principal*0.01+1)?'principal':'equal'),gen=loanGen(st.bal,d.rate,st.rest.length,meth,start.date.slice(0,7),+start.date.slice(8,10)).map((s,i)=>({...s,n:start.n+i}));
   d.sched=[...done,...gen];loanAfter('남은 스케줄을 다시 계산했습니다')}
 function loanPayAdd(){const d=curDebt(),amt=+$('#lpAmt').value,date=$('#lpDate').value;if(!(amt>0)||!date){alert('날짜와 금액을 넣어 주세요');return}
   (d.payments=d.payments||[]).push({id:uid(),date,amount:amt,prepay:$('#lpPre').checked,memo:$('#lpMemo').value.trim()});loanAfter('납부를 기록했습니다')}
+function loanPastPaid(ask){const d=curDebt(),st=loanState(d),today=new Date().toISOString().slice(0,10),L=st.rest.filter(s=>s.date<today);if(!L.length){if(!ask)toast('오늘 이전 회차는 모두 처리되어 있습니다');return}
+  if(!confirm(`오늘(${today}) 이전 ${L.length}회차(1~${L[L.length-1].n}회)를 이미 낸 것으로 할까요?\n이미 낸 대출이라면 [확인]을 누르세요. 실제로 안 낸 회차가 있으면 나중에 [납부 취소]로 되돌릴 수 있습니다.`))return;
+  d.payments=d.payments||[];L.forEach(s=>d.payments.push({id:uid(),date:s.date,amount:s.pay,n:s.n,memo:'이전 회차 한꺼번에 처리'}));loanAfter(`${L.length}회차를 낸 것으로 처리했습니다`)}
 function loanPayN(n){const d=curDebt(),s=d.sched.find(x=>x.n===n);(d.payments=d.payments||[]).push({id:uid(),date:s.date,amount:s.pay,n,memo:'직접 체크'});loanAfter(n+'회차를 납부로 표시했습니다')}
 function loanPayDel(id){const d=curDebt();if(!confirm('이 납부 기록을 지울까요?'))return;d.payments=d.payments.filter(p=>p.id!==id);loanAfter()}
 function loanFindTx(){const d=curDebt(),S=d.sched||[],used=new Set(D.debts.flatMap(x=>(x.payments||[]).map(p=>p.txId).filter(Boolean)));
@@ -1566,15 +1570,22 @@ function loanImportOpen(){openModal(`<div class="mhead"><h2>📥 은행 상환�
   <p class="hint" style="margin-top:0">은행에서 받은 상환 예정표 엑셀을 올리세요. <b>회차 · 납입일 · 원금 · 이자 · 납입액(합계) · 잔액</b> 칸을 찾아 넣습니다. 계좌번호 칸이 있으면 지우고 올려 주세요.</p>
   <input type="file" id="lsFile" accept=".xlsx,.xls,.csv"><div id="lsMsg" class="hint"></div></div><div class="mfoot"><button class="btn" onclick="closeModal()">닫기</button><button class="btn pri" onclick="loanImport()">가져오기</button></div>`)}
 async function loanImport(){const f=$('#lsFile').files[0];if(!f){alert('파일을 골라 주세요');return}
-  const rows=readBook(await f.arrayBuffer(),f.name);const hr=rows.findIndex(r=>r.some(c=>/회차|순번|납입\s*회차/.test(String(c)))&&r.some(c=>/원금/.test(String(c))));
-  if(hr<0){$('#lsMsg').innerHTML='<span style="color:var(--red)">회차·원금 칸을 찾지 못했습니다. 파일을 보내 주시면 맞춰 드릴게요.</span>';return}
-  const H=rows[hr].map(c=>String(c).replace(/\s/g,'')),col=re=>H.findIndex(h=>re.test(h));
-  const cN=col(/회차|순번/),cD=col(/일자|납입일|상환일|예정일|날짜/),cP=col(/^(상환)?원금$|원금상환|상환원금|원금/),cI=col(/이자/),cT=col(/납입액|상환액|합계|납부액|월납입/),cB=col(/잔액|잔금/);
-  const S=[];for(const r of rows.slice(hr+1)){const n=parseInt(String(r[cN]).replace(/\D/g,''));if(!n)continue;const date=cD>=0?parseDate(r[cD]):null,pr=Math.round(parseAmt(r[cP])),it=cI>=0?Math.round(parseAmt(r[cI])):0;
+  const rows=readBook(await f.arrayBuffer(),f.name);
+  // 머리글이 한 줄 또는 두 줄(윗줄 '상환예정금액', 아랫줄 '원금·이자')인 표 모두 읽음
+  let hr=rows.findIndex(r=>r.some(c=>/회차|순번/.test(hx(c))));
+  if(hr<0){$('#lsMsg').innerHTML='<span style="color:var(--red)">회차 칸을 찾지 못했습니다. 파일을 보내 주시면 맞춰 드릴게요.</span>';return}
+  const two=rows[hr+1]&&!/^\d+/.test(String(rows[hr+1][rows[hr].findIndex(c=>/회차|순번/.test(hx(c)))]).trim())&&rows[hr+1].some(c=>/원금|이자|잔액/.test(hx(c)));
+  const top=rows[hr].map(hx);let carry='';const topF=top.map(t=>{if(t)carry=t;return t||carry});
+  const H=two?rows[hr+1].map((c,i)=>(hx(c)?(top[i]||topF[i])+'|'+hx(c):top[i])):top,start=two?hr+2:hr+1;
+  const col=(...res)=>{for(const re of res){const i=H.findIndex(h=>h&&re.test(h));if(i>=0)return i}return-1},last=h=>String(h).split('|').pop();
+  const cN=col(/회차|순번/),cD=col(/\|일자$|납입일|상환일|예정일|일자|날짜/),cP=H.findIndex(h=>/^(상환)?원금$|^원금상환$|^상환원금$/.test(last(h)));
+  const cI=H.findIndex(h=>/^이자$|^상환이자$|^이자금액$/.test(last(h))),cT=col(/원리금|납입액|상환액|납부액|월납입|합계/),cB=col(/잔액|잔금/);
+  if(cP<0){$('#lsMsg').innerHTML='<span style="color:var(--red)">원금 칸을 찾지 못했습니다. 파일을 보내 주시면 맞춰 드릴게요.</span>';return}
+  const S=[];for(const r of rows.slice(start)){const n=parseInt(String(r[cN]).replace(/\D/g,''));if(!n)continue;const date=cD>=0?parseDate(r[cD]):null,pr=Math.round(parseAmt(r[cP])),it=cI>=0?Math.round(parseAmt(r[cI])):0;
     S.push({n,date:date||'',principal:pr,interest:it,pay:cT>=0?Math.round(parseAmt(r[cT]))||pr+it:pr+it,balance:cB>=0?Math.round(parseAmt(r[cB])):0})}
   if(!S.length){$('#lsMsg').innerHTML='<span style="color:var(--red)">회차 줄을 읽지 못했습니다.</span>';return}
   if(S.every(s=>!s.balance)){let b=S.reduce((a,s)=>a+s.principal,0);S.forEach(s=>{b-=s.principal;s.balance=b})}
-  const d=curDebt();d.sched=S;d.term=S.length;if(!d.principal)d.principal=S[0].balance+S[0].principal;d.method='custom';closeModal();loanAfter(`상환스케줄 ${S.length}회차를 가져왔습니다`)}
+  const d=curDebt();d.sched=S;d.term=S.length;if(!d.principal)d.principal=S[0].balance+S[0].principal;d.method='custom';closeModal();loanAfter(`상환스케줄 ${S.length}회차를 가져왔습니다`);setTimeout(()=>loanPastPaid(true),300)}
 
 /* ============ 바로가기 ============ */
 const LCOL={'은행':'#1e3a6e','카드':'#f47230','보험':'#00a37a','증권·투자':'#7b4bb7','대출·캐피탈':'#c62828','공과금·세금':'#6b7483','학교·학원':'#b45309','쇼핑':'#257de0','기타':'#9aa4b2'};
