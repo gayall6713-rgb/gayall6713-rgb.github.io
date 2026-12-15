@@ -93,6 +93,13 @@ tr.total td{background:var(--sheet-foot)!important;font-weight:800}
 #toast{position:fixed;bottom:26px;left:50%;transform:translateX(-50%);background:#1c2433;color:#fff;padding:13px 22px;border-radius:10px;font-size:16px;opacity:0;transition:.25s;pointer-events:none;z-index:99}
 #toast.on{opacity:1}
 a.link{color:var(--pri);font-weight:700;text-decoration:none}a.link:hover{text-decoration:underline}
+.lgrp{margin-bottom:16px}.lgrp h4{margin:0 0 8px;font-size:14px;color:var(--navy)}
+.lgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:10px}
+a.ltile{display:flex;align-items:center;gap:10px;background:#fff;border:1px solid var(--line);border-left:4px solid var(--sheet-band);border-radius:6px;padding:10px 12px;text-decoration:none;color:var(--text);min-height:54px}
+a.ltile:hover{background:#eef4fb;border-color:#b9c8de}
+a.ltile img{width:22px;height:22px;flex:none;border-radius:4px}
+a.ltile b{display:block;font-size:14.5px;line-height:1.25}a.ltile small{display:block;color:var(--muted);font-size:12px;margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:140px}
+#dashLinks{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px}#dashLinks a{display:inline-flex;align-items:center;gap:6px;background:#fff;border:1px solid var(--line);border-radius:16px;padding:5px 12px 5px 8px;font-size:13.5px;color:var(--text);text-decoration:none}#dashLinks a:hover{background:#eef4fb}#dashLinks img{width:16px;height:16px}
 footer{color:var(--muted);font-size:13px;text-align:center;padding:10px}
 @media print{header,.qrow,.acts,footer,.edit-box,.noexp,.expbar,#txBulk{display:none!important}main{padding:0;max-width:none}.tw{max-height:none!important;overflow:visible!important}body{background:#fff}input,select{border:0!important;background:none!important}}
 </style>
@@ -111,6 +118,7 @@ footer{color:var(--muted);font-size:13px;text-align:center;padding:10px}
     <button data-t="plan">자금 플랜</button>
     <button data-t="pva">계획 대비 실적</button>
     <button data-t="ast">자산 현황</button>
+    <button data-t="lnk">바로가기</button>
     <button data-t="set">설정</button>
   </nav>
   <div class="hdr-right">
@@ -129,6 +137,7 @@ footer{color:var(--muted);font-size:13px;text-align:center;padding:10px}
 <section class="tab on" id="t-dash">
   <h2 class="title">대시보드 <span class="sub">자동이체·대출 납입·카드 예상 결제액을 납부일 기준으로 모았습니다</span></h2>
   <div class="qrow"><label>기준 월<input type="month" id="dashMonth"></label><label>무엇으로 계산할까요<select id="dashSrc"><option value="auto">자금 플랜이 있으면 플랜, 없으면 자동이체·대출</option><option value="plan">자금 플랜</option><option value="reg">자동이체·대출·카드 등록</option></select></label><span class="hint" id="dashSrcHint"></span></div>
+  <div id="dashLinks" class="noexp"></div>
   <div class="cards" id="dashKpis"></div>
   <div class="panel"><h3>■ 날짜 구간별 필요자금</h3><div class="tw"><table id="dashBuckets"></table></div></div>
   <div class="panel"><h3>■ 이달 출금 일정</h3><div class="tw"><table id="dashList"></table></div></div>
@@ -326,6 +335,25 @@ footer{color:var(--muted);font-size:13px;text-align:center;padding:10px}
   </div>
 </section>
 
+<!-- ===== 바로가기 ===== -->
+<section class="tab" id="t-lnk">
+  <h2 class="title">바로가기 <span class="sub">은행·카드·보험 등 자주 가는 사이트</span></h2>
+  <div class="edit-box" id="lnkForm">
+    <div class="qrow">
+      <label>이름<input name="name" placeholder="예: 국민은행 인터넷뱅킹" style="width:220px"></label>
+      <label class="grow2">사이트 주소<input name="url" placeholder="예: www.kbstar.com"></label>
+      <label>분류<select name="cat"><option>은행</option><option>카드</option><option>보험</option><option>증권·투자</option><option>대출·캐피탈</option><option>공과금·세금</option><option>학교·학원</option><option>쇼핑</option><option>기타</option></select></label>
+      <label>명의<select name="owner" class="ownerSel"></select></label>
+      <label>연결 통장·카드<select name="accountId" class="accSel"></select></label>
+      <label class="grow2">메모<input name="memo" placeholder="예: 고객센터 1588-0000 (비밀번호는 적지 마세요)"></label>
+    </div>
+    <div class="qrow"><button class="btn pri" onclick="lnkSave()">저장</button><button class="btn" onclick="resetForm('lnk')">새로 입력</button></div>
+  </div>
+  <div class="qrow"><label>명의<select id="lnkOwner" onchange="renderLnk()"></select></label><label class="grow2">찾기<input id="lnkQ" placeholder="이름·메모" oninput="renderLnk()"></label></div>
+  <div id="lnkGrid"></div>
+  <div class="panel" style="margin-top:20px"><h3>■ 바로가기 목록</h3><div class="tw"><table id="lnkTable"></table></div></div>
+</section>
+
 <!-- ===== 설정 ===== -->
 <section class="tab" id="t-set">
   <h2 class="title">설정</h2>
@@ -398,7 +426,7 @@ const DEFAULT_RULES=[
  ['저축·투자','적금,청약,펀드,증권,예금'],
 ];
 let D=load();
-function blank(){return{owners:['신랑','나','공동'],accounts:[],recurring:[],debts:[],tx:[],rules:DEFAULT_RULES.map(([c,k])=>({cat:c,kw:k})),plans:{},groups:[],excludeCats:['내 계좌 이체'],assets:{dates:[],rows:[],refInTotal:false}}}
+function blank(){return{owners:['신랑','나','공동'],accounts:[],recurring:[],debts:[],tx:[],rules:DEFAULT_RULES.map(([c,k])=>({cat:c,kw:k})),plans:{},groups:[],excludeCats:['내 계좌 이체'],assets:{dates:[],rows:[],refInTotal:false},links:[]}}
 function load(){try{const d=JSON.parse(localStorage.getItem(KEY));if(d&&d.accounts)return Object.assign(blank(),d)}catch(e){}return blank()}
 function persist(){try{localStorage.setItem(KEY,JSON.stringify(D))}catch(e){alert('브라우저 저장 공간이 부족합니다. 백업 후 오래된 거래를 정리해 주세요.')}
   localStorage.setItem('hh_dirty','1');scheduleSave();}
@@ -443,9 +471,9 @@ function fillSelects(){
 $('#whoSel').onchange=()=>localStorage.setItem('hh_who',$('#whoSel').value);
 
 /* ============ 입력 폼 ============ */
-const FORM={acc:{list:'accounts',box:'#accForm'},rec:{list:'recurring',box:'#recForm'},debt:{list:'debts',box:'#debtForm'}};
+const FORM={lnk:{list:'links',box:'#lnkForm'},acc:{list:'accounts',box:'#accForm'},rec:{list:'recurring',box:'#recForm'},debt:{list:'debts',box:'#debtForm'}};
 const NUMS=['payDay','cardEst','amount','day','cycle','principal','balance','rate','monthly','active'];
-let editing={acc:null,rec:null,debt:null};
+let editing={acc:null,rec:null,debt:null,lnk:null};
 function saveForm(k){const f=FORM[k],o={};
   $$(f.box+' [name]').forEach(el=>{o[el.name]=NUMS.includes(el.name)?(el.value===''?null:Number(el.value)):el.value.trim()});
   if(!o.name){alert('이름을 입력해 주세요');return}
@@ -505,7 +533,7 @@ function renderAcc(){
     (D.accounts.length?D.owners.map(o=>{const mine=D.accounts.filter(a=>a.owner===o);return`<tr><td><b>${ownerDot(o)}</b></td>${insts.map(i=>{const xs=mine.filter(a=>(a.inst||'(기관 없음)')===i);return`<td>${xs.map(a=>`<span class="tag ${/카드/.test(a.type)?'t-orange':'t-blue'}" style="margin:1px">${esc(a.type)}${a.last4?' '+esc(a.last4):''}</span>`).join(' ')||'<span style="color:#ccc">-</span>'}</td>`}).join('')}<td class="r">${mine.length}개</td></tr>`}).join(''):'<tr><td class="empty">통장·카드를 먼저 등록하세요.</td></tr>')+'</tbody>';
   let h=`<thead><tr><th>명의</th><th>이름</th><th>기관</th><th>끝 4자리</th><th>종류</th><th class="r">결제일</th><th class="r">예상 결제액</th><th class="r">자동이체</th><th class="r">거래 건수</th><th>메모</th><th></th></tr></thead><tbody>`;
   for(const o of D.owners){const mine=sortedAcc().filter(a=>a.owner===o);if(!mine.length)continue;
-    h+=mine.map(a=>`<tr><td>${ownerDot(a.owner)}</td><td><b>${esc(a.name)}</b></td><td>${esc(a.inst)}</td><td>${esc(a.last4||'-')}</td><td><span class="tag ${/카드/.test(a.type)?'t-orange':'t-blue'}">${esc(a.type)}</span></td><td class="r">${a.payDay?a.payDay+'일':'-'}</td><td class="r">${a.cardEst?won(a.cardEst):'-'}</td><td class="r">${D.recurring.filter(r=>r.accountId===a.id).length}</td><td class="r">${D.tx.filter(t=>t.accountId===a.id).length}</td><td style="color:var(--muted)">${esc(a.memo)}</td>${actBtns('acc',a.id)}</tr>`).join('');
+    h+=mine.map(a=>`<tr><td>${ownerDot(a.owner)}</td><td><b>${esc(a.name)}</b></td><td>${esc(a.inst)}</td><td>${esc(a.last4||'-')}</td><td><span class="tag ${/카드/.test(a.type)?'t-orange':'t-blue'}">${esc(a.type)}</span></td><td class="r">${a.payDay?a.payDay+'일':'-'}</td><td class="r">${a.cardEst?won(a.cardEst):'-'}</td><td class="r">${D.recurring.filter(r=>r.accountId===a.id).length}</td><td class="r">${D.tx.filter(t=>t.accountId===a.id).length}</td><td style="color:var(--muted)">${esc(a.memo)}${(D.links||[]).filter(l=>l.accountId===a.id).map(l=>` <a class="link" href="${esc(l.url)}" target="_blank" rel="noopener">🔗${esc(l.name)}</a>`).join('')}</td>${actBtns('acc',a.id)}</tr>`).join('');
     h+=`<tr class="total"><td colspan="6">${esc(o)} · 통장 ${mine.filter(a=>!/카드/.test(a.type)).length}개, 카드 ${mine.filter(a=>/카드/.test(a.type)).length}개</td><td class="r">${won(mine.reduce((s,a)=>s+(a.cardEst||0),0))}</td><td colspan="4"></td></tr>`;}
   if(!D.accounts.length)h+='<tr><td colspan="11" class="empty">통장·카드를 먼저 등록하세요. 같은 카드사라도 신랑·나 카드를 따로 등록하고 끝 4자리를 넣어 주세요.</td></tr>';
   $('#accTable').innerHTML=h+'</tbody>';
@@ -742,7 +770,7 @@ function delTx(id){if(!confirm('이 거래를 삭제할까요?'))return;D.tx=D.t
 ['#txFrom','#txTo','#txOwner','#txAcc','#txCat','#txSearch'].forEach(id=>$(id).addEventListener('input',renderTx));
 
 /* ============ 초기화 ============ */
-const RESET_PARTS=[['tx','거래내역',()=>D.tx.length+'건'],['recurring','자동이체·고정지출',()=>D.recurring.length+'개'],['debts','대출·캐피탈',()=>D.debts.length+'개'],['groups','모임통장(모임 설정)',()=>D.groups.length+'개'],['plans','자금 플랜',()=>Object.keys(D.plans).length+'개 연도'],['assets','자산 현황',()=>AST().rows.length+'행'],['accounts','통장·카드',()=>D.accounts.length+'개'],['rules','자동 분류 규칙 (처음 상태로)',()=>D.rules.length+'개']];
+const RESET_PARTS=[['tx','거래내역',()=>D.tx.length+'건'],['recurring','자동이체·고정지출',()=>D.recurring.length+'개'],['debts','대출·캐피탈',()=>D.debts.length+'개'],['groups','모임통장(모임 설정)',()=>D.groups.length+'개'],['plans','자금 플랜',()=>Object.keys(D.plans).length+'개 연도'],['assets','자산 현황',()=>AST().rows.length+'행'],['links','바로가기',()=>(D.links||[]).length+'개'],['accounts','통장·카드',()=>D.accounts.length+'개'],['rules','자동 분류 규칙 (처음 상태로)',()=>D.rules.length+'개']];
 function resetOpen(){
   openModal(`<div class="mhead"><h2>🗑 초기화</h2><button class="x" onclick="closeModal()">✕</button></div><div class="mbody">
    <p class="hint" style="margin-top:0">지울 것을 고르세요. 샘플을 둘러본 뒤 실제로 쓰기 시작할 때는 <b>전부</b>를 고르면 됩니다.<br>드라이브에 연결되어 있으면 드라이브 자료도 같이 바뀝니다. (드라이브 '백업' 폴더에 하루 전 자료는 남아 있습니다)</p>
@@ -1247,6 +1275,23 @@ function addExportBars(){$$('section.tab h2.title').forEach(h=>{if(h.querySelect
   d.innerHTML=['pdf:📄 PDF','png:🖼 PNG','jpg:🖼 JPG','xlsx:📊 엑셀','print:🖨 인쇄'].map(x=>{const[k,l]=x.split(':');return`<button class="btn sm" onclick="exportAs('${k}')">${l}</button>`}).join('');
   const sub=h.querySelector('.sub');if(sub){sub.classList.add('noexp');sub.style.marginLeft='12px'}h.append(d)})}
 
+/* ============ 바로가기 ============ */
+const LCOL={'은행':'#1e3a6e','카드':'#f47230','보험':'#00a37a','증권·투자':'#7b4bb7','대출·캐피탈':'#c62828','공과금·세금':'#6b7483','학교·학원':'#b45309','쇼핑':'#257de0','기타':'#9aa4b2'};
+const normUrl=u=>{u=String(u||'').trim();if(!u)return'';if(!/^https?:\/\//i.test(u))u='https://'+u;try{return new URL(u).href}catch(e){return''}};
+const favi=u=>{try{return'https://www.google.com/s2/favicons?sz=64&domain='+new URL(u).hostname}catch(e){return''}};
+function lnkSave(){const url=normUrl($('#lnkForm [name=url]').value);if(!url){alert('사이트 주소를 넣어 주세요 (예: www.kbstar.com)');return}
+  $('#lnkForm [name=url]').value=url;if(!$('#lnkForm [name=name]').value.trim())$('#lnkForm [name=name]').value=new URL(url).hostname.replace(/^www\./,'');saveForm('lnk')}
+function lnkMove(id,d){const L=D.links,i=L.findIndex(x=>x.id===id),j=i+d;if(j<0||j>=L.length)return;[L[i],L[j]]=[L[j],L[i]];persist();renderLnk()}
+const lnkTile=(l,small)=>`<a class="${small?'':'ltile'}" href="${esc(l.url)}" target="_blank" rel="noopener" style="${small?'':'border-left-color:'+(LCOL[l.cat]||'#9aa4b2')}" title="${esc(l.url)}"><img src="${esc(favi(l.url))}" alt="" onerror="this.style.visibility='hidden'">${small?esc(l.name):`<span><b>${esc(l.name)}</b><small>${esc(l.memo||(l.owner?l.owner:'')+(l.accountId?' · '+accName(l.accountId):''))}</small></span>`}</a>`;
+function renderLnk(){
+  {const s=$('#lnkOwner'),v=s.value;s.innerHTML='<option value="">전체</option>'+D.owners.map(o=>`<option>${esc(o)}</option>`).join('');s.value=v}
+  const o=$('#lnkOwner').value,q=$('#lnkQ').value.trim(),L=(D.links||[]).filter(l=>(!o||l.owner===o)&&(!q||(l.name+' '+(l.memo||'')+' '+l.url).includes(q)));
+  const cats=[...new Set([...Object.keys(LCOL),...L.map(l=>l.cat)])].filter(c=>L.some(l=>l.cat===c));
+  $('#lnkGrid').innerHTML=L.length?cats.map(c=>`<div class="lgrp"><h4><span class="dot" style="background:${LCOL[c]||'#9aa4b2'}"></span>${esc(c)}</h4><div class="lgrid">${L.filter(l=>l.cat===c).map(l=>lnkTile(l)).join('')}</div></div>`).join(''):'<div class="empty">아직 바로가기가 없습니다. 위에 이름과 사이트 주소를 넣고 [저장]을 누르세요.</div>';
+  $('#lnkTable').innerHTML=`<thead><tr><th>순서</th><th>분류</th><th>이름</th><th>주소</th><th>명의</th><th>연결 통장·카드</th><th>메모</th><th></th></tr></thead><tbody>`+((D.links||[]).map(l=>`<tr><td class="acts" style="text-align:left"><button class="btn sm" onclick="lnkMove('${l.id}',-1)">▲</button><button class="btn sm" onclick="lnkMove('${l.id}',1)">▼</button></td><td><span class="tag" style="background:${LCOL[l.cat]||'#9aa4b2'};color:#fff">${esc(l.cat)}</span></td><td><b>${esc(l.name)}</b></td><td><a class="link" href="${esc(l.url)}" target="_blank" rel="noopener">${esc(l.url.replace(/^https?:\/\//,'').replace(/\/$/,''))}</a></td><td>${ownerDot(l.owner)}</td><td>${esc(l.accountId?accName(l.accountId):'-')}</td><td style="color:var(--muted)">${esc(l.memo||'')}</td>${actBtns('lnk',l.id)}</tr>`).join('')||'<tr><td colspan="8" class="empty">없음</td></tr>')+'</tbody>';
+}
+function renderDashLinks(){const L=D.links||[];$('#dashLinks').innerHTML=L.length?L.slice(0,16).map(l=>lnkTile(l,true)).join('')+(L.length>16?`<a href="#" onclick="go('lnk');return false">더보기 ${L.length-16}개 ›</a>`:''):`<a href="#" onclick="go('lnk');return false">🔗 은행·카드·보험 사이트 바로가기 만들기 ›</a>`}
+
 /* ============ 샘플 ============ */
 function loadSample(){
   if((D.tx.length||D.accounts.length)&&!confirm('지금 자료를 지우고 샘플로 바꿀까요?'))return;
@@ -1290,7 +1335,7 @@ function loadSample(){
 }
 
 /* ============ 시작 ============ */
-function renderAll(){fillSelects();renderDash();renderAcc();renderRec();renderDebt();renderTx();renderGrp();if($('#t-ana').classList.contains('on'))renderAna();if($('#t-plan').classList.contains('on'))renderPlan();if($('#t-pva').classList.contains('on'))renderPva();if($('#t-ast').classList.contains('on'))renderAst();renderSet()}
+function renderAll(){fillSelects();renderDash();renderDashLinks();renderLnk();renderAcc();renderRec();renderDebt();renderTx();renderGrp();if($('#t-ana').classList.contains('on'))renderAna();if($('#t-plan').classList.contains('on'))renderPlan();if($('#t-pva').classList.contains('on'))renderPva();if($('#t-ast').classList.contains('on'))renderAst();renderSet()}
 addExportBars();renderAll();cloudStart();
 </script>
 </body>
