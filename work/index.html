@@ -227,6 +227,7 @@ function load(){
   return emptyDB();
 }
 function save(){
+  cxCache.key = '';
   try{ localStorage.setItem(KEY, JSON.stringify(db)); }
   catch(e){ toast('저장하지 못했어요: '+e.message); }
   scheduleCloud();
@@ -521,8 +522,27 @@ function fmtBiz(el){ const d=el.value.replace(/\D/g,'').slice(0,10); el.value = 
 
 /* ===== 계산 ===== */
 const invTotal = i => N(i.supply) + N(i.vat);
-const invBal = i => invTotal(i) - N(i.paid);
-function invStatus(i){ const b=invBal(i); if(b<=0) return '<span class="tag t-green">완납</span>'; if(N(i.paid)>0) return '<span class="tag t-orange">일부</span>'; return '<span class="tag t-red">미결</span>'; }
+/* 현금영수증 발급 → 취소 짝: 원래 건과 취소 건을 서로 묶음 (둘 다 '취소'로 보이고 받을 돈에서 빠짐) */
+let cxCache = {key:'', map:{}};
+function cxPairs(){
+  const inv = (typeof db!=='undefined' && db.invoices) || [];
+  const key = inv.length + '|' + inv.reduce((a,i) => a + N(i.supply) + N(i.vat), 0);
+  if(cxCache.key===key && cxCache.inv===inv) return cxCache.map;
+  const map = {}, CR = inv.filter(i => /현금영수증/.test(i.doc||''));
+  const tok = a => (String(a||'').toUpperCase().match(/[A-Z]?\d{6,}/g) || []);
+  CR.filter(c => invTotal(c) < 0).sort((a,b) => (a.date||'').localeCompare(b.date||'')).forEach(c => {
+    const tc = tok(c.approval), amt = -invTotal(c);
+    const cand = CR.filter(o => !map[o.id] && o!==c && o.kind===c.kind && invTotal(o)===amt && (o.date||'') <= (c.date||''));
+    const o = cand.find(o => tok(o.approval).some(t => tc.includes(t)))
+      || cand.find(o => o.client && o.client===c.client && String(o.idno||'').replace(/\D/g,'').slice(-4)===String(c.idno||'').replace(/\D/g,'').slice(-4))
+      || cand.find(o => o.client && o.client===c.client);
+    if(o){ map[o.id] = c.id; map[c.id] = o.id; }
+  });
+  cxCache = {key, inv, map}; return map;
+}
+const isCx = i => !!(i && cxPairs()[i.id]);
+const invBal = i => isCx(i) ? 0 : invTotal(i) - N(i.paid);
+function invStatus(i){ if(isCx(i)) return '<span class="tag t-gray" title="발급했다가 취소한 짝 — 받을 돈 없음">취소</span>'; const b=invBal(i); if(b<=0) return '<span class="tag t-green">완납</span>'; if(N(i.paid)>0) return '<span class="tag t-orange">일부</span>'; return '<span class="tag t-red">미결</span>'; }
 function stockOf(id){ return db.moves.reduce((a,m) => m.item===id ? a + (m.type==='입고' ? N(m.qty) : -N(m.qty)) : a, 0); }
 function clientBal(cid,kind){ return sumBy(db.invoices.filter(i => i.client===cid && i.kind===kind), invBal); }
 /* 현장 ↔ 세금계산서·현금영수증 연결: 현장을 고른 것 + 영수증 '현장명' 글자가 현장 이름(또는 주소)과 같은 것 */
@@ -2724,6 +2744,16 @@ function fixCashCancels(){
     if(twin && (!twin.auto || twin.id < a.id)) drop.add(a.id);
   });
   if(drop.size){ db.invoices = db.invoices.filter(i => !drop.has(i.id)); n += drop.size; }
+  // ③ 발급·취소 짝인데 한쪽만 '결제 완료'로 남은 것 (통장 입금이 없으면 둘 다 받은 돈 0) → 미수금이 잘못 생기지 않게
+  const P = cxPairs(), seenP = new Set();
+  db.invoices.filter(c => /현금영수증/.test(c.doc||'') && invTotal(c) < 0 && P[c.id]).forEach(c => {
+    const o = db.invoices.find(x => x.id===P[c.id]); if(!o || seenP.has(o.id)) return; seenP.add(o.id);
+    if(N(o.paid)===0 && N(c.paid)===0) return;
+    if(N(o.paid)===invTotal(o) && N(c.paid)===invTotal(c)) return;   // 둘 다 결제 표시면 아래 ②에서 처리
+    const cl = find('clients', o.client);
+    if(cl && lookData(cl, o.kind).pv[o.id]) return;
+    [o, c].forEach(x => { x.paid = 0; x.pdate = ''; x.pmemo = '발급 후 취소 — 받은 돈 없음'; }); n += 2;
+  });
   db.invoices.filter(i => /현금영수증/.test(i.doc||'') && invTotal(i) < 0 && N(i.paid)===invTotal(i)).forEach(c => {
     const tc = apprTok(c.approval);
     const o = db.invoices.find(x => x.kind===c.kind && /현금영수증/.test(x.doc||'') && invTotal(x)===-invTotal(c) && N(x.paid)===invTotal(x) && (x.date||'') <= (c.date||'') &&
