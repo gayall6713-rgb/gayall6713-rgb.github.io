@@ -134,9 +134,53 @@ function erp_writeTab_(ss, name, rows) {
   sh.setFrozenRows(1);
 }
 
+/* ───────────── 거래처 공유: 스케줄러에서 보낸 거래처 합치기 ─────────────
+ * 스케줄러 서버가 '업무_거래처_수신' 탭에 남긴 줄을 '업무_거래처'에 합칩니다.
+ * 사업자번호(없으면 상호)가 같은 거래처가 있으면 빈 칸만 채우고, 없으면 새로 등록합니다.
+ */
+const ERP_CLIENT_INBOX = '업무_거래처_수신';
+const ERP_CIN_F = ['name', 'ceo', 'addr', 'btype', 'bizItem', 'email', 'manager', 'item', 'fileUrl'];
+function erp_absorb_(ss) {
+  const ib = ss.getSheetByName(ERP_CLIENT_INBOX);
+  if (!ib || ib.getLastRow() < 2) return 0;
+  const n = ib.getLastRow() - 1, cols = ib.getLastColumn();
+  const vals = ib.getRange(1, 1, n + 1, cols).getDisplayValues(), head = vals[0];
+  const sh = ss.getSheetByName(ERP_TABS.clients), clients = sh ? erp_readTab_(sh) : [];
+  const dg = function (v) { return String(v || '').replace(/\D/g, ''); };
+  const nm = function (v) { return String(v || '').replace(/\(주\)|㈜|주식회사|\s/g, ''); };
+  let changed = 0, added = 0;
+  for (let r = 1; r < vals.length; r++) {
+    const o = {}; head.forEach(function (h, c) { const v = String(vals[r][c] || '').trim(); if (h && v) o[h] = v; });
+    const k = dg(o.bizno); if (k.length !== 10 && !o.name) continue;
+    let c = (k.length === 10 && clients.find(function (x) { return dg(x.bizno) === k; }))
+      || (o.name && clients.filter(function (x) { return !dg(x.bizno) && nm(x.name) === nm(o.name); }).length === 1 ? clients.find(function (x) { return !dg(x.bizno) && nm(x.name) === nm(o.name); }) : null);
+    if (!c) {
+      c = { id: 'c' + new Date().getTime().toString(36) + Math.random().toString(36).slice(2, 6), name: o.name || o.bizno, kind: '매출처(발주처)',
+        memo: '스케줄러에서 등록 (' + String(o['받은 시각'] || '').slice(0, 10) + (o['보낸 사람'] ? ', ' + o['보낸 사람'] : '') + ')' };
+      clients.push(c); added++;
+    }
+    let f = 0;
+    if (k.length === 10 && !dg(c.bizno)) { c.bizno = o.bizno; f++; }
+    ERP_CIN_F.forEach(function (x) { if (o[x] && !String(c[x] === undefined ? '' : c[x]).trim()) { c[x] = o[x]; f++; } });
+    if (f) changed++;
+  }
+  if (changed || added) {
+    erp_writeTab_(ss, ERP_TABS.clients, clients); erp_bump_('clients');
+    let lg = ss.getSheetByName(ERP_LOG);
+    if (!lg) { lg = ss.insertSheet(ERP_LOG); lg.appendRow(['시각', '누가', '저장한 자료']); lg.setFrozenRows(1); }
+    lg.appendRow([Utilities.formatDate(new Date(), 'Asia/Seoul', 'yyyy-MM-dd HH:mm:ss'), '스케줄러', '거래처 새로 ' + added + '곳, 정보 채움 ' + (changed - added) + '곳']);
+  }
+  if (ib.getMaxRows() <= n + 1) ib.insertRowsAfter(ib.getMaxRows(), 10);
+  ib.deleteRows(2, n);   // 읽은 줄만 지움 (그 사이 새로 들어온 줄은 남음)
+  return changed;
+}
+function erp_absorbSafe_(ss) { try { return erp_absorb_(ss); } catch (e) { Logger.log('거래처 합치기 실패: ' + e.message); return 0; } }
+
 /** 프로그램을 열 때: 모든 자료 읽기 */
 function app_erp_load() {
   const ss = erp_ss_(), db = {};
+  const lk = LockService.getScriptLock();
+  if (lk.tryLock(20000)) { try { erp_absorbSafe_(ss); } finally { lk.releaseLock(); } }
   Object.keys(ERP_TABS).forEach(function (k) {
     const sh = ss.getSheetByName(ERP_TABS[k]);
     const rows = sh ? erp_readTab_(sh) : [];
@@ -155,6 +199,7 @@ function app_erp_save(parts, revs) {
   parts = parts || {};
   const lock = LockService.getScriptLock(); lock.waitLock(20000);
   try {
+    erp_absorbSafe_(erp_ss_());
     if (revs) {
       const cur = erp_revs_(), conflict = Object.keys(parts).filter(function (k) { return ERP_TABS[k] && revs[k] !== undefined && Number(revs[k]) !== cur[k]; });
       if (conflict.length) {
@@ -794,3 +839,6 @@ function app_backup_info() {
     trigger: ScriptApp.getProjectTriggers().some(function (t) { return t.getHandlerFunction() === 'bak_run'; }) };
 }
 function app_backup_now() { bak_ensure_(); return bak_run(); }
+
+/** 편집기에서 실행: 스케줄러에서 보낸 거래처를 지금 합치기 */
+function 거래처공유_지금합치기() { Logger.log('합친 거래처: ' + erp_absorb_(erp_ss_()) + '곳'); }

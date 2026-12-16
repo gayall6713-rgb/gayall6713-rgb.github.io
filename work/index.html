@@ -347,6 +347,10 @@ function syncMerge(k, server){
   let old = []; try{ old = JSON.parse((syncSnap||{})[k] || '[]'); }catch(e){}
   const keyOf = o => o && o.id ? 'id:'+o.id : 'j:'+JSON.stringify(o);
   const have = new Set(local.map(keyOf)), was = new Set(old.map(keyOf));
+  if(k==='clients'){ // 스케줄러에서 채운 빈 칸도 받아 옴 (내가 적은 칸은 그대로)
+    const sv = {}; server.forEach(o => { if(o && o.id) sv[o.id] = o; });
+    local.forEach(o => { const x = o && o.id && sv[o.id]; if(x) Object.keys(x).forEach(f => { if(x[f]!=='' && x[f]!=null && (o[f]===undefined || o[f]==='')) o[f] = x[f]; }); });
+  }
   return local.concat(server.filter(o => !have.has(keyOf(o)) && !was.has(keyOf(o))));
 }
 async function impOpen(){
