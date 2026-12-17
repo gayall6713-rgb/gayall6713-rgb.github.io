@@ -506,7 +506,19 @@ const DEFAULT_RULES=[
 let D=load();
 function blank(){return{owners:['신랑','나','공동'],accounts:[],recurring:[],debts:[],tx:[],rules:DEFAULT_RULES.map(([c,k])=>({cat:c,kw:k})),plans:{},groups:[],excludeCats:['내 계좌 이체','지역화폐 충전'],assets:{dates:[],rows:[],refInTotal:false},links:[]}}
 function migrate(d){if(!d.rules.some(r=>r.cat==='지역화폐 충전'))d.rules.unshift({cat:'지역화폐 충전',kw:DEFAULT_RULES[0][1]});
-  if(!d.excludeCats.includes('지역화폐 충전'))d.excludeCats.push('지역화폐 충전');return d}
+  if(!d.excludeCats.includes('지역화폐 충전'))d.excludeCats.push('지역화폐 충전');fixSharedGroups(d);return d}
+// 두 모임이 한 통장에 묶인 경우: 통장 이름과 같은 모임만 그 통장에 남기고, 다른 모임은 자기 통장을 새로 만들어 거래를 옮김
+function fixSharedGroups(d){const N=s=>String(s||'').replace(/\s/g,'').toUpperCase();d.fixes=d.fixes||[];
+  const keys=m=>[m.name,...String(m.payer||'').split('/')].map(N).filter(p=>p.length>=2&&!/^\d+$/.test(p));
+  for(const g of d.groups||[]){if(!g.accountId)continue;const sh=d.groups.filter(x=>x.accountId===g.accountId);if(sh.length<2)continue;
+    const acc=d.accounts.find(a=>a.id===g.accountId);if(!acc)continue;const own=sh.find(x=>N(acc.name).includes(N(x.name)));if(!own)continue;
+    for(const o of sh){if(o===own)continue;const nid='fix'+o.id;
+      if(!d.accounts.some(a=>a.id===nid))d.accounts.push({id:nid,name:o.name+' 모임통장',inst:'',last4:'',acctNo:'',type:'모임통장',owner:acc.owner||'',payDay:null,cardEst:null,memo:'자동 분리: '+acc.name+' 통장에 섞여 있던 거래'});
+      const oK=new Set(o.members.flatMap(keys)),xK=own.members.flatMap(keys).filter(k=>!oK.has(k));
+      d.tx.forEach(t=>{if(t.accountId!==acc.id)return;const ds=N(t.desc);if(xK.some(k=>ds.includes(k)))return;t.accountId=nid});
+      o.accountId=nid;if(!d.fixes.includes('grpShare:'+o.id)){d.fixes.push('grpShare:'+o.id);if(N(own.name)==='지란지교')own.external=true}
+      d.__fixedNow=1}}
+  if(d.__fixedNow){delete d.__fixedNow;setTimeout(()=>{try{persist();renderAll()}catch(e){}},0)}}
 function load(){try{const d=JSON.parse(localStorage.getItem(KEY));if(d&&d.accounts)return migrate(Object.assign(blank(),d))}catch(e){}return blank()}
 function persist(){try{localStorage.setItem(KEY,JSON.stringify(D))}catch(e){alert('브라우저 저장 공간이 부족합니다. 백업 후 오래된 거래를 정리해 주세요.')}
   localStorage.setItem('hh_dirty','1');scheduleSave();}
