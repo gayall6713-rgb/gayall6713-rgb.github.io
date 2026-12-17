@@ -135,6 +135,10 @@ tr.pgrp td{background:#e8eef7!important;font-weight:800;color:var(--navy);font-s
 #planTable thead th:nth-child(1),#planTable thead th:nth-child(2){background:var(--sheet-h);z-index:4}
 #planTable tr.total td,#planTable tr.pgrp td{position:static!important;box-shadow:none!important}#planTable tr td.stl{position:sticky!important;left:0;z-index:3;box-shadow:2px 0 0 #d5dce6!important;white-space:nowrap}
 #planTable tr.pgrp td,#planTable tr.total td{background:#e8eef7}
+.secq{display:flex;align-items:center;gap:8px;margin:-6px 0 12px}
+.secq input{width:340px;max-width:100%;padding:7px 12px;border:1px solid #9fb3d1;border-radius:18px;background:#fff}
+.secq .n{font-size:13.5px;color:var(--muted)}
+.cit.qdim,.gcard.qdim,a.ltile.qdim{opacity:.18}
 </style>
 </head>
 <body>
@@ -315,7 +319,7 @@ tr.pgrp td{background:#e8eef7!important;font-weight:800;color:var(--navy);font-s
   <div id="planViewBox"></div>
   <div id="planEditBox">
   <p class="hint">금액 칸은 바로 고칠 수 있습니다. <b>매칭 단어</b>는 거래내역 내용에 들어가는 글자(예: 삼성화재, 관리비)입니다. 비워 두면 항목 이름·거래처로 찾습니다. 같은 단어가 여러 계정에 있으면 <b>계정</b>을 정해 주세요.</p>
-  <div class="planbar noexp"><input id="planQ" placeholder="🔍 항목·통장·명의·분류 검색 (예: 보험, 신랑, 국민)" style="width:320px" oninput="planFilter()"><span id="planQn" class="hint" style="margin:0"></span><button class="btn sm" onclick="planScroll('start')">◀ 처음 (항목·계정)</button><button class="btn sm" onclick="planScroll(0)">1월~</button><button class="btn sm" onclick="planScroll(4)">5월~</button><button class="btn sm" onclick="planScroll(8)">9월~12월 ▶</button><span class="hint" style="margin:0">표를 마우스로 잡고 옆으로 끌거나, 위 막대를 움직여도 돼요. (Shift + 휠도 돼요)</span></div>
+  <div class="planbar noexp"><button class="btn sm" onclick="planScroll('start')">◀ 처음 (항목·계정)</button><button class="btn sm" onclick="planScroll(0)">1월~</button><button class="btn sm" onclick="planScroll(4)">5월~</button><button class="btn sm" onclick="planScroll(8)">9월~12월 ▶</button><span class="hint" style="margin:0">표를 마우스로 잡고 옆으로 끌거나, 위 막대를 움직여도 돼요. (Shift + 휠도 돼요)</span></div>
   <div class="tw topscroll noexp" id="planTop"><div></div></div>
   <div class="tw" id="planWrap" style="max-height:640px"><table id="planTable" class="plan"></table></div>
   </div>
@@ -1177,11 +1181,11 @@ function planBulkApply(id){const P=curPlan(),i=P.items.find(x=>x.id===id),mode=$
   const ms=$$('.pbm').filter(c=>c.checked).map(c=>+c.value);if(!ms.length){alert('바꿀 달을 골라 주세요');return}if($('#pbVal').value===''||isNaN(v)){alert('금액을 넣어 주세요');return}
   for(const m of ms){const cur=+i.months[m]||0;i.months[m]=Math.max(0,Math.round(mode==='set'?v:mode==='add'?cur+v:cur*(1+v/100)))}
   planTouch(P);closeModal();renderPlan();toast(`${i.name}: ${ms.length}개월 금액을 바꿨습니다`)}
-function planFilter(){const q=($('#planQ')?$('#planQ').value:'').trim().toLowerCase(),W=q.split(/\s+/).filter(Boolean),rows=$$('#planTable tbody tr');let n=0,tot=0;
+function planFilter(){const q=($('#q-plan')?$('#q-plan').value:'').trim().toLowerCase(),W=q.split(/\s+/).filter(Boolean),rows=$$('#planTable tbody tr');let n=0,tot=0;
   rows.forEach(r=>{if(r.dataset.q===undefined)return;tot++;const ok=!W.length||W.every(w=>r.dataset.q.includes(w));r.style.display=ok?'':'none';if(ok)n++});
   let grp=null,vis=0;const flush=()=>{if(grp)grp.style.display=(!W.length||vis)?'':'none'};
   rows.forEach(r=>{if(r.classList.contains('pgrp')){flush();grp=r;vis=0}else if(r.dataset.q!==undefined){if(r.style.display!=='none')vis++}else{flush();grp=null}});flush();
-  $('#planQn').textContent=W.length?`${tot}개 중 ${n}개`:'';}
+  return W.length?[tot,n]:null}
 function planScrollSetup(){const w=$('#planWrap'),t=$('#planTop'),tb=$('#planTable');if(!w||!tb)return;
   requestAnimationFrame(()=>{const c=tb.querySelector('thead th');if(c)tb.style.setProperty('--pl1',c.offsetWidth+'px');t.firstElementChild.style.width=tb.scrollWidth+'px'});
   if(w._ok)return;w._ok=1;let sync=0;
@@ -1848,7 +1852,20 @@ function loadSample(){
 
 /* ============ 시작 ============ */
 function renderAll(){fillSelects();renderDash();renderDashLinks();renderLnk();renderAcc();renderRec();renderDebt();renderTx();renderGrp();if($('#t-ana').classList.contains('on'))renderAna();if($('#t-plan').classList.contains('on'))renderPlan();if($('#t-pva').classList.contains('on'))renderPva();if($('#t-ast').classList.contains('on'))renderAst();renderSet()}
-addExportBars();renderAll();cloudStart();
+/* 화면마다 검색 */
+const SECQ_HINT={dash:'이달 출금 항목 찾기 (예: 보험, 신랑)',acc:'통장·카드 찾기 (예: 국민, 신랑, 1234)',rec:'자동이체 찾기',debt:'대출·캐피탈 찾기',tx:'이 화면 표에서 찾기 (위 \'내용 검색\'은 전체 거래에서 찾아요)',ana:'분석 표에서 찾기',plan:'플랜 항목 찾기 (예: 보험, 신랑 국민)',pva:'항목·계정 찾기',grp:'모임·회원·입금자 찾기',ast:'자산 항목 찾기',lnk:'바로가기 찾기',set:'설정 찾기'};
+function addSearchBars(){$$('section.tab').forEach(sec=>{const k=sec.id.slice(2),h=sec.querySelector('h2.title');if(!h||sec.querySelector('.secq'))return;
+  const d=document.createElement('div');d.className='secq noexp';d.innerHTML=`<input id="q-${k}" type="search" placeholder="🔍 ${esc(SECQ_HINT[k]||'이 화면에서 찾기')}"><span class="n" id="qn-${k}"></span>`;h.after(d);
+  const inp=d.querySelector('input');inp.addEventListener('input',()=>secFilter(sec));
+  let t;new MutationObserver(()=>{if(!inp.value.trim())return;clearTimeout(t);t=setTimeout(()=>secFilter(sec),30)}).observe(sec,{childList:true,subtree:true})})}
+function secRowText(r){let x=r.textContent;r.querySelectorAll('input,select,textarea').forEach(e=>{x+=' '+(e.tagName==='SELECT'?(e.selectedOptions[0]||{}).textContent||'':e.value)});return x.toLowerCase()}
+function secFilter(sec){const k=sec.id.slice(2),inp=$('#q-'+k);if(!inp)return;const W=inp.value.trim().toLowerCase().split(/\s+/).filter(Boolean),hit=t=>W.every(w=>t.includes(w));let tot=0,n=0;
+  sec.querySelectorAll('table').forEach(tb=>{if(tb.id==='planTable'){const r=planFilter();if(r){tot+=r[0];n+=r[1]}return}
+    tb.querySelectorAll('tbody tr').forEach(r=>{if(r.classList.contains('total')||r.querySelector('td.empty'))return;
+      if(!W.length){r.style.display='';return}tot++;const ok=hit(secRowText(r));r.style.display=ok?'':'none';if(ok)n++})});
+  sec.querySelectorAll('.cit,.gcard,a.ltile').forEach(e=>{if(!W.length){e.classList.remove('qdim');return}tot++;const ok=hit(secRowText(e));e.classList.toggle('qdim',!ok);if(ok)n++});
+  $('#qn-'+k).textContent=W.length?(n?`${tot}개 중 ${n}개`:'찾는 내용이 없어요'):''}
+addExportBars();addSearchBars();renderAll();cloudStart();
 </script>
 </body>
 </html>
