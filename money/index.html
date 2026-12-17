@@ -1146,7 +1146,7 @@ function renderPlan(){
     for(const ct of (type==='지출'?cs:[null])){const rows=ct===null?all:all.filter(i=>(i.category||'기타')===ct).sort((a,b)=>(a.day||99)-(b.day||99));
     if(ct!==null)h+=`<tr class="pgrp"><td colspan="2" class="stl">■ ${esc(ct)} <span class="hint">${rows.length}개</span></td><td colspan="6"></td>${MON.map(m=>`<td class="r" data-pcat="${esc(ct)}" data-m="${m}"></td>`).join('')}<td class="r" data-pcat="${esc(ct)}" data-m="y"></td><td></td></tr>`;
     h+=rows.map(i=>`<tr><td><span class="tag ${type==='수입'?'t-green':'t-red'}">${type}</span></td>
-      <td><input value="${esc(i.name)}" style="width:140px" onchange="planField('${i.id}','name',this.value)"></td>
+      <td style="white-space:nowrap"><input value="${esc(i.name)}" style="width:128px" onchange="planField('${i.id}','name',this.value)"> <button class="btn sm noexp" title="여러 달 금액 한꺼번에 바꾸기" onclick="planBulkOpen('${i.id}')">일괄</button></td>
       <td><select onchange="planField('${i.id}','category',this.value)">${catOpts(i.category,type)}</select>${i.catMatch?'<br><span class="hint" title="이 분류의 남은 거래를 모두 이 항목으로 봅니다">분류 전체</span>':''}</td>
       <td><input value="${esc(i.payee||'')}" style="width:100px" onchange="planField('${i.id}','payee',this.value)"></td>
       <td><select style="max-width:170px" onchange="planField('${i.id}','accountId',this.value)">${accOpts(i.accountId)}</select></td>
@@ -1161,6 +1161,22 @@ function renderPlan(){
   h+=`<tr class="total"><td colspan="2" class="stl">수입 − 지출 (남는 돈)</td><td colspan="6"></td>${MON.map(m=>`<td class="r" id="ps-net-${m}"></td>`).join('')}<td class="r" id="ps-net-y"></td><td></td></tr>`;
   $('#planTable').innerHTML=h+'</tbody>';planTotals(P);planView();planScrollSetup();
 }
+function planBulkOpen(id){const P=curPlan(),i=P.items.find(x=>x.id===id);if(!i)return;const cm=new Date().getMonth();
+  const first=MON.map(m=>+i.months[m]||0).find(v=>v)||'';
+  openModal(`<div class="mhead"><h2>💰 금액 한꺼번에 바꾸기</h2><button class="x" onclick="closeModal()">✕</button></div><div class="mbody">
+   <p style="margin-top:0"><b>${esc(i.name)}</b> · ${esc(i.owner||'')} · 지금 연간 ${won(sum12(i.months))}원</p>
+   <div class="qrow"><label>방법<select id="pbMode"><option value="set">이 금액으로 바꾸기</option><option value="add">지금 금액에 더하기(+) / 빼기(−)</option><option value="pct">지금 금액에서 % 올리기 / 내리기</option></select></label>
+    <label>금액 또는 %<input type="number" id="pbVal" value="${first}" style="width:150px"></label></div>
+   <div class="qrow" style="gap:6px"><span class="hint" style="margin:0">바꿀 달:</span>
+    <button class="btn sm" onclick="pbPick('all')">1~12월 전체</button><button class="btn sm" onclick="pbPick('h1')">1~6월</button><button class="btn sm" onclick="pbPick('h2')">7~12월</button><button class="btn sm" onclick="pbPick('from')">이번 달(${cm+1}월)부터</button><button class="btn sm" onclick="pbPick('none')">모두 해제</button></div>
+   <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin:8px 0">${MON.map(m=>`<label style="display:flex;gap:6px;white-space:nowrap;align-items:center;border:1px solid var(--line);border-radius:6px;padding:6px 8px;background:#fff"><input type="checkbox" class="pbm" value="${m}" checked> ${m+1}월 <span class="hint" style="margin:0 0 0 auto;font-size:12px">${won(+i.months[m]||0)}</span></label>`).join('')}</div>
+   <p class="hint">예) 급여가 4월부터 오르면 [모두 해제] 후 4~12월만 체크하고 새 금액을 넣으세요.</p></div>
+   <div class="mfoot"><button class="btn" onclick="closeModal()">닫기</button><button class="btn pri" onclick="planBulkApply('${id}')">적용</button></div>`)}
+function pbPick(k){const cm=new Date().getMonth();$$('.pbm').forEach(c=>{const m=+c.value;c.checked=k==='all'||(k==='h1'&&m<6)||(k==='h2'&&m>=6)||(k==='from'&&m>=cm)})}
+function planBulkApply(id){const P=curPlan(),i=P.items.find(x=>x.id===id),mode=$('#pbMode').value,v=Number($('#pbVal').value);
+  const ms=$$('.pbm').filter(c=>c.checked).map(c=>+c.value);if(!ms.length){alert('바꿀 달을 골라 주세요');return}if($('#pbVal').value===''||isNaN(v)){alert('금액을 넣어 주세요');return}
+  for(const m of ms){const cur=+i.months[m]||0;i.months[m]=Math.max(0,Math.round(mode==='set'?v:mode==='add'?cur+v:cur*(1+v/100)))}
+  planTouch(P);closeModal();renderPlan();toast(`${i.name}: ${ms.length}개월 금액을 바꿨습니다`)}
 function planScrollSetup(){const w=$('#planWrap'),t=$('#planTop'),tb=$('#planTable');if(!w||!tb)return;
   requestAnimationFrame(()=>{const c=tb.querySelector('thead th');if(c)tb.style.setProperty('--pl1',c.offsetWidth+'px');t.firstElementChild.style.width=tb.scrollWidth+'px'});
   if(w._ok)return;w._ok=1;let sync=0;
