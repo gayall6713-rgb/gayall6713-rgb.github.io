@@ -107,6 +107,25 @@ a.ltile b{display:block;font-size:14.5px;line-height:1.25}a.ltile small{display:
 .ginfo div{padding:9px 12px;border-right:1px solid #e3e8f0;border-bottom:1px solid #e3e8f0}.ginfo dt{font-size:12.5px;color:var(--muted);margin-bottom:3px}.ginfo dd{margin:0;font-weight:700}
 footer{color:var(--muted);font-size:13px;text-align:center;padding:10px}
 @media print{header,.qrow,.acts,footer,.edit-box,.noexp,.expbar,#txBulk{display:none!important}main{padding:0;max-width:none}.tw{max-height:none!important;overflow:visible!important}body{background:#fff}input,select{border:0!important;background:none!important}}
+.vtabs{display:grid;grid-template-columns:1fr 1fr;border:1px solid var(--line);background:#fff;margin-bottom:12px}
+.vtabs button{font-family:inherit;font-size:16px;font-weight:700;padding:11px;border:0;background:#fff;color:var(--text);cursor:pointer}
+.vtabs button.on{background:var(--navy);color:#fff}
+.calhead{display:flex;align-items:center;justify-content:space-between;margin:4px 0 10px}
+.calhead h3{margin:0;font-size:22px;font-weight:800;color:var(--navy)}
+.cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px}
+.cal .dow{text-align:center;font-weight:700;color:var(--muted);font-size:14px;padding:4px 0}
+.cal .sun{color:var(--red)!important}.cal .sat{color:#2457c5!important}
+.cday{background:#fff;border:1px solid var(--line);border-radius:6px;min-height:118px;padding:6px;font-size:12.5px;min-width:0}
+.cday.out{background:#f6f7f9;color:#b0b6bf}
+.cday.today{border:2px solid var(--navy);background:#eef3fb}
+.cday .dn{display:flex;justify-content:space-between;align-items:baseline;font-weight:800;font-size:15px;margin-bottom:4px}
+.cday .dn small{font-size:11.5px;font-weight:700;color:var(--muted)}
+.cit{display:block;border-left:4px solid;border-radius:3px;padding:2px 5px;margin-bottom:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer;color:var(--text)}
+.cit.done{text-decoration:line-through;color:#777;opacity:.75}
+.callegend{display:flex;flex-wrap:wrap;gap:14px;align-items:center;font-size:13.5px;color:var(--muted);margin:10px 0 20px}
+.callegend i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:5px;vertical-align:-1px}
+#calNoDay .cit{display:inline-block;margin:0 6px 4px 0;max-width:100%}
+@media(max-width:700px){h2.title{flex-wrap:wrap}h2.title .sub{flex-basis:100%;margin-left:0;order:3}.cal{gap:2px}.cday{min-height:80px;padding:3px;font-size:10.5px}.cit{padding:1px 2px;border-left-width:3px}.cday .dn{font-size:13px}.cday .dn small{display:none}.calhead h3{font-size:18px}}
 </style>
 </head>
 <body>
@@ -144,8 +163,17 @@ footer{color:var(--muted);font-size:13px;text-align:center;padding:10px}
   <div class="qrow"><label>기준 월<input type="month" id="dashMonth"></label><label>무엇으로 계산할까요<select id="dashSrc"><option value="auto">자금 플랜이 있으면 플랜, 없으면 자동이체·대출</option><option value="plan">자금 플랜</option><option value="reg">자동이체·대출·카드 등록</option></select></label><span class="hint" id="dashSrcHint"></span></div>
   <div id="dashLinks" class="noexp"></div>
   <div class="cards" id="dashKpis"></div>
+  <div class="vtabs noexp"><button id="dvCal" onclick="dashView('cal')">📅 달력</button><button id="dvList" onclick="dashView('list')">📋 목록</button></div>
+  <div id="dashCalBox">
+    <div class="calhead"><button class="btn noexp" onclick="dashShift(-1)">◀ 이전 달</button><h3 id="calTitle"></h3><button class="btn noexp" onclick="dashShift(1)">다음 달 ▶</button></div>
+    <div class="cal" id="dashCal"></div>
+    <div id="calNoDay"></div>
+    <div class="callegend" id="calLegend"></div>
+  </div>
+  <div id="dashListBox">
   <div class="panel"><h3>■ 날짜 구간별 필요자금</h3><div class="tw"><table id="dashBuckets"></table></div></div>
   <div class="panel"><h3>■ 이달 출금 일정</h3><div class="tw"><table id="dashList"></table></div></div>
+  </div>
 </section>
 
 <!-- ===== 통장·카드 ===== -->
@@ -520,18 +548,30 @@ function dueItems(m){
   const out=[],ld=lastDay(m);
   if(dueSrc(m)==='plan'){const P=D.plans[m.slice(0,4)],mi=+m.slice(5,7)-1;
     for(const i of P.items){if(i.type!=='지출'||!(+i.months[mi]>0))continue;
-      out.push({day:i.day?Math.min(i.day,ld):0,name:i.name,kind:i.category||'플랜',tc:i.category==='대출·캐피탈'?'t-red':'t-blue',owner:i.owner,acc:accName(i.accountId),amount:+i.months[mi],cat:i.category})}
+      const dd=+i.day||+((D.recurring.find(r=>r.name===i.name)||{}).day)||+((D.debts.find(x=>x.name===i.name)||{}).payDay)||0;
+      out.push({kw:i.kw,accId:i.accountId,day:dd?Math.min(dd,ld):0,name:i.name,kind:i.category||'플랜',tc:i.category==='대출·캐피탈'?'t-red':'t-blue',owner:i.owner,acc:accName(i.accountId),amount:+i.months[mi],cat:i.category})}
     return out.sort((a,b)=>a.day-b.day);}
   for(const r of D.recurring){if(r.active===0)continue;
     const diff=monthDiff(r.startMonth||m,m),cyc=r.cycle||1;if(diff<0||diff%cyc!==0)continue;
-    out.push({day:Math.min(r.day||1,ld),name:r.name,kind:'자동이체',tc:'t-blue',owner:r.owner,acc:accName(r.accountId),amount:r.amount||0,cat:r.category});}
-  for(const d of D.debts){if(d.sched&&d.sched.length){const st=loanState(d);d.sched.filter(x=>x.date.startsWith(m)).forEach(x=>out.push({day:+x.date.slice(8,10)||1,name:`${d.name} ${x.n}회차${st.paidBy[x.n]?' ✓':''}`,kind:d.kind||'대출',tc:'t-red',owner:d.owner,acc:accName(d.accountId),amount:x.pay,cat:'대출·캐피탈'}));continue}
+    out.push({accId:r.accountId,day:Math.min(r.day||1,ld),name:r.name,kind:'자동이체',tc:'t-blue',owner:r.owner,acc:accName(r.accountId),amount:r.amount||0,cat:r.category});}
+  for(const d of D.debts){if(d.sched&&d.sched.length){const st=loanState(d);d.sched.filter(x=>x.date.startsWith(m)).forEach(x=>out.push({accId:d.accountId,loanPaid:!!st.paidBy[x.n],base:`${d.name} ${x.n}회차`,day:+x.date.slice(8,10)||1,name:`${d.name} ${x.n}회차${st.paidBy[x.n]?' ✓':''}`,kind:d.kind||'대출',tc:'t-red',owner:d.owner,acc:accName(d.accountId),amount:x.pay,cat:'대출·캐피탈'}));continue}
     if(d.start&&monthDiff(d.start,m)<0)continue;if(d.end&&monthDiff(m,d.end)<0)continue;if(!d.monthly)continue;
-    out.push({day:Math.min(d.payDay||1,ld),name:d.name,kind:d.kind||'대출',tc:'t-red',owner:d.owner,acc:accName(d.accountId),amount:d.monthly,cat:'대출·캐피탈'});}
+    out.push({accId:d.accountId,day:Math.min(d.payDay||1,ld),name:d.name,kind:d.kind||'대출',tc:'t-red',owner:d.owner,acc:accName(d.accountId),amount:d.monthly,cat:'대출·캐피탈'});}
   for(const a of D.accounts){if(!/카드/.test(a.type)||!a.cardEst||!a.payDay)continue;
     out.push({day:Math.min(a.payDay,ld),name:a.name+' 결제대금(예상)',kind:'카드대금',tc:'t-orange',owner:a.owner,acc:a.name,amount:a.cardEst,cat:'카드'});}
   return out.sort((a,b)=>a.day-b.day);
 }
+/* 출금 완료 여부: 직접 표시 > 대출 납부 기록 > 거래내역 자동 확인 */
+const dueKey=(m,i)=>m+'|'+(i.base||i.name)+'|'+i.day;
+function dueAuto(m,i){if(i.loanPaid)return true;if(!i.day||!i.amount)return false;
+  const due=new Date(m+'-'+String(i.day).padStart(2,'0')).getTime(),tol=Math.max(10,i.amount*0.005);
+  const W=[...String(i.kw||'').split(/[,\s]+/),String(i.base||i.name).replace(/\(.*?\)|\s/g,'')].filter(w=>w.length>=2);
+  return D.tx.some(t=>{if(t.type==='수입'||Math.abs(new Date(t.date).getTime()-due)>5*864e5)return false;
+    if(i.accId&&i.kind!=='카드대금'&&t.accountId&&t.accountId!==i.accId)return false;const a=+t.amount||0,ds=String(t.desc||'').replace(/\s/g,'');
+    return Math.abs(a-i.amount)<=tol||(W.some(w=>ds.includes(w))&&Math.abs(a-i.amount)<=i.amount*0.3)})}
+function dueDone(m,i){const k=dueKey(m,i),o=(D.dueDone||{})[k];return o===undefined?dueAuto(m,i):o}
+function dueToggle(m,k,cur){D.dueDone=D.dueDone||{};const it=dueItems(m).find(i=>dueKey(m,i)===k);
+  if(it&&!cur===dueAuto(m,it))delete D.dueDone[k];else D.dueDone[k]=!cur;persist();renderDash()}
 const BUCKETS=[[1,5],[6,10],[11,15],[16,20],[21,25],[26,31]];
 
 /* ============ 대시보드 ============ */
@@ -551,9 +591,30 @@ function renderDash(){
     h+=`<tr><td><b>${a?a+'~'+b+'일':'날짜 미정'}</b></td>${per.map(v=>`<td class="r">${v?won(v):'-'}</td>`).join('')}<td class="r"><b>${won(per.reduce((s,v)=>s+v,0))}</b></td><td style="color:var(--muted);font-size:13.5px">${its.map(i=>esc(i.name)).join(', ')}</td></tr>`;}
   h+=`<tr class="total"><td>합계</td>${colT.map(v=>`<td class="r">${won(v)}</td>`).join('')}<td class="r">${won(tot)}</td><td></td></tr></tbody>`;
   $('#dashBuckets').innerHTML=h;
+  renderCal(m,items);
   $('#dashList').innerHTML=`<thead><tr><th>일</th><th>항목</th><th>구분</th><th>부담</th><th>출금 계정</th><th class="r">금액</th></tr></thead><tbody>`+
     (items.map(i=>`<tr><td>${i.day?i.day+'일':'-'}</td><td>${esc(i.name)}</td><td><span class="tag ${i.tc}">${esc(i.kind)}</span></td><td>${ownerDot(i.owner)}</td><td>${esc(i.acc)}</td><td class="r">${won(i.amount)}</td></tr>`).join('')||'<tr><td colspan="6" class="empty">등록된 항목이 없습니다. 자동이체·대출 탭에서 등록하거나 [설정]에서 샘플을 불러오세요.</td></tr>')+'</tbody>';
 }
+
+function dashView(v){if(v)localStorage.setItem('hh_dashView',v);v=localStorage.getItem('hh_dashView')||'cal';
+  $('#dvCal').classList.toggle('on',v==='cal');$('#dvList').classList.toggle('on',v==='list');
+  $('#dashCalBox').style.display=v==='cal'?'':'none';$('#dashListBox').style.display=v==='list'?'':'none'}
+function dashShift(n){const m=$('#dashMonth').value||nowYM();let[y,mm]=m.split('-').map(Number);mm+=n;if(mm<1){mm=12;y--}if(mm>12){mm=1;y++}
+  $('#dashMonth').value=y+'-'+String(mm).padStart(2,'0');renderDash()}
+const manWon=v=>v>=10000?(Math.round(v/1000)/10).toLocaleString('ko-KR')+'만':won(v);
+function calItem(m,i){const done=dueDone(m,i),c=OWNHEX[ownIdx(i.owner)],k=dueKey(m,i),nm=i.base||i.name;
+  return`<span class="cit${done?' done':''}" style="border-color:${c};background:${c}1f" title="${esc(nm)} · ${esc(i.owner||'')} · ${won(i.amount)}원${i.acc?' · '+esc(i.acc):''}\n${done?'출금 완료 (누르면 취소)':'누르면 출금 완료로 표시'}" data-k="${esc(k)}" onclick="dueToggle('${m}',this.dataset.k,${done})">${esc(nm)} ${manWon(i.amount)}</span>`}
+function renderCal(m,items){dashView();const[y,mm]=m.split('-').map(Number),ld=lastDay(m),first=new Date(y,mm-1,1).getDay(),prevLd=new Date(y,mm-1,0).getDate();
+  const t=new Date(),todayM=nowYM(),td=t.getDate();$('#calTitle').textContent=`${y}년 ${mm}월`;
+  let h=['일','월','화','수','목','금','토'].map((d,i)=>`<div class="dow${i===0?' sun':i===6?' sat':''}">${d}</div>`).join('');
+  for(let i=0;i<first;i++)h+=`<div class="cday out"><div class="dn">${prevLd-first+1+i}</div></div>`;
+  for(let d=1;d<=ld;d++){const its=items.filter(i=>+i.day===d),dw=(first+d-1)%7,sum=its.reduce((s,i)=>s+i.amount,0);
+    h+=`<div class="cday${m===todayM&&d===td?' today':''}"><div class="dn"><span class="${dw===0?'sun':dw===6?'sat':''}">${d}</span>${sum?`<small>${manWon(sum)}</small>`:''}</div>${its.map(i=>calItem(m,i)).join('')}</div>`}
+  const tail=(7-(first+ld)%7)%7;for(let i=1;i<=tail;i++)h+=`<div class="cday out"><div class="dn">${i}</div></div>`;
+  $('#dashCal').innerHTML=h;
+  const nd=items.filter(i=>!+i.day);$('#calNoDay').innerHTML=nd.length?`<div class="panel" style="margin-top:12px"><h3>■ 날짜 미정 (${won(nd.reduce((s,i)=>s+i.amount,0))}원)</h3>${nd.map(i=>calItem(m,i)).join('')}</div>`:'';
+  const doneN=items.filter(i=>dueDone(m,i)).length;
+  $('#calLegend').innerHTML=D.owners.map(o=>`<span><i style="background:${OWNHEX[ownIdx(o)]}"></i>${esc(o)}</span>`).join('')+`<span><s>줄 그은 항목</s> = 출금 완료 (${doneN}/${items.length}건)</span><span>항목을 누르면 완료·미완료를 바꿀 수 있어요. 거래내역에 같은 금액 출금이 있으면 자동으로 완료돼요.</span>`}
 
 /* ============ 통장·카드 ============ */
 const shownNo=new Set();
