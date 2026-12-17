@@ -1738,7 +1738,7 @@ function mfCopyPrev(){const k=$('#mfMonth').value;const ks=Object.keys(mfData().
 // 카드 결제 확인: 부과 월 또는 다음 달에 같은 금액이 그 카드에서 빠졌는지
 function mfPaid(k,m){const t=mfTot(m);if(!t)return null;const nx=k<'9999'?[k,(()=>{const[y,mm]=k.split('-').map(Number),d=new Date(y,mm,1);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')})()]:[k];
   return D.tx.find(x=>x.type==='지출'&&(!m.cardId||x.accountId===m.cardId)&&nx.includes(x.date.slice(0,7))&&Math.abs(x.amount-t)<=Math.max(10,t*0.002))||null}
-function renderMf(){if(!$('#t-mf'))return;const cs=$('#mfCard'),cv=cs.value;cs.innerHTML='<option value="">(카드 고르기)</option>'+sortedAcc().filter(a=>/카드/.test(a.type)).map(a=>`<option value="${a.id}">${accLabel(a)}</option>`).join('');cs.value=cv||D.mfee&&D.mfee.cardId||'';
+function renderMf(){if(!$('#t-mf'))return;const cs=$('#mfCard'),cv=cs.value;cs.innerHTML='<option value="">(카드 고르기)</option>'+sortedAcc().filter(a=>/카드/.test(a.type)).map(a=>`<option value="${a.id}">${accLabel(a)}</option>`).join('');if(!mfData().cardId){const lg=D.accounts.find(x=>/카드/.test(x.type)&&/LG/i.test(x.name)&&x.owner==='나');if(lg)D.mfee.cardId=lg.id}cs.value=cv||D.mfee.cardId||'';
   if(!$('#mfMonth').value){$('#mfMonth').value=nowYM();mfLoad()}
   const M=mfData().months,ks=Object.keys(M).sort(),ys=[...new Set([...ks.map(k=>k.slice(0,4)),String(new Date().getFullYear())])].sort().reverse();
   {const s=$('#mfYear'),v=s.value;s.innerHTML=ys.map(y=>`<option>${y}</option>`).join('');s.value=ys.includes(v)?v:ys[0]}
