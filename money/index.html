@@ -207,6 +207,7 @@ tr.pgrp td{background:#e8eef7!important;font-weight:800;color:var(--navy);font-s
       <label title="통장만 전체 번호 저장 (카드는 끝 4자리만)">통장 번호<input name="acctNo" style="width:170px" placeholder="통장만 · 예: 123456-01-123456"></label>
       <label>종류<select name="type"><option>은행</option><option>신용카드</option><option>체크카드</option><option>현금영수증</option><option>모임통장</option><option>캐피탈</option><option>기타</option></select></label>
       <label>명의<select name="owner" class="ownerSel"></select></label>
+      <label title="카드값이 빠져나가는 통장">결제 통장 (카드만)<select name="payAcc" class="bankSel" style="max-width:220px"></select></label>
       <label>카드 결제일<input name="payDay" type="number" min="1" max="31" style="width:100px" placeholder="카드만"></label>
       <label>카드 월 예상 결제액<input name="cardEst" type="number" style="width:150px" placeholder="카드만"></label>
       <label class="grow2">메모<input name="memo"></label>
@@ -538,6 +539,7 @@ $('#nav').onclick=e=>{const b=e.target.closest('button');if(b)go(b.dataset.t)};
 function fillSelects(){
   $$('.ownerSel').forEach(s=>{const v=s.value;s.innerHTML=D.owners.map(o=>`<option>${esc(o)}</option>`).join('');if(v&&D.owners.includes(v))s.value=v});
   $('#whoSel').value=localStorage.getItem('hh_who')||D.owners[0];
+  $$('.bankSel').forEach(s=>{const v=s.value;s.innerHTML='<option value="">(선택)</option>'+sortedAcc().filter(a=>!/카드/.test(a.type)).map(a=>`<option value="${a.id}">${accLabel(a)}</option>`).join('');s.value=v||''});
   $$('.accSel').forEach(s=>{const v=s.value;s.innerHTML='<option value="">(선택)</option>'+sortedAcc().map(a=>`<option value="${a.id}">${accLabel(a)}</option>`).join('');s.value=v||''});
   $$('.catSel').forEach(s=>{const v=s.value;s.innerHTML=cats().map(c=>`<option>${esc(c)}</option>`).join('');if(v)s.value=v});
   const all='<option value="">전체</option>';
@@ -588,7 +590,7 @@ function dueItems(m){
       out.push({accId:d.accountId,day:Math.min(d.payDay||1,ld),name:d.name,kind:'구독·렌탈',tc:'t-blue',owner:d.owner,acc:accName(d.accountId),amount:d.monthly,cat:'구독·렌탈'});continue}
     out.push({accId:d.accountId,day:Math.min(d.payDay||1,ld),name:d.name,kind:d.kind||'대출',tc:'t-red',owner:d.owner,acc:accName(d.accountId),amount:d.monthly,cat:'대출·캐피탈'});}
   for(const a of D.accounts){if(!/카드/.test(a.type)||!a.cardEst||!a.payDay)continue;
-    out.push({day:Math.min(a.payDay,ld),name:a.name+' 결제대금(예상)',kind:'카드대금',tc:'t-orange',owner:a.owner,acc:a.name,amount:a.cardEst,cat:'카드'});}
+    out.push({accId:a.payAcc||'',day:Math.min(a.payDay,ld),name:a.name+' 결제대금(예상)',kind:'카드대금',tc:'t-orange',owner:a.owner,acc:a.payAcc&&accName(a.payAcc)!=='-'?accName(a.payAcc):a.name,amount:a.cardEst,cat:'카드'});}
   return out.sort((a,b)=>a.day-b.day);
 }
 /* 출금 완료 여부: 직접 표시 > 대출 납부 기록 > 거래내역 자동 확인 */
@@ -654,11 +656,11 @@ function renderAcc(){
   const insts=[...new Set(D.accounts.map(a=>a.inst||'(기관 없음)'))].sort();
   $('#accMatrix').innerHTML=`<thead><tr><th>명의</th>${insts.map(i=>`<th>${esc(i)}</th>`).join('')}<th class="r">합계</th></tr></thead><tbody>`+
     (D.accounts.length?D.owners.map(o=>{const mine=D.accounts.filter(a=>a.owner===o);return`<tr><td><b>${ownerDot(o)}</b></td>${insts.map(i=>{const xs=mine.filter(a=>(a.inst||'(기관 없음)')===i);return`<td>${xs.map(a=>`<span class="tag ${/카드/.test(a.type)?'t-orange':'t-blue'}" style="margin:1px">${esc(a.type)}${a.last4?' '+esc(a.last4):''}</span>`).join(' ')||'<span style="color:#ccc">-</span>'}</td>`}).join('')}<td class="r">${mine.length}개</td></tr>`}).join(''):'<tr><td class="empty">통장·카드를 먼저 등록하세요.</td></tr>')+'</tbody>';
-  let h=`<thead><tr><th>명의</th><th>이름</th><th>기관</th><th>번호</th><th>종류</th><th class="r">결제일</th><th class="r">예상 결제액</th><th class="r">자동이체</th><th class="r">거래 건수</th><th>메모</th><th></th></tr></thead><tbody>`;
+  let h=`<thead><tr><th>명의</th><th>이름</th><th>기관</th><th>번호</th><th>종류</th><th>결제 통장</th><th class="r">결제일</th><th class="r">예상 결제액</th><th class="r">자동이체</th><th class="r">거래 건수</th><th>메모</th><th></th></tr></thead><tbody>`;
   for(const o of D.owners){const mine=sortedAcc().filter(a=>a.owner===o);if(!mine.length)continue;
-    h+=mine.map(a=>`<tr><td>${ownerDot(a.owner)}</td><td><b>${esc(a.name)}</b></td><td>${esc(a.inst)}</td><td style="white-space:nowrap">${accNoCell(a)}</td><td><span class="tag ${/카드/.test(a.type)?'t-orange':'t-blue'}">${esc(a.type)}</span></td><td class="r">${a.payDay?a.payDay+'일':'-'}</td><td class="r">${a.cardEst?won(a.cardEst):'-'}</td><td class="r">${D.recurring.filter(r=>r.accountId===a.id).length}</td><td class="r">${D.tx.filter(t=>t.accountId===a.id).length}</td><td style="color:var(--muted)">${esc(a.memo)}${(D.links||[]).filter(l=>l.accountId===a.id).map(l=>` <a class="link" href="${esc(l.url)}" target="_blank" rel="noopener">🔗${esc(l.name)}</a>`).join('')}</td>${actBtns('acc',a.id)}</tr>`).join('');
-    h+=`<tr class="total"><td colspan="6">${esc(o)} · 통장 ${mine.filter(a=>!/카드/.test(a.type)).length}개, 카드 ${mine.filter(a=>/카드/.test(a.type)).length}개</td><td class="r">${won(mine.reduce((s,a)=>s+(a.cardEst||0),0))}</td><td colspan="4"></td></tr>`;}
-  if(!D.accounts.length)h+='<tr><td colspan="11" class="empty">통장·카드를 먼저 등록하세요. 같은 카드사라도 신랑·나 카드를 따로 등록하고 끝 4자리를 넣어 주세요.</td></tr>';
+    h+=mine.map(a=>`<tr><td>${ownerDot(a.owner)}</td><td><b>${esc(a.name)}</b></td><td>${esc(a.inst)}</td><td style="white-space:nowrap">${accNoCell(a)}</td><td><span class="tag ${/카드/.test(a.type)?'t-orange':'t-blue'}">${esc(a.type)}</span></td><td style="font-size:13.5px">${/카드/.test(a.type)?(a.payAcc&&accName(a.payAcc)!=='-'?esc(accName(a.payAcc)):`<a class="link" href="#" onclick="editItem('acc','${a.id}');return false" style="color:var(--orange)">연결하기 ›</a>`):''}</td><td class="r">${a.payDay?a.payDay+'일':'-'}</td><td class="r">${a.cardEst?won(a.cardEst):'-'}</td><td class="r">${D.recurring.filter(r=>r.accountId===a.id).length}</td><td class="r">${D.tx.filter(t=>t.accountId===a.id).length}</td><td style="color:var(--muted)">${esc(a.memo)}${(D.links||[]).filter(l=>l.accountId===a.id).map(l=>` <a class="link" href="${esc(l.url)}" target="_blank" rel="noopener">🔗${esc(l.name)}</a>`).join('')}</td>${actBtns('acc',a.id)}</tr>`).join('');
+    h+=`<tr class="total"><td colspan="7">${esc(o)} · 통장 ${mine.filter(a=>!/카드/.test(a.type)).length}개, 카드 ${mine.filter(a=>/카드/.test(a.type)).length}개</td><td class="r">${won(mine.reduce((s,a)=>s+(a.cardEst||0),0))}</td><td colspan="4"></td></tr>`;}
+  if(!D.accounts.length)h+='<tr><td colspan="12" class="empty">통장·카드를 먼저 등록하세요. 같은 카드사라도 신랑·나 카드를 따로 등록하고 끝 4자리를 넣어 주세요.</td></tr>';
   $('#accTable').innerHTML=h+'</tbody>';
 }
 
@@ -1878,7 +1880,7 @@ function accBulkParse(show){const own=$('#abOwner').value,inst=$('#abInst').valu
   return out}
 function accBulkSave(){const L=accBulkParse(false).filter(o=>!o.dup);if(!L.length){alert('새로 등록할 줄이 없어요');return}
   const own=$('#abOwner').value,inst=$('#abInst').value.trim(),pay=$('#abPay').value;
-  L.forEach(o=>D.accounts.push({id:uid(),name:o.name,inst,last4:o.l4,acctNo:'',type:o.type,owner:own,payAcc:pay||'',memo:pay?'결제 계정: '+accName(pay):'한꺼번에 등록'}));
+  L.forEach(o=>D.accounts.push({id:uid(),name:o.name,inst,last4:o.l4,acctNo:'',type:o.type,owner:own,payAcc:pay||'',memo:''}));
   persist();closeModal();renderAll();go('acc');toast(`${L.length}개를 [통장·카드]에 등록했습니다`)}
 function accBulkFromHash(){const m=location.hash.match(/^#addcards=(.+)$/);if(!m)return;try{const o=JSON.parse(decodeURIComponent(escape(atob(decodeURIComponent(m[1])))));history.replaceState(null,'',location.pathname);go('acc');setTimeout(()=>accBulkOpen(o),300)}catch(e){}}
 
