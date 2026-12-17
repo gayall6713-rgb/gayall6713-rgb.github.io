@@ -23,8 +23,8 @@ nav button{background:transparent;color:#c9d5ea;border:0;padding:11px 18px;font-
 nav button:hover{background:#24427a;color:#fff}
 nav button.on{background:#fff;color:var(--navy);font-weight:700}
 .hdr-right{margin-left:auto;display:flex;gap:6px;flex-wrap:wrap}
-.hdr-right button{background:#2b4a82;color:#fff;border:0;padding:9px 13px;border-radius:7px;cursor:pointer;font-size:14px;font-family:inherit}
-.hdr-right button:hover{filter:brightness(1.15)}
+.hdr-right button{background:linear-gradient(#3a5f9e,#284a84);color:#fff;border:1px solid #4f72ad;padding:9px 13px;border-radius:7px;cursor:pointer;font-size:14px;font-weight:600;font-family:inherit;box-shadow:0 2px 0 #0b1c38,0 3px 6px rgba(0,0,0,.3);position:relative;top:0}
+.hdr-right button:hover{filter:brightness(1.15);top:-1px}.hdr-right button:active{top:2px;box-shadow:none}
 main{padding:22px 24px 60px;max-width:1680px;margin:0 auto}
 section.tab{display:none} section.tab.on{display:block}
 h2.title{display:flex;align-items:center;gap:10px;border:2px solid var(--sheet-band);background:#fff;padding:8px 14px;font-size:24px;font-weight:800;color:var(--navy);margin:0 0 14px}
@@ -44,14 +44,21 @@ input,select,textarea{font-family:inherit;font-size:15px;padding:8px 10px;border
 .qrow input:not([type=file]):not([type=checkbox]),.qrow select,.form input,.form select{background:var(--sheet-yellow);border:1px solid #e6d58a;border-bottom:2px solid var(--sheet-yline);border-radius:4px}
 .qrow input:focus,.qrow select:focus,.form input:focus,.form select:focus{outline:2px solid #f2cf4a;background:#fff3b0}
 td select,td input{padding:4px 6px;font-size:13.5px;background:var(--sheet-yellow);border:1px solid #e6d58a;border-radius:4px}
-.btn{font-family:inherit;font-size:15px;padding:8px 14px;border:1px solid #cbd2dc;background:#fff;border-radius:6px;cursor:pointer;color:var(--text);white-space:nowrap}
-.btn:hover{background:#f1f4f8}
-.btn.pri{background:var(--sheet-band);border-color:var(--sheet-band);color:#fff;font-weight:700}
-.btn.pri:hover{background:#28497f}
-.btn.green{background:#2e7d32;color:#fff;border-color:#2e7d32}
-.btn.red{color:var(--red);border-color:#f0c4c4}
-.btn.red:hover{background:var(--red2)}
-.btn.sm{font-size:13px;padding:4px 9px}
+.btn{font-family:inherit;font-size:15px;padding:8px 15px;border:1px solid #b9c6d8;border-bottom-color:#9aabc3;background:linear-gradient(#ffffff,#e9eef5);border-radius:7px;cursor:pointer;color:#1e2b44;font-weight:600;white-space:nowrap;box-shadow:0 2px 0 #b3c0d3,0 3px 6px rgba(19,41,75,.12);transition:transform .06s,box-shadow .06s,filter .12s;position:relative;top:0}
+.btn:hover{background:linear-gradient(#ffffff,#dde6f2);border-color:#8fa3c0;filter:brightness(1.02);top:-1px;box-shadow:0 3px 0 #a7b6cb,0 6px 10px rgba(19,41,75,.16)}
+.btn:active{top:2px;box-shadow:0 0 0 #a7b6cb,0 1px 2px rgba(19,41,75,.2)}
+.btn.pri{background:linear-gradient(#2f5597,#1e3a6e);border-color:#16305c;color:#fff;font-weight:700;box-shadow:0 2px 0 #0f2246,0 3px 7px rgba(19,41,75,.3)}
+.btn.pri:hover{background:linear-gradient(#3a64ab,#244682);box-shadow:0 3px 0 #0f2246,0 6px 12px rgba(19,41,75,.32)}
+.btn.green{background:linear-gradient(#43a047,#2e7d32);color:#fff;border-color:#256628;font-weight:700;box-shadow:0 2px 0 #1b5e20,0 3px 7px rgba(27,94,32,.3)}
+.btn.green:hover{background:linear-gradient(#4caf50,#33873a);box-shadow:0 3px 0 #1b5e20,0 6px 12px rgba(27,94,32,.3)}
+.btn.teal{background:linear-gradient(#14a3a8,#00838f);color:#fff;border-color:#006d76;font-weight:700;box-shadow:0 2px 0 #005660,0 3px 7px rgba(0,86,96,.3)}
+.btn.teal:hover{background:linear-gradient(#1bb3b8,#0a919d);box-shadow:0 3px 0 #005660,0 6px 12px rgba(0,86,96,.3)}
+.btn.orange{background:linear-gradient(#ffb74d,#f59e0b);color:#3b2600;border-color:#d68400;font-weight:700;box-shadow:0 2px 0 #b86e00,0 3px 7px rgba(184,110,0,.3)}
+.btn.orange:hover{background:linear-gradient(#ffc163,#ffab1f)}
+.btn.red{background:linear-gradient(#fff5f5,#fde3e3);color:var(--red);border-color:#eab0b0;box-shadow:0 2px 0 #e2a5a5,0 3px 6px rgba(198,40,40,.12)}
+.btn.red:hover{background:linear-gradient(#fff,#fbd3d3)}
+.btn.sm:active,.btn.sm:hover{top:0}
+.btn.sm{font-size:13px;padding:4px 10px;box-shadow:0 1px 0 #b3c0d3,0 2px 3px rgba(19,41,75,.1)}
 .cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));border:1px solid var(--sheet-band);background:#fff;margin-bottom:20px}
 .card{border-right:1px solid #c7d2e3;text-align:center;background:var(--pri2)}
 .card:last-child{border-right:0}
@@ -261,7 +268,7 @@ tr.pgrp td{background:#e8eef7!important;font-weight:800;color:var(--navy);font-s
       <label>만기 월<input name="end" type="month"></label>
       <label class="grow2">메모<input name="memo"></label>
     </div>
-    <div class="qrow"><button class="btn pri" onclick="saveForm('debt')">저장</button><button class="btn" onclick="resetForm('debt')">새로 입력</button><button class="btn green" onclick="loanNewOpen()">📥 상환스케줄 파일(PDF·엑셀)로 바로 등록</button></div>
+    <div class="qrow"><button class="btn pri" onclick="saveForm('debt')">저장</button><button class="btn" onclick="resetForm('debt')">새로 입력</button><button class="btn teal" onclick="loanNewOpen()">📥 상환스케줄 파일(PDF·엑셀)로 바로 등록</button></div>
   </div>
   <div class="panel"><h3>■ 부채 목록</h3><div class="tw"><table id="debtTable"></table></div></div>
   <div class="panel"><h3>■ 구독·렌탈 <span class="hint" style="font-weight:400">위 입력칸에서 종류를 <b>구독·렌탈</b>로 고르고 월 요금·결제일·시작 월·끝나는 월을 넣으세요. 원금·금리는 비워도 돼요. 부채 잔액에는 넣지 않아요.</span></h3><div class="tw"><table id="subTable"></table></div></div>
@@ -311,9 +318,9 @@ tr.pgrp td{background:#e8eef7!important;font-weight:800;color:var(--navy);font-s
     <label>연도<select id="planYear" onchange="renderPlan()"></select></label>
     <button class="btn pri" onclick="planNew()">➕ 새 연도 플랜 만들기</button>
     <button class="btn" onclick="planAddRow()">행 추가</button>
-    <button class="btn" onclick="planLoanOpen()">🏦 대출 상환 스케줄 연결</button>
+    <button class="btn teal" onclick="planLoanOpen()">🏦 대출 상환 스케줄 연결</button>
     <button class="btn green" onclick="planImportOpen()">📥 엑셀에서 가져오기</button>
-    <button class="btn" onclick="planTemplate()">📄 엑셀 양식 / 플랜 내보내기</button>
+    <button class="btn orange" onclick="planTemplate()">📄 엑셀 양식 / 플랜 내보내기</button>
     <button class="btn red" onclick="planDelete()">이 연도 플랜 삭제</button>
   </div>
   <div class="cards" id="planKpis"></div>
