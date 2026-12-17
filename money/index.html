@@ -506,7 +506,23 @@ const DEFAULT_RULES=[
 let D=load();
 function blank(){return{owners:['신랑','나','공동'],accounts:[],recurring:[],debts:[],tx:[],rules:DEFAULT_RULES.map(([c,k])=>({cat:c,kw:k})),plans:{},groups:[],excludeCats:['내 계좌 이체','지역화폐 충전'],assets:{dates:[],rows:[],refInTotal:false},links:[]}}
 function migrate(d){if(!d.rules.some(r=>r.cat==='지역화폐 충전'))d.rules.unshift({cat:'지역화폐 충전',kw:DEFAULT_RULES[0][1]});
-  if(!d.excludeCats.includes('지역화폐 충전'))d.excludeCats.push('지역화폐 충전');fixSharedGroups(d);return d}
+  if(!d.excludeCats.includes('지역화폐 충전'))d.excludeCats.push('지역화폐 충전');fixSharedGroups(d);fixMixedGroups(d);return d}
+// 다른 모임의 거래가 한 통장에 들어간 경우(다른 은행 파일을 잘못 넣음): 거래 구분(메모 끝말)로 어느 파일에서 온 건지 가려서 제 통장으로 옮김
+function fixMixedGroups(d){const N=s=>String(s||'').replace(/\s/g,'').toUpperCase();d.fixes=d.fixes||[];let ch=0;
+  const keys=m=>[m.name,...String(m.payer||'').split('/')].map(N).filter(p=>p.length>=2&&!/^\d+$/.test(p));
+  const kind=t=>N(String(t.memo||'').split('·').pop());
+  for(const A of d.groups||[])for(const B of d.groups||[]){if(A===B||!A.accountId||!B.accountId||A.accountId===B.accountId)continue;
+    const fk='mix:'+A.id+'>'+B.id;if(d.fixes.includes(fk))continue;
+    const kA=new Set(A.members.flatMap(keys)),kB=new Set(B.members.flatMap(keys)),xA=[...kA].filter(k=>!kB.has(k)),xB=[...kB].filter(k=>!kA.has(k));if(!xA.length||!xB.length)continue;
+    const L=d.tx.filter(t=>t.accountId===A.accountId),hit=(t,X)=>X.some(k=>N(t.desc).includes(k));
+    const rB=L.filter(t=>hit(t,xB)&&!hit(t,xA));if(rB.length<3)continue;
+    const S=new Set(L.filter(t=>hit(t,xA)&&!hit(t,xB)).map(kind)),T=new Set(rB.map(kind)),by={};
+    L.forEach(t=>{const k=kind(t);(by[k]=by[k]||[]).push(t)});
+    Object.entries(by).forEach(([k,ts])=>{if(!S.has(k)&&!T.has(k)&&ts.length>=3&&A.startDate&&ts.every(t=>t.date>=A.startDate))S.add(k)});
+    const bAcc=d.accounts.find(a=>a.id===B.accountId);let n=0;
+    L.forEach(t=>{if(S.has(kind(t))&&!hit(t,xB))return;t.accountId=B.accountId;if(bAcc&&bAcc.owner)t.owner=bAcc.owner;n++});
+    d.fixes.push(fk);if(n){ch=1;if(N(A.name)==='지란지교')A.external=true}}
+  if(ch)setTimeout(()=>{try{persist();renderAll()}catch(e){}},0)}
 // 두 모임이 한 통장에 묶인 경우: 통장 이름과 같은 모임만 그 통장에 남기고, 다른 모임은 자기 통장을 새로 만들어 거래를 옮김
 function fixSharedGroups(d){const N=s=>String(s||'').replace(/\s/g,'').toUpperCase();d.fixes=d.fixes||[];
   const keys=m=>[m.name,...String(m.payer||'').split('/')].map(N).filter(p=>p.length>=2&&!/^\d+$/.test(p));
