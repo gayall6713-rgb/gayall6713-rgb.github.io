@@ -1568,6 +1568,28 @@ function renderGrpInfo(g,all,bal){const a=D.accounts.find(x=>x.id===g.accountId)
    <div class="tw"><table><thead><tr><th>회원</th><th>입금자명</th><th class="r">월 회비</th><th class="r">낸 돈 (보고서 기간)</th><th class="r">미납</th><th>상태</th><th>마지막 입금</th></tr></thead><tbody>${g.members.map(m=>{const r=rowOf(m),li=all.filter(t=>t.type==='수입'&&payerHit(m,t.desc)).slice(-1)[0];
      return`<tr><td><b>${esc(m.name)}</b></td><td>${esc(m.payer||m.name)}</td><td class="r">${won(m.fee)}</td><td class="r">${won(r.got||0)}</td><td class="r" style="${r.short?'color:var(--red);font-weight:800':''}">${r.short?won(r.short):'-'}</td><td>${r.short?'<span class="tag t-red">미납</span>':'<span class="tag t-green">완납</span>'}</td><td>${li?li.date+' · '+won(li.amount):'-'}</td></tr>`}).join('')}</tbody></table></div>
    <div class="qrow noexp" style="margin-top:8px"><button class="btn" onclick="grpEdit('${g.id}')">✏️ 모임·회원 정보 고치기</button></div>`}
+let gmSel=new Set();
+function grpMoveOpen(gid){const g=D.groups.find(x=>x.id===gid);if(!g)return;gmSel=new Set();
+  const others=D.groups.filter(x=>x.id!==gid);
+  openModal(`<div class="mhead"><h2>🔀 ${esc(g.name)} 통장의 거래 옮기기</h2><button class="x" onclick="closeModal()">✕</button></div><div class="mbody">
+   <p class="hint" style="margin-top:0">다른 통장 파일이 이 통장으로 잘못 들어갔을 때 쓰세요. 옮길 거래를 체크하고 <b>옮길 통장</b>을 고른 뒤 [옮기기]를 누르세요. 지우지 않고 통장만 바꿉니다.</p>
+   <div class="qrow"><label>찾기<input id="gmQ" placeholder="이름·내용·메모" oninput="grpMoveList('${gid}')"></label>
+    <label>기간<input type="month" id="gmFrom" onchange="grpMoveList('${gid}')"> ~ <input type="month" id="gmTo" onchange="grpMoveList('${gid}')"></label>
+    <label>옮길 통장<select id="gmTo2">${sortedAcc().filter(a=>a.id!==g.accountId).map(a=>`<option value="${a.id}">${accLabel(a)}</option>`).join('')}</select></label></div>
+   <div class="qrow" style="gap:6px">${others.map(o=>`<button class="btn sm" onclick="grpMovePick('${gid}','${o.id}')">'${esc(o.name)}' 회원 이름이 있는 거래 고르기</button>`).join('')}<button class="btn sm" onclick="grpMovePick('${gid}','*')">보이는 것 전부 고르기</button><button class="btn sm" onclick="gmSel.clear();grpMoveList('${gid}')">모두 해제</button></div>
+   <div id="gmInfo" class="hint"></div><div class="tw" style="max-height:420px"><table id="gmTable"></table></div></div>
+   <div class="mfoot"><button class="btn" onclick="closeModal()">닫기</button><button class="btn pri" onclick="grpMoveGo('${gid}')">옮기기</button></div>`,true);grpMoveList(gid)}
+function grpMoveRows(gid){const g=D.groups.find(x=>x.id===gid),q=nsp($('#gmQ').value||''),f=$('#gmFrom').value,t=$('#gmTo').value;
+  return D.tx.filter(x=>x.accountId===g.accountId&&(!q||nsp(x.desc+' '+(x.memo||'')).includes(q))&&(!f||x.date.slice(0,7)>=f)&&(!t||x.date.slice(0,7)<=t)).sort((a,b)=>a.date.localeCompare(b.date))}
+function grpMoveList(gid){const R=grpMoveRows(gid);
+  $('#gmTable').innerHTML='<thead><tr><th></th><th>날짜</th><th>내용</th><th>메모</th><th class="r">금액</th></tr></thead><tbody>'+R.map(x=>`<tr><td><input type="checkbox" ${gmSel.has(x.id)?'checked':''} onchange="this.checked?gmSel.add('${x.id}'):gmSel.delete('${x.id}');grpMoveInfo()"></td><td>${x.date}</td><td>${esc(x.desc)}</td><td style="font-size:12.5px;color:var(--muted)">${esc(x.memo||'')}</td><td class="r" style="color:${x.type==='수입'?'var(--green)':'var(--red)'}">${x.type==='수입'?'+':'−'}${won(x.amount)}</td></tr>`).join('')+'</tbody>';
+  $('#gmInfo').dataset.n=R.length;grpMoveInfo()}
+function grpMoveInfo(){$('#gmInfo').textContent=`보이는 거래 ${$('#gmInfo').dataset.n}건 · 고른 거래 ${gmSel.size}건`}
+function grpMovePick(gid,oid){const R=grpMoveRows(gid);if(oid==='*'){R.forEach(x=>gmSel.add(x.id))}else{const o=D.groups.find(x=>x.id===oid);R.filter(x=>o.members.some(m=>payerHit(m,x.desc))).forEach(x=>gmSel.add(x.id));
+    if(o.accountId&&$('#gmTo2').querySelector(`option[value="${o.accountId}"]`))$('#gmTo2').value=o.accountId}grpMoveList(gid)}
+function grpMoveGo(gid){const to=$('#gmTo2').value;if(!gmSel.size){alert('옮길 거래를 골라 주세요');return}if(!to){alert('옮길 통장을 골라 주세요');return}
+  const a=D.accounts.find(x=>x.id===to);if(!confirm(`${gmSel.size}건을 '${a.name}' 통장으로 옮길까요?`))return;
+  D.tx.forEach(x=>{if(gmSel.has(x.id)){x.accountId=to;x.owner=a.owner||x.owner}});const n=gmSel.size;gmSel.clear();persist();closeModal();renderAll();toast(`${n}건을 옮겼습니다`)}
 function renderGrp(){
   {const s=$('#grpSel'),v=s.value;s.innerHTML=D.groups.map(g=>`<option value="${g.id}">${esc(g.name)}</option>`).join('');s.value=D.groups.some(g=>g.id===v)?v:(D.groups[0]||{}).id||''}
   const g=D.groups.find(x=>x.id===$('#grpSel').value);if(g)grpFixMembers(g);renderGrpList(g&&g.id);if(!g)$('#grpInfo').innerHTML='';
@@ -1576,7 +1598,7 @@ function renderGrp(){
   const ys=[...new Set([...all.map(t=>t.date.slice(0,4)),String(new Date().getFullYear())])].sort().reverse();
   {const s=$('#grpYear'),v=s.value;s.innerHTML=ys.map(y=>`<option>${y}</option>`).join('');s.value=ys.includes(v)?v:ys[0]}
   const y=$('#grpYear').value,now=new Date(),lastM=+y<now.getFullYear()?12:+y>now.getFullYear()?0:now.getMonth()+1;
-  $('#grpActs').innerHTML=`<button class="btn sm" onclick="grpEdit('${g.id}')">수정</button> <button class="btn sm red" onclick="grpDel('${g.id}')">삭제</button> <span class="tag ${g.external?'t-orange':'t-green'}" style="cursor:pointer" title="눌러서 바꾸기" onclick="grpToggleExt('${g.id}')">${g.external?'바깥 모임 (우리집 지출 분석에서 제외)':'가족 통장 (우리집 지출로 봄)'}</span>`;
+  $('#grpActs').innerHTML=`<button class="btn sm" onclick="grpEdit('${g.id}')">수정</button> <button class="btn sm red" onclick="grpDel('${g.id}')">삭제</button> <span class="tag ${g.external?'t-orange':'t-green'}" style="cursor:pointer" title="눌러서 바꾸기" onclick="grpToggleExt('${g.id}')">${g.external?'바깥 모임 (우리집 지출 분석에서 제외)':'가족 통장 (우리집 지출로 봄)'} ⇄</span> <button class="btn sm teal" onclick="grpMoveOpen('${g.id}')">🔀 섞인 거래 다른 통장으로 옮기기</button>${(()=>{const sh=D.groups.filter(x=>x.id!==g.id&&x.accountId&&x.accountId===g.accountId);return sh.length?` <span class="tag t-red">⚠ '${esc(sh.map(x=>x.name).join(', '))}' 모임과 같은 통장에 연결돼 있어요. [수정]에서 연결 통장을 바꿔 주세요</span>`:''})()}`;
   const after=t=>!g.startDate||t.date>g.startDate,bal=g.startBal+all.filter(after).reduce((s,t)=>s+(t.type==='수입'?t.amount:-t.amount),0);
   const yt=all.filter(t=>t.date.startsWith(y)),inY=yt.filter(t=>t.type==='수입').reduce((s,t)=>s+t.amount,0),outY=yt.filter(t=>t.type==='지출').reduce((s,t)=>s+t.amount,0);
   const startM=g.startDate&&g.startDate.startsWith(y)?+g.startDate.slice(5,7):1;
