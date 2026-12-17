@@ -126,6 +126,7 @@ footer{color:var(--muted);font-size:13px;text-align:center;padding:10px}
 .callegend i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:5px;vertical-align:-1px}
 #calNoDay .cit{display:inline-block;margin:0 6px 4px 0;max-width:100%}
 @media(max-width:700px){h2.title{flex-wrap:wrap}h2.title .sub{flex-basis:100%;margin-left:0;order:3}.cal{gap:2px}.cday{min-height:80px;padding:3px;font-size:10.5px}.cit{padding:1px 2px;border-left-width:3px}.cday .dn{font-size:13px}.cday .dn small{display:none}.calhead h3{font-size:18px}}
+tr.pgrp td{background:#e8eef7!important;font-weight:800;color:var(--navy);font-size:13.5px}
 </style>
 </head>
 <body>
@@ -1126,7 +1127,10 @@ function renderPlan(){
   const ownOpts=o=>D.owners.map(x=>`<option${x===o?' selected':''}>${esc(x)}</option>`).join('');
   const catOpts=(c,t)=>(t==='수입'?['수입']:cats()).map(x=>`<option${x===c?' selected':''}>${esc(x)}</option>`).join('');
   let h=`<thead><tr><th>구분</th><th>항목</th><th>분류</th><th>거래처</th><th>계정</th><th>명의</th><th>이체일</th><th>매칭 단어</th>${MON.map(m=>`<th class="r">${m+1}월</th>`).join('')}<th class="r">연간</th><th></th></tr></thead><tbody>`;
-  for(const type of ['수입','지출']){const rows=P.items.filter(i=>i.type===type);
+  for(const type of ['수입','지출']){const all=P.items.filter(i=>i.type===type);
+    const cs=[...new Set(all.map(i=>i.category||'기타'))].sort((a,b)=>{const ia=PLAN_GRP.indexOf(a),ib=PLAN_GRP.indexOf(b);return(ia<0?99:ia)-(ib<0?99:ib)||a.localeCompare(b)});
+    for(const ct of (type==='지출'?cs:[null])){const rows=ct===null?all:all.filter(i=>(i.category||'기타')===ct).sort((a,b)=>(a.day||99)-(b.day||99));
+    if(ct!==null)h+=`<tr class="pgrp"><td colspan="8">■ ${esc(ct)} <span class="hint">${rows.length}개</span></td>${MON.map(m=>`<td class="r" data-pcat="${esc(ct)}" data-m="${m}"></td>`).join('')}<td class="r" data-pcat="${esc(ct)}" data-m="y"></td><td></td></tr>`;
     h+=rows.map(i=>`<tr><td><span class="tag ${type==='수입'?'t-green':'t-red'}">${type}</span></td>
       <td><input value="${esc(i.name)}" style="width:140px" onchange="planField('${i.id}','name',this.value)"></td>
       <td><select onchange="planField('${i.id}','category',this.value)">${catOpts(i.category,type)}</select>${i.catMatch?'<br><span class="hint" title="이 분류의 남은 거래를 모두 이 항목으로 봅니다">분류 전체</span>':''}</td>
@@ -1137,7 +1141,8 @@ function renderPlan(){
       <td><input value="${esc(i.kw||'')}" style="width:110px" placeholder="${esc(i.catMatch?'(분류 전체)':i.name)}" onchange="planField('${i.id}','kw',this.value)"></td>
       ${MON.map(m=>`<td><input type="number" class="pm" value="${i.months[m]||''}" style="width:92px;text-align:right" onchange="planMon('${i.id}',${m},this.value)"></td>`).join('')}
       <td class="r" id="pt-${i.id}"><b>${won(sum12(i.months))}</b></td>
-      <td class="acts"><button class="btn sm red" onclick="planDelRow('${i.id}')">✕</button></td></tr>`).join('');
+      <td class="acts"><button class="btn sm red" onclick="planDelRow('${i.id}')">✕</button></td></tr>`).join('');}
+    const rows=all;
     h+=`<tr class="total"><td colspan="8">${type} 합계 (${rows.length}개 항목)</td>${MON.map(m=>`<td class="r" id="ps-${type}-${m}"></td>`).join('')}<td class="r" id="ps-${type}-y"></td><td></td></tr>`;}
   h+=`<tr class="total"><td colspan="8">수입 − 지출 (남는 돈)</td>${MON.map(m=>`<td class="r" id="ps-net-${m}"></td>`).join('')}<td class="r" id="ps-net-y"></td><td></td></tr>`;
   $('#planTable').innerHTML=h+'</tbody>';planTotals(P);
@@ -1149,10 +1154,13 @@ function planTotals(P){
   for(const t of ['수입','지출']){MON.forEach(m=>{const e=$(`#ps-${t}-${m}`);if(e)e.textContent=won(col(t,m))});const e=$(`#ps-${t}-y`);if(e)e.textContent=won(MON.reduce((s,m)=>s+col(t,m),0))}
   MON.forEach(m=>{const e=$(`#ps-net-${m}`);if(e){const v=col('수입',m)-col('지출',m);e.textContent=won(v);e.style.color=v<0?'var(--red)':''}});
   const e=$('#ps-net-y');if(e){const v=MON.reduce((s,m)=>s+col('수입',m)-col('지출',m),0);e.textContent=won(v);e.style.color=v<0?'var(--red)':''}
+  $$('[data-pcat]').forEach(e=>{const ct=e.dataset.pcat,its=P.items.filter(i=>i.type==='지출'&&(i.category||'기타')===ct),m=e.dataset.m;
+    e.textContent=won(m==='y'?its.reduce((s,i)=>s+sum12(i.months),0):its.reduce((s,i)=>s+(+i.months[m]||0),0))});
   planKpis(P);}
+const PLAN_GRP=['저축·청약','대출 상환','보험','교육','주거·통신 고정비','생활비','가족 행사·휴가','세금·회비'];
 const curPlan=()=>D.plans[$('#planYear').value];
 function planTouch(P){P.updated=new Date().toLocaleDateString('ko-KR');persist()}
-function planField(id,f,v){const P=curPlan(),i=P.items.find(x=>x.id===id);i[f]=v;planTouch(P)}
+function planField(id,f,v){const P=curPlan(),i=P.items.find(x=>x.id===id);i[f]=v;planTouch(P);if(f==='category')renderPlan()}
 function planMon(id,m,v){const P=curPlan(),i=P.items.find(x=>x.id===id);i.months[m]=v===''?0:Number(v);$('#pt-'+id).innerHTML='<b>'+won(sum12(i.months))+'</b>';planTotals(P);planTouch(P)}
 function planDelRow(id){const P=curPlan();if(!confirm('이 항목을 지울까요?'))return;P.items=P.items.filter(x=>x.id!==id);planTouch(P);renderPlan()}
 function planAddRow(){const y=$('#planYear').value;if(!D.plans[y])D.plans[y]={year:y,items:[]};
@@ -1261,7 +1269,7 @@ const yearFromName=n=>{const m=String(n).match(/(20)?(\d{2})\s*년/);return m?'2
 async function planImport(){
   const f=$('#piFile').files[0];if(!f){alert('파일을 골라 주세요');return}
   const wb=XLSX.read(await f.arrayBuffer(),{type:'array'});let res=null,sheetUsed='';
-  for(const sn of wb.SheetNames){const r=planParseSheet(XLSX.utils.sheet_to_json(wb.Sheets[sn],{header:1,defval:'',raw:true}));if(r&&r.items.length){res=r;sheetUsed=sn;break}}
+  for(const sn of [...wb.SheetNames].sort((a,b)=>(/상세/.test(b)?1:0)-(/상세/.test(a)?1:0))){const r=planParseSheet(XLSX.utils.sheet_to_json(wb.Sheets[sn],{header:1,defval:'',raw:true}));if(r&&r.items.length){res=r;sheetUsed=sn;break}}
   if(!res){$('#piMsg').innerHTML='<span style="color:var(--red)">표를 찾지 못했습니다. 항목(목록) 칸과 1월~12월 칸이 있는지 확인해 주세요. 파일을 보내 주시면 맞춰 드릴 수 있습니다.</span>';return}
   let y=String($('#piYear').value||'');const fy=yearFromName(f.name)||yearFromName(sheetUsed)||res.year;
   if(fy&&fy!==y&&confirm(`파일 이름·표에 '${fy}년'이라고 되어 있습니다. ${fy}년 플랜으로 넣을까요?\n[취소]를 누르면 ${y}년으로 넣습니다.`))y=fy;
