@@ -207,7 +207,7 @@ tr.pgrp td{background:#e8eef7!important;font-weight:800;color:var(--navy);font-s
       <label title="통장만 전체 번호 저장 (카드는 끝 4자리만)">통장 번호<input name="acctNo" style="width:170px" placeholder="통장만 · 예: 123456-01-123456"></label>
       <label>종류<select name="type"><option>은행</option><option>신용카드</option><option>체크카드</option><option>현금영수증</option><option>모임통장</option><option>캐피탈</option><option>기타</option></select></label>
       <label>명의<select name="owner" class="ownerSel"></select></label>
-      <label title="카드값이 빠져나가는 통장">결제 통장 (카드만)<select name="payAcc" class="bankSel" style="max-width:220px"></select></label>
+      <label title="카드값이 빠져나가는 통장. 모임통장을 고르면 모임 카드가 됩니다">결제 통장 (카드만 · 모임 카드는 모임통장)<select name="payAcc" class="bankSel" style="max-width:220px"></select></label>
       <label>카드 결제일<input name="payDay" type="number" min="1" max="31" style="width:100px" placeholder="카드만"></label>
       <label>카드 월 예상 결제액<input name="cardEst" type="number" style="width:150px" placeholder="카드만"></label>
       <label class="grow2">메모<input name="memo"></label>
@@ -215,7 +215,9 @@ tr.pgrp td{background:#e8eef7!important;font-weight:800;color:var(--navy);font-s
     <div class="qrow"><button class="btn pri" onclick="saveForm('acc')">저장</button><button class="btn" onclick="resetForm('acc')">새로 입력</button><button class="btn teal" onclick="accBulkOpen()">📋 카드·통장 여러 개 한꺼번에 등록</button></div>
   </div>
   <div class="panel"><h3>■ 명의 × 은행·카드사 한눈에</h3><div class="tw"><table id="accMatrix"></table></div></div>
-  <div class="panel"><h3>■ 통장·카드 목록 (명의별)</h3><div class="tw"><table id="accTable"></table></div></div>
+  <div class="panel"><h3>■ 🏦 통장 (명의별)</h3><div class="tw"><table id="accTable"></table></div></div>
+  <div class="panel"><h3>■ 💳 카드 (명의별)</h3><div class="tw"><table id="accCardTable"></table></div></div>
+  <div class="panel"><h3>■ 👥 모임통장 · 모임 카드</h3><p class="hint" style="margin:0 0 8px">카드의 <b>결제 통장</b>을 모임통장으로 고르면 모임 카드가 돼요. 모임 카드 사용 내역은 우리집 지출에 넣지 않고 [모임통장] 화면에서 봐요.</p><div class="tw"><table id="accGrpTable"></table></div></div>
 </section>
 
 <!-- ===== 자동이체 ===== -->
@@ -390,6 +392,7 @@ tr.pgrp td{background:#e8eef7!important;font-weight:800;color:var(--navy);font-s
     <div class="tw" style="max-height:300px"><table id="grUnknown"></table></div></div>
   <div class="panel"><h3>■ 지출 내역 (분류·메모 고치기)</h3><p class="hint">분류를 바꾸면 같은 곳의 지출도 함께 바꾸고 다음부터 자동으로 넣습니다. 메모에 '묘목 50주', '2026년 재산세' 처럼 적어 두면 나중에 보기 좋습니다.</p>
     <div class="qrow"><label>분류<select id="gxCat" onchange="renderGrp()"></select></label></div><div class="tw" style="max-height:420px"><table id="grpExpTable"></table></div></div>
+  <div class="panel" id="grpCardBox" style="display:none"><h3>■ 💳 모임 카드 사용 내역</h3><p class="hint" style="margin:0 0 8px">카드값은 모임통장에서 한 번에 빠지니까 잔액 계산에는 넣지 않아요.</p><div class="tw"><table id="grpCardTable"></table></div></div>
   <div class="panel"><h3>■ 모임통장 거래내역</h3><div class="tw"><table id="grpTxTable"></table></div></div>
 </section>
 
@@ -684,12 +687,27 @@ function renderAcc(){
   const insts=[...new Set(D.accounts.map(a=>a.inst||'(기관 없음)'))].sort();
   $('#accMatrix').innerHTML=`<thead><tr><th>명의</th>${insts.map(i=>`<th>${esc(i)}</th>`).join('')}<th class="r">합계</th></tr></thead><tbody>`+
     (D.accounts.length?D.owners.map(o=>{const mine=D.accounts.filter(a=>a.owner===o);return`<tr><td><b>${ownerDot(o)}</b></td>${insts.map(i=>{const xs=mine.filter(a=>(a.inst||'(기관 없음)')===i);return`<td>${xs.map(a=>`<span class="tag ${/카드/.test(a.type)?'t-orange':'t-blue'}" style="margin:1px">${esc(a.type)}${a.last4?' '+esc(a.last4):''}</span>`).join(' ')||'<span style="color:#ccc">-</span>'}</td>`}).join('')}<td class="r">${mine.length}개</td></tr>`}).join(''):'<tr><td class="empty">통장·카드를 먼저 등록하세요.</td></tr>')+'</tbody>';
-  let h=`<thead><tr><th>명의</th><th>이름</th><th>기관</th><th>번호</th><th>종류</th><th>결제 통장</th><th class="r">결제일</th><th class="r">예상 결제액</th><th class="r">자동이체</th><th class="r">거래 건수</th><th>메모</th><th></th></tr></thead><tbody>`;
-  for(const o of D.owners){const mine=sortedAcc().filter(a=>a.owner===o);if(!mine.length)continue;
-    h+=mine.map(a=>`<tr><td>${ownerDot(a.owner)}</td><td><b>${esc(a.name)}</b></td><td>${esc(a.inst)}</td><td style="white-space:nowrap">${accNoCell(a)}</td><td><span class="tag ${/카드/.test(a.type)?'t-orange':'t-blue'}">${esc(a.type)}</span></td><td style="font-size:13.5px">${/카드/.test(a.type)?(a.payAcc&&accName(a.payAcc)!=='-'?esc(accName(a.payAcc)):`<a class="link" href="#" onclick="editItem('acc','${a.id}');return false" style="color:var(--orange)">연결하기 ›</a>`):''}</td><td class="r">${a.payDay?a.payDay+'일':'-'}</td><td class="r">${a.cardEst?won(a.cardEst):'-'}</td><td class="r">${D.recurring.filter(r=>r.accountId===a.id).length}</td><td class="r">${D.tx.filter(t=>t.accountId===a.id).length}</td><td style="color:var(--muted)">${esc(a.memo)}${(D.links||[]).filter(l=>l.accountId===a.id).map(l=>` <a class="link" href="${esc(l.url)}" target="_blank" rel="noopener">🔗${esc(l.name)}</a>`).join('')}</td>${actBtns('acc',a.id)}</tr>`).join('');
-    h+=`<tr class="total"><td colspan="7">${esc(o)} · 통장 ${mine.filter(a=>!/카드/.test(a.type)).length}개, 카드 ${mine.filter(a=>/카드/.test(a.type)).length}개</td><td class="r">${won(mine.reduce((s,a)=>s+(a.cardEst||0),0))}</td><td colspan="4"></td></tr>`;}
-  if(!D.accounts.length)h+='<tr><td colspan="12" class="empty">통장·카드를 먼저 등록하세요. 같은 카드사라도 신랑·나 카드를 따로 등록하고 끝 4자리를 넣어 주세요.</td></tr>';
-  $('#accTable').innerHTML=h+'</tbody>';
+  const isCard=a=>/카드/.test(a.type),txN=a=>D.tx.filter(t=>t.accountId===a.id).length;
+  const memoTd=a=>`<td style="color:var(--muted)">${esc(a.memo)}${(D.links||[]).filter(l=>l.accountId===a.id).map(l=>` <a class="link" href="${esc(l.url)}" target="_blank" rel="noopener">🔗${esc(l.name)}</a>`).join('')}</td>`;
+  const payTd=a=>`<td style="font-size:13.5px">${a.payAcc&&accName(a.payAcc)!=='-'?esc(accName(a.payAcc)):`<a class="link" href="#" onclick="editItem('acc','${a.id}');return false" style="color:var(--orange)">연결하기 ›</a>`}</td>`;
+  const typeTd=a=>`<td><span class="tag ${isCard(a)?'t-orange':'t-blue'}">${esc(a.type)}</span></td>`;
+  const sec=(L,head,row,sub,cols,empty)=>{let h=`<thead><tr>${head}</tr></thead><tbody>`;let any=0;
+    for(const o of D.owners){const mine=L.filter(a=>a.owner===o);if(!mine.length)continue;any=1;
+      h+=`<tr class="pgrp"><td colspan="${cols}"><b>${ownerDot(o)}</b> · ${mine.length}개</td></tr>`+mine.map(row).join('')+(sub?sub(o,mine):'')}
+    const rest=L.filter(a=>!D.owners.includes(a.owner));if(rest.length){any=1;h+=`<tr class="pgrp"><td colspan="${cols}"><b>명의 없음</b></td></tr>`+rest.map(row).join('')}
+    return h+(any?'':`<tr><td colspan="${cols}" class="empty">${empty}</td></tr>`)+'</tbody>'};
+  const all=sortedAcc(),grpCardIds=new Set(all.filter(a=>isCard(a)&&isGrpBase(a.payAcc)).map(a=>a.id));
+  const banks=all.filter(a=>!isCard(a)&&a.type!=='모임통장'&&!isGrpBase(a.id)),cardsL=all.filter(a=>isCard(a)&&!grpCardIds.has(a.id));
+  $('#accTable').innerHTML=sec(banks,'<th>명의</th><th>이름</th><th>기관</th><th>번호</th><th>종류</th><th class="r">자동이체</th><th class="r">거래 건수</th><th>메모</th><th></th>',
+    a=>`<tr><td>${ownerDot(a.owner)}</td><td><b>${esc(a.name)}</b></td><td>${esc(a.inst)}</td><td style="white-space:nowrap">${accNoCell(a)}</td>${typeTd(a)}<td class="r">${D.recurring.filter(r=>r.accountId===a.id).length}</td><td class="r">${txN(a)}</td>${memoTd(a)}${actBtns('acc',a.id)}</tr>`,null,9,'등록된 통장이 없습니다.');
+  $('#accCardTable').innerHTML=sec(cardsL,'<th>명의</th><th>이름</th><th>카드사</th><th>끝 4자리</th><th>종류</th><th>결제 통장</th><th class="r">결제일</th><th class="r">예상 결제액</th><th class="r">거래 건수</th><th>메모</th><th></th>',
+    a=>`<tr><td>${ownerDot(a.owner)}</td><td><b>${esc(a.name)}</b></td><td>${esc(a.inst)}</td><td>${a.last4?'****'+esc(a.last4):'-'}</td>${typeTd(a)}${payTd(a)}<td class="r">${a.payDay?a.payDay+'일':'-'}</td><td class="r">${a.cardEst?won(a.cardEst):'-'}</td><td class="r">${txN(a)}</td>${memoTd(a)}${actBtns('acc',a.id)}</tr>`,
+    (o,m)=>`<tr class="total"><td colspan="7">${esc(o)} 카드 ${m.length}장 · 신용 ${m.filter(a=>a.type==='신용카드').length} · 체크 ${m.filter(a=>a.type==='체크카드').length}</td><td class="r">${won(m.reduce((s,a)=>s+(a.cardEst||0),0))}</td><td colspan="3"></td></tr>`,11,'등록된 카드가 없습니다.');
+  const gAcc=all.filter(a=>!isCard(a)&&(a.type==='모임통장'||isGrpBase(a.id)));let gh='<thead><tr><th>모임</th><th>이름</th><th>기관</th><th>번호</th><th>종류</th><th>명의</th><th class="r">거래 건수</th><th>메모</th><th></th></tr></thead><tbody>';
+  gAcc.forEach(a=>{const gs=D.groups.filter(g=>g.accountId===a.id).map(g=>g.name).join(', ');
+    gh+=`<tr><td><b>${esc(gs||'(모임 연결 안 됨)')}</b></td><td><b>${esc(a.name)}</b></td><td>${esc(a.inst)}</td><td style="white-space:nowrap">${accNoCell(a)}</td>${typeTd(a)}<td>${ownerDot(a.owner)}</td><td class="r">${txN(a)}</td>${memoTd(a)}${actBtns('acc',a.id)}</tr>`;
+    all.filter(c=>grpCardIds.has(c.id)&&c.payAcc===a.id).forEach(c=>{gh+=`<tr><td style="padding-left:22px;color:var(--muted)">└ 모임 카드</td><td><b>${esc(c.name)}</b></td><td>${esc(c.inst)}</td><td>${c.last4?'****'+esc(c.last4):'-'}</td>${typeTd(c)}<td>${ownerDot(c.owner)}</td><td class="r">${txN(c)}</td>${memoTd(c)}${actBtns('acc',c.id)}</tr>`})});
+  $('#accGrpTable').innerHTML=gh+(gAcc.length?'':'<tr><td colspan="9" class="empty">모임통장이 없습니다.</td></tr>')+'</tbody>';
 }
 
 /* ============ 자동이체 ============ */
@@ -1165,7 +1183,9 @@ document.addEventListener('visibilitychange',async()=>{ // 다른 사람이 고�
 /* ============ 공통: 분석 제외 (내 계좌 이체·외부 모임) ============ */
 const XFER='내 계좌 이체';
 // 모임통장은 따로 관리: 거래내역·분석·계획 대비 실적에 넣지 않고 [모임통장] 화면에서만 봄
-const isGrpAcc=id=>!!id&&(D.groups.some(g=>g.accountId===id)||(D.accounts.find(a=>a.id===id)||{}).type==='모임통장');
+const isGrpBase=id=>!!id&&(D.groups.some(g=>g.accountId===id)||(D.accounts.find(a=>a.id===id)||{}).type==='모임통장');
+const isGrpAcc=id=>{if(!id)return false;if(isGrpBase(id))return true;const a=D.accounts.find(x=>x.id===id);return!!(a&&/카드/.test(a.type)&&isGrpBase(a.payAcc))};
+const grpCards=g=>D.accounts.filter(a=>/카드/.test(a.type)&&a.payAcc&&a.payAcc===g.accountId);
 const isExtAcc=isGrpAcc;
 const excluded=t=>D.excludeCats.includes(t.category)||isExtAcc(t.accountId)||t.cashDup;
 function linkTransfers(){ // 같은 날(±1일)·같은 금액으로 내 계좌끼리 나가고 들어온 돈 = 내 계좌 이체
@@ -1634,6 +1654,8 @@ function renderGrp(){
   {const s=$('#grpYear'),v=s.value;s.innerHTML=ys.map(y=>`<option>${y}</option>`).join('');s.value=ys.includes(v)?v:ys[0]}
   const y=$('#grpYear').value,now=new Date(),lastM=+y<now.getFullYear()?12:+y>now.getFullYear()?0:now.getMonth()+1;
   $('#grpActs').innerHTML=`<button class="btn sm" onclick="grpEdit('${g.id}')">수정</button> <button class="btn sm red" onclick="grpDel('${g.id}')">삭제</button> <span class="tag ${g.external?'t-orange':'t-green'}" style="cursor:pointer" title="눌러서 바꾸기" onclick="grpToggleExt('${g.id}')">${g.external?'바깥 모임':'가족 모임'} ⇄ <span class="hint">모임통장 거래는 거래내역·분석에 넣지 않고 여기서만 봐요</span></span> <button class="btn sm teal" onclick="grpMoveOpen('${g.id}')">🔀 섞인 거래 다른 통장으로 옮기기</button>${(()=>{const sh=D.groups.filter(x=>x.id!==g.id&&x.accountId&&x.accountId===g.accountId);return sh.length?` <span class="tag t-red">⚠ '${esc(sh.map(x=>x.name).join(', '))}' 모임과 같은 통장에 연결돼 있어요. [수정]에서 연결 통장을 바꿔 주세요</span>`:''})()}`;
+  {const cs=grpCards(g),ids=new Set(cs.map(c=>c.id)),ct=D.tx.filter(t=>ids.has(t.accountId)&&t.date.startsWith(y)).sort((a,b)=>b.date.localeCompare(a.date));$('#grpCardBox').style.display=cs.length?'':'none';
+   $('#grpCardTable').innerHTML=cs.length?`<thead><tr><th>날짜</th><th>카드</th><th>내용</th><th class="r">금액</th></tr></thead><tbody>`+ct.map(t=>`<tr><td>${t.date}</td><td>${esc(accName(t.accountId))}</td><td>${esc(t.desc)}</td><td class="r">${t.type==='지출'?won(t.amount):'-'+won(t.amount)}</td></tr>`).join('')+`<tr class="total"><td colspan="3">${y}년 합계 (${ct.length}건)</td><td class="r">${won(ct.reduce((s,t)=>s+(t.type==='지출'?t.amount:-t.amount),0))}</td></tr></tbody>`:''}
   const after=t=>grpAfter(g,t),bal=g.startBal+all.filter(after).reduce((s,t)=>s+(t.type==='수입'?t.amount:-t.amount),0);
   const yt=all.filter(t=>t.date.startsWith(y)),inY=yt.filter(t=>t.type==='수입').reduce((s,t)=>s+t.amount,0),outY=yt.filter(t=>t.type==='지출').reduce((s,t)=>s+t.amount,0);
   const startM=g.startDate&&g.startDate.startsWith(y)?+g.startDate.slice(5,7):1;
