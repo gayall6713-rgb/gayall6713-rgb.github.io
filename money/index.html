@@ -1521,7 +1521,7 @@ function renderGrpReport(g,all){
   const matched=new Set();ins.forEach(t=>{if(g.members.some(mem=>payerHit(mem,t.desc)))matched.add(t.id)});
   const isOther=t=>t.category==='잡이익'||(g.others||[]).includes(nsp(t.desc));
   const others=ins.filter(t=>!matched.has(t.id)&&isOther(t)),unknown=ins.filter(t=>!matched.has(t.id)&&t.desc!=='은행이자'&&t.category!==XFER&&!isOther(t));
-  const balEnd=g.startBal+all.filter(t=>(!g.startDate||t.date>g.startDate)&&ym(t.date)<=T).reduce((s,t)=>s+(t.type==='수입'?t.amount:-t.amount),0);
+  const balEnd=g.startBal+all.filter(t=>grpAfter(g,t)&&ym(t.date)<=T).reduce((s,t)=>s+(t.type==='수입'?t.amount:-t.amount),0);
   const sOther=others.reduce((s,t)=>s+t.amount,0)+ins.filter(t=>t.desc==='은행이자').reduce((s,t)=>s+t.amount,0),sIn=ins.reduce((s,t)=>s+t.amount,0),sOut=outs.reduce((s,t)=>s+t.amount,0),short=rows.reduce((s,r)=>s+r.short,0);
   const outCat={};outs.forEach(t=>{const c=gcatOf(t,g);outCat[c]=(outCat[c]||0)+t.amount});
   grRep={g,F,T,rows,sIn,sOut,balEnd,unknown,short,sOther,outCat};
@@ -1576,7 +1576,9 @@ function grpEdit(id){const g=D.groups.find(x=>x.id===id);gEditing=id;$('#gCats')
   $('#gMembers').value=g.members.map(m=>`${m.name}, ${m.payer}, ${m.fee}`).join('\n');$('#grpForm').scrollIntoView({behavior:'smooth'})}
 function grpDel(id){if(!confirm('이 모임을 지울까요? (통장과 거래내역은 그대로 둡니다)'))return;D.groups=D.groups.filter(g=>g.id!==id);persist();renderAll()}
 function grpToggleExt(id){const g=D.groups.find(x=>x.id===id);g.external=!g.external;persist();renderAll()}
-function grpBal(g){return g.startBal+D.tx.filter(t=>t.accountId===g.accountId&&(!g.startDate||t.date>g.startDate)).reduce((s,t)=>s+(t.type==='수입'?t.amount:-t.amount),0)}
+// 시작 잔액이 0이면 그날 처음 연 통장으로 보고 그날 거래도 넣음
+function grpAfter(g,t){return !g.startDate||t.date>g.startDate||(!g.startBal&&t.date===g.startDate)}
+function grpBal(g){return g.startBal+D.tx.filter(t=>t.accountId===g.accountId&&grpAfter(g,t)).reduce((s,t)=>s+(t.type==='수입'?t.amount:-t.amount),0)}
 function renderGrpList(sel){$('#grpList').innerHTML=D.groups.map(g=>{const a=D.accounts.find(x=>x.id===g.accountId)||{};return`<div class="gcard${g.id===sel?' on':''}" onclick="$('#grpSel').value='${g.id}';renderGrp();$('#grpInfo').scrollIntoView({behavior:'smooth'})">
    <b>${esc(g.name)}</b> <span class="tag ${g.external?'t-orange':'t-green'}">${g.external?'바깥 모임':'가족'}</span>
    <div class="gv">${won(grpBal(g))}원</div><div class="gs">${esc(a.inst||'')} ${a.last4?'****'+esc(a.last4):''} · 회원 ${g.members.length}명 · 월 ${won(g.members.reduce((s,m)=>s+m.fee,0))}원</div></div>`}).join('')+
@@ -1629,7 +1631,7 @@ function renderGrp(){
   {const s=$('#grpYear'),v=s.value;s.innerHTML=ys.map(y=>`<option>${y}</option>`).join('');s.value=ys.includes(v)?v:ys[0]}
   const y=$('#grpYear').value,now=new Date(),lastM=+y<now.getFullYear()?12:+y>now.getFullYear()?0:now.getMonth()+1;
   $('#grpActs').innerHTML=`<button class="btn sm" onclick="grpEdit('${g.id}')">수정</button> <button class="btn sm red" onclick="grpDel('${g.id}')">삭제</button> <span class="tag ${g.external?'t-orange':'t-green'}" style="cursor:pointer" title="눌러서 바꾸기" onclick="grpToggleExt('${g.id}')">${g.external?'바깥 모임 (우리집 지출 분석에서 제외)':'가족 통장 (우리집 지출로 봄)'} ⇄</span> <button class="btn sm teal" onclick="grpMoveOpen('${g.id}')">🔀 섞인 거래 다른 통장으로 옮기기</button>${(()=>{const sh=D.groups.filter(x=>x.id!==g.id&&x.accountId&&x.accountId===g.accountId);return sh.length?` <span class="tag t-red">⚠ '${esc(sh.map(x=>x.name).join(', '))}' 모임과 같은 통장에 연결돼 있어요. [수정]에서 연결 통장을 바꿔 주세요</span>`:''})()}`;
-  const after=t=>!g.startDate||t.date>g.startDate,bal=g.startBal+all.filter(after).reduce((s,t)=>s+(t.type==='수입'?t.amount:-t.amount),0);
+  const after=t=>grpAfter(g,t),bal=g.startBal+all.filter(after).reduce((s,t)=>s+(t.type==='수입'?t.amount:-t.amount),0);
   const yt=all.filter(t=>t.date.startsWith(y)),inY=yt.filter(t=>t.type==='수입').reduce((s,t)=>s+t.amount,0),outY=yt.filter(t=>t.type==='지출').reduce((s,t)=>s+t.amount,0);
   const startM=g.startDate&&g.startDate.startsWith(y)?+g.startDate.slice(5,7):1;
   const paid=(mem,m)=>yt.filter(t=>t.type==='수입'&&+t.date.slice(5,7)===m+1&&payerHit(mem,t.desc)).reduce((s,t)=>s+t.amount,0);
