@@ -290,6 +290,9 @@ tr.pgrp td{background:#e8eef7!important;font-weight:800;color:var(--navy);font-s
       <label class="grow2">메모<input id="mfMemo" placeholder="예: 12월 난방 시작"></label>
     </div>
     <div class="tw"><table id="mfForm"></table></div>
+    <div class="qrow" style="margin-top:8px"><b style="align-self:center">계량기 지침</b><span id="mfMeters" style="display:flex;gap:10px;flex-wrap:wrap"></span></div>
+    <div class="qrow"><label>감면 내역<input id="mfDiscN" placeholder="예: 세대수도할인" style="width:160px"></label><label>감면 금액<input type="number" id="mfDiscA" style="width:120px"></label><label>납부 기한<input type="date" id="mfDue"></label>
+      <button class="btn teal" style="align-self:flex-end" onclick="mfPasteOpen()">📋 고지서 글 붙여넣기</button></div>
     <div class="qrow" style="margin-top:8px"><button class="btn pri" onclick="mfSave()">저장</button> <button class="btn" onclick="mfAddItem()">➕ 항목 추가</button> <button class="btn" onclick="mfCopyPrev()">지난달 항목 불러오기</button> <button class="btn red" onclick="mfDel()">이 달 지우기</button>
       <span class="hint">금액과 사용량(kWh, ㎥ 등)을 고지서대로 적으세요. 빈 칸은 저장하지 않아요.</span></div>
   </div>
@@ -1718,20 +1721,37 @@ function renderGrp(){
 }
 
 /* ============ 아파트 관리비 ============ */
-const MF_ITEMS=[['일반관리비',''],['청소비',''],['경비비',''],['소독비',''],['승강기유지비',''],['수선유지비',''],['장기수선충당금',''],['세대 전기료','kWh'],['공동 전기료',''],['세대 수도료','㎥'],['공동 수도료',''],['급탕비(온수)','㎥'],['난방비','Gcal'],['가스비','㎥'],['TV수신료',''],['생활폐기물',''],['기타','']];
-const MF_USE=['세대 전기료','세대 수도료','급탕비(온수)','난방비','가스비'];
+const MF_ITEMS=[['일반관리비',''],['청소비',''],['소독비',''],['승강기유지비',''],['수선유지비',''],['장기수선충당금',''],['경비비',''],['화재보험료',''],['위탁수수료',''],['선관위운영비',''],['대표회의운영비',''],['세대전기료','kWh'],['공동전기료',''],['승강기전기',''],['TV수신료',''],['세대수도료','㎥'],['급탕비(온수)','㎥'],['난방비','Gcal'],['가스비','㎥'],['문화운동시설관리',''],['관리비차감',''],['주차비',''],['세대전기료2',''],['기타','']];
+const MF_USE=['세대전기료','세대수도료','급탕비(온수)','난방비','가스비'];
+const MF_METER=[['전기','세대전기료'],['수도','세대수도료'],['온수','급탕비(온수)'],['난방','난방비'],['가스','가스비']];
 let chMfC=null,mfExtra=[];
 function mfData(){D.mfee=D.mfee||{months:{}};D.mfee.months=D.mfee.months||{};return D.mfee}
 function mfItemNames(){const set=new Set(MF_ITEMS.map(x=>x[0]));Object.values(mfData().months).forEach(m=>Object.keys(m.items||{}).forEach(k=>set.add(k)));mfExtra.forEach(k=>set.add(k));return[...set]}
 const mfUnit=n=>(MF_ITEMS.find(x=>x[0]===n)||[])[1]||(Object.values(mfData().months).map(m=>(m.items||{})[n]).find(i=>i&&i.unit)||{}).unit||'';
 const mfTot=m=>m?(m.total||Object.values(m.items||{}).reduce((s,i)=>s+(i.amt||0),0)):0;
 const mfPrevM=k=>{const[y,mm]=k.split('-').map(Number),d=new Date(y,mm-2,1);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')};
-function mfLoad(){const k=$('#mfMonth').value;if(!k)return;const m=mfData().months[k]||{};$('#mfTotal').value=m.total||'';$('#mfMemo').value=m.memo||'';if(m.cardId)$('#mfCard').value=m.cardId;else if(D.mfee.cardId)$('#mfCard').value=D.mfee.cardId;mfForm(m.items||{})}
+function mfMeters(mt){$('#mfMeters').innerHTML=MF_METER.map(([n])=>{const v=(mt||{})[n]||{};return`<label style="font-size:13px">${n} 전월<input type="number" class="mfMp" data-n="${n}" style="width:90px" value="${v.prev??''}"></label><label style="font-size:13px">당월<input type="number" class="mfMc" data-n="${n}" style="width:90px" value="${v.cur??''}"></label>`}).join('')}
+function mfLoad(){const k=$('#mfMonth').value;if(!k)return;const m=mfData().months[k]||{};mfMeters(m.meter);$('#mfDiscN').value=(m.disc||{}).name||'';$('#mfDiscA').value=(m.disc||{}).amt||'';$('#mfDue').value=m.due||'';$('#mfTotal').value=m.total||'';$('#mfMemo').value=m.memo||'';if(m.cardId)$('#mfCard').value=m.cardId;else if(D.mfee.cardId)$('#mfCard').value=D.mfee.cardId;mfForm(m.items||{})}
 function mfForm(items){$('#mfForm').innerHTML='<thead><tr><th>항목</th><th class="r">금액 (원)</th><th class="r">사용량</th><th>단위</th></tr></thead><tbody>'+mfItemNames().map(n=>{const i=items[n]||{};
   return`<tr data-n="${esc(n)}"><td>${esc(n)}</td><td class="r"><input type="number" class="mfA" style="width:130px;text-align:right" value="${i.amt??''}"></td><td class="r"><input type="number" step="any" class="mfU" style="width:100px;text-align:right" value="${i.use??''}"></td><td><input class="mfN" style="width:70px" value="${esc(i.unit||mfUnit(n))}"></td></tr>`}).join('')+'</tbody>'}
 function mfRead(){const items={};$$('#mfForm tbody tr').forEach(tr=>{const a=tr.querySelector('.mfA').value,u=tr.querySelector('.mfU').value,un=tr.querySelector('.mfN').value.trim();if(a===''&&u==='')return;items[tr.dataset.n]={...(a!==''?{amt:+a}:{}),...(u!==''?{use:+u}:{}),...(un?{unit:un}:{})}});return items}
 function mfSave(){const k=$('#mfMonth').value;if(!k){alert('부과 월을 골라 주세요');return}const items=mfRead();if(!Object.keys(items).length&&!$('#mfTotal').value){alert('금액을 하나 이상 넣어 주세요');return}
-  const cardId=$('#mfCard').value;mfData().months[k]={items,total:+$('#mfTotal').value||0,memo:$('#mfMemo').value.trim(),cardId};if(cardId)D.mfee.cardId=cardId;persist();renderMf();toast(k+' 관리비를 저장했습니다')}
+  const cardId=$('#mfCard').value;const meter={};$$('.mfMp').forEach(e=>{const n=e.dataset.n,c=$(`.mfMc[data-n="${n}"]`).value;if(e.value!==''||c!=='')meter[n]={...(e.value!==''?{prev:+e.value}:{}),...(c!==''?{cur:+c}:{})}});
+  MF_METER.forEach(([n,it])=>{const v=meter[n];if(v&&v.prev!=null&&v.cur!=null&&items[it]&&items[it].use==null)items[it].use=Math.round((v.cur-v.prev)*100)/100});
+  const dn=$('#mfDiscN').value.trim(),da=+$('#mfDiscA').value||0;
+  mfData().months[k]={items,total:+$('#mfTotal').value||0,memo:$('#mfMemo').value.trim(),cardId,...(Object.keys(meter).length?{meter}:{}),...(dn||da?{disc:{name:dn,amt:da}}:{}),...($('#mfDue').value?{due:$('#mfDue').value}:{})};if(cardId)D.mfee.cardId=cardId;persist();renderMf();toast(k+' 관리비를 저장했습니다')}
+function mfPasteOpen(){openModal(`<div class="mhead"><h2>📋 고지서 글 붙여넣기</h2><button class="x" onclick="closeModal()">✕</button></div><div class="mbody"><p class="hint" style="margin-top:0">아파트아이 앱 등에서 관리비 내역을 복사해 붙여 넣으세요. <b>항목 이름과 금액</b>이 있는 줄을 찾아 칸을 채워요. (예: 일반관리비 80,870 / 세대전기료 692kWh 179,230)</p><textarea id="mfPaste" rows="10" style="width:100%;font-family:inherit"></textarea><div id="mfPasteMsg" class="hint"></div></div><div class="mfoot"><button class="btn" onclick="closeModal()">닫기</button><button class="btn pri" onclick="mfPasteGo()">칸 채우기</button></div>`,true)}
+function mfParse(txt){const N=x=>String(x).replace(/[\s()·.]/g,''),names=mfItemNames().sort((a,b)=>N(b).length-N(a).length),out={};let total=0;
+  const T=String(txt).replace(/,(?=\d{3})/g,'');
+  for(const nm of names){for(const k of [N(nm),N(nm).length>5?N(nm).slice(0,-1):null].filter(Boolean)){if(out[nm])break;let re=new RegExp(k.split('').map(c=>c.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')).join('\\s*')+(nm==='세대전기료'?'(?!2)':'')+'\\s*(?:(\\d+(?:\\.\\d+)?)\\s*(kWh|㎥|m3|Gcal|MWh))?\\s*(-?\\d+)','i');
+    const m=T.match(re);if(m){out[nm]={amt:+m[3],...(m[1]?{use:+m[1],unit:m[2]==='m3'?'㎥':m[2]}:{})}}}}
+  const tm=T.match(/(당월부과액|납기내금액|납기내|합계)\s*:?\s*(\d{4,})/);if(tm)total=+tm[2];return{items:out,total}}
+function mfPasteGo(){const R=mfParse($('#mfPaste').value),n=Object.keys(R.items).length;if(!n){$('#mfPasteMsg').innerHTML='<span style="color:var(--red)">항목을 찾지 못했어요</span>';return}
+  const cur=mfRead();Object.assign(cur,R.items);mfForm(cur);if(R.total)$('#mfTotal').value=R.total;closeModal();const sum=Object.values(R.items).reduce((a,b)=>a+(b.amt||0),0);toast(`${n}개 항목을 채웠어요 (항목 합 ${won(sum)}원${R.total?', 고지서 합계 '+won(R.total)+'원':''}). 확인하고 저장하세요`)}
+// 링크로 한 달 치 미리 채우기: #addmfee=<base64 JSON {month,items,total,meter,disc,due,memo}>
+function mfFromHash(){const m=location.hash.match(/^#addmfee=(.+)$/);if(!m)return;try{const o=JSON.parse(decodeURIComponent(escape(atob(decodeURIComponent(m[1])))));history.replaceState(null,'',location.pathname);(o.more||[]).forEach(x=>{if(!mfData().months[x.month]){D.mfee.months[x.month]={items:x.items||{},total:x.total||0,memo:x.memo||'고지서의 지난 달 비교표에서 가져온 합계'}}});if((o.more||[]).length)persist();go('mf');
+  setTimeout(()=>{$('#mfMonth').value=o.month;mfLoad();const cur=mfRead();Object.assign(cur,o.items||{});mfForm(cur);if(o.total)$('#mfTotal').value=o.total;if(o.memo)$('#mfMemo').value=o.memo;if(o.due)$('#mfDue').value=o.due;if(o.disc){$('#mfDiscN').value=o.disc.name||'';$('#mfDiscA').value=o.disc.amt||''}
+    if(o.meter)mfMeters(o.meter);toast(o.month+' 관리비를 채워 놓았어요. 확인하고 [저장]을 눌러 주세요')},300)}catch(e){}}
 function mfDel(){const k=$('#mfMonth').value;if(!mfData().months[k])return;if(!confirm(k+' 관리비 기록을 지울까요?'))return;delete D.mfee.months[k];persist();mfLoad();renderMf()}
 function mfAddItem(){const n=(prompt('추가할 항목 이름 (예: 주차비, 커뮤니티 이용료)')||'').trim();if(!n)return;const cur=mfRead();mfExtra.push(n);mfForm(cur)}
 function mfCopyPrev(){const k=$('#mfMonth').value;const ks=Object.keys(mfData().months).filter(x=>x<k).sort();if(!ks.length){alert('이전 달 기록이 없어요');return}const p=D.mfee.months[ks[ks.length-1]];const it={};Object.entries(p.items||{}).forEach(([n,i])=>it[n]={amt:i.amt,unit:i.unit});mfForm(it);toast(ks[ks.length-1]+' 금액을 불러왔어요. 사용량은 새로 넣어 주세요')}
@@ -1757,7 +1777,7 @@ function renderMf(){if(!$('#t-mf'))return;const cs=$('#mfCard'),cv=cs.value;cs.i
   $('#mfUseTable').innerHTML=un.length?`<thead><tr><th>항목</th><th>단위</th>${MON.map(m=>`<th class="r">${m+1}월</th>`).join('')}<th class="r">작년 월평균</th></tr></thead><tbody>`+un.map(nm=>{const v=mk.map(k=>((M[k]||{}).items||{})[nm]?.use);const pv=MON.map(m=>((M[py+'-'+String(m+1).padStart(2,'0')]||{}).items||{})[nm]?.use).filter(x=>x!=null);
     return`<tr><td>${esc(nm)}</td><td>${esc(mfUnit(nm))}</td>${v.map((x,i)=>{const p=((M[py+'-'+String(i+1).padStart(2,'0')]||{}).items||{})[nm]?.use;return`<td class="r" title="${p!=null?'작년 '+p:''}">${x!=null?x.toLocaleString('ko-KR'):'-'}${x!=null&&p!=null?`<div style="font-size:11.5px;color:${x>p?'var(--red)':'var(--green)'}">${x>p?'▲':'▼'}${Math.abs(Math.round((x-p)*10)/10).toLocaleString('ko-KR')}</div>`:''}</td>`}).join('')}<td class="r" style="color:var(--muted)">${pv.length?(Math.round(pv.reduce((a,b)=>a+b,0)/pv.length*10)/10).toLocaleString('ko-KR'):'-'}</td></tr>`}).join('')+'</tbody>':'<tbody><tr><td class="empty">사용량을 넣으면 여기서 달마다 비교해요 (작년 같은 달보다 많으면 빨간색).</td></tr></tbody>';
   if(window.Chart&&$('#t-mf').classList.contains('on')){if(chMfC)chMfC.destroy();const L=ks.slice(-24);
-    chMfC=new Chart($('#chMf'),{type:'bar',data:{labels:L.map(k=>k.slice(2).replace('-','.')),datasets:[{type:'bar',label:'관리비 합계',data:L.map(k=>mfTot(M[k])),backgroundColor:'#3d5a80',borderRadius:4,yAxisID:'y'},{type:'line',label:'세대 전기 (kWh)',data:L.map(k=>(M[k].items||{})['세대 전기료']?.use??null),borderColor:'#e07a5f',backgroundColor:'#e07a5f',yAxisID:'y2',spanGaps:true}]},
+    chMfC=new Chart($('#chMf'),{type:'bar',data:{labels:L.map(k=>k.slice(2).replace('-','.')),datasets:[{type:'bar',label:'관리비 합계',data:L.map(k=>mfTot(M[k])),backgroundColor:'#3d5a80',borderRadius:4,yAxisID:'y'},{type:'line',label:'세대 전기 (kWh)',data:L.map(k=>(M[k].items||{})['세대전기료']?.use??null),borderColor:'#e07a5f',backgroundColor:'#e07a5f',yAxisID:'y2',spanGaps:true}]},
       options:{maintainAspectRatio:false,interaction:{mode:'index',intersect:false},scales:{y:{ticks:{callback:v=>won(v)}},y2:{position:'right',grid:{display:false}}}}})}}
 /* ============ 자산 현황 ============ */
 let chA;
@@ -2120,7 +2140,7 @@ function secFilter(sec){const k=sec.id.slice(2),inp=$('#q-'+k);if(!inp)return;co
       if(!W.length){r.style.display='';return}tot++;const ok=hit(secRowText(r));r.style.display=ok?'':'none';if(ok)n++})});
   sec.querySelectorAll('.cit,.gcard,a.ltile').forEach(e=>{if(!W.length){e.classList.remove('qdim');return}tot++;const ok=hit(secRowText(e));e.classList.toggle('qdim',!ok);if(ok)n++});
   $('#qn-'+k).textContent=W.length?(n?`${tot}개 중 ${n}개`:'찾는 내용이 없어요'):''}
-addExportBars();addSearchBars();renderAll();cloudStart();accBulkFromHash();
+addExportBars();addSearchBars();renderAll();cloudStart();accBulkFromHash();mfFromHash();
 </script>
 </body>
 </html>
