@@ -303,8 +303,12 @@ tr.pgrp td{background:#e8eef7!important;font-weight:800;color:var(--navy);font-s
     <button class="btn red" onclick="planDelete()">이 연도 플랜 삭제</button>
   </div>
   <div class="cards" id="planKpis"></div>
+  <div class="vtabs noexp" id="planTabs" style="grid-template-columns:repeat(4,1fr)"><button data-v="sum" onclick="planView('sum')">📊 한눈에 보기</button><button data-v="mon" onclick="planView('mon')">📅 월별 흐름</button><button data-v="acc" onclick="planView('acc')">🏦 통장별 출금</button><button data-v="edit" onclick="planView('edit')">✏️ 상세 항목 (고치기)</button></div>
+  <div id="planViewBox"></div>
+  <div id="planEditBox">
   <p class="hint">금액 칸은 바로 고칠 수 있습니다. <b>매칭 단어</b>는 거래내역 내용에 들어가는 글자(예: 삼성화재, 관리비)입니다. 비워 두면 항목 이름·거래처로 찾습니다. 같은 단어가 여러 계정에 있으면 <b>계정</b>을 정해 주세요.</p>
   <div class="tw" style="max-height:640px"><table id="planTable" class="plan"></table></div>
+  </div>
 </section>
 
 <!-- ===== 계획 대비 실적 ===== -->
@@ -1121,7 +1125,7 @@ function planItemsSorted(P){return[...P.items].sort((a,b)=>(a.type===b.type?0:a.
 function renderPlan(){
   const s=$('#planYear'),v=s.value;s.innerHTML=planYearList().map(y=>`<option value="${y}">${y}년${D.plans[y]?'':' (없음)'}</option>`).join('');s.value=v||defaultPlanYear();
   const y=s.value,P=D.plans[y];
-  if(!P){$('#planKpis').innerHTML='';$('#planTable').innerHTML=`<tr><td class="empty">${y}년 플랜이 아직 없습니다. [➕ 새 연도 플랜 만들기]를 누르거나 엑셀에서 가져오세요.</td></tr>`;return}
+  if(!P){$('#planKpis').innerHTML='';$('#planTable').innerHTML=`<tr><td class="empty">${y}년 플랜이 아직 없습니다. [➕ 새 연도 플랜 만들기]를 누르거나 엑셀에서 가져오세요.</td></tr>`;$('#planEditBox').style.display='';$('#planViewBox').innerHTML='';$$('#planTabs button').forEach(b=>b.classList.remove('on'));return}
   planKpis(P);
   const accOpts=id=>'<option value="">(전체)</option>'+sortedAcc().map(a=>`<option value="${a.id}"${a.id===id?' selected':''}>${accLabel(a)}</option>`).join('');
   const ownOpts=o=>D.owners.map(x=>`<option${x===o?' selected':''}>${esc(x)}</option>`).join('');
@@ -1145,8 +1149,45 @@ function renderPlan(){
     const rows=all;
     h+=`<tr class="total"><td colspan="8">${type} 합계 (${rows.length}개 항목)</td>${MON.map(m=>`<td class="r" id="ps-${type}-${m}"></td>`).join('')}<td class="r" id="ps-${type}-y"></td><td></td></tr>`;}
   h+=`<tr class="total"><td colspan="8">수입 − 지출 (남는 돈)</td>${MON.map(m=>`<td class="r" id="ps-net-${m}"></td>`).join('')}<td class="r" id="ps-net-y"></td><td></td></tr>`;
-  $('#planTable').innerHTML=h+'</tbody>';planTotals(P);
+  $('#planTable').innerHTML=h+'</tbody>';planTotals(P);planView();
 }
+/* 자금 플랜: 엑셀처럼 보는 화면 */
+function planView(v){if(v)localStorage.setItem('hh_planView',v);v=localStorage.getItem('hh_planView')||'sum';
+  $$('#planTabs button').forEach(b=>b.classList.toggle('on',b.dataset.v===v));
+  $('#planEditBox').style.display=v==='edit'?'':'none';const box=$('#planViewBox');box.style.display=v==='edit'?'none':'';
+  const P=curPlan();if(!P||v==='edit'){box.innerHTML='';return}
+  const ex=P.items.filter(i=>i.type==='지출'),inc=P.items.filter(i=>i.type==='수입');
+  const gOf=i=>i.category||'기타',G=[...new Set(ex.map(gOf))].sort((a,b)=>{const ia=PLAN_GRP.indexOf(a),ib=PLAN_GRP.indexOf(b);return(ia<0?99:ia)-(ib<0?99:ib)||a.localeCompare(b)});
+  const mSum=(its,m)=>its.reduce((s,i)=>s+(+i.months[m]||0),0),ySum=its=>its.reduce((s,i)=>s+sum12(i.months),0);
+  const incM=MON.map(m=>mSum(inc,m)),exM=MON.map(m=>mSum(ex,m)),netM=MON.map(m=>incM[m]-exM[m]);
+  const neg=v=>v<0?' style="color:var(--red);font-weight:800;background:#fdecec"':'';
+  const mh=`${MON.map(m=>`<th class="r">${m+1}월</th>`).join('')}`;
+  let h='';
+  if(v==='sum'){const tot=ySum(ex),O=D.owners;
+    h+=`<div class="panel"><h3>■ 어디에 얼마나 쓰나 (묶음별)</h3><div class="tw"><table><thead><tr><th>묶음</th><th class="r">월평균</th><th class="r">연간</th><th style="width:22%">지출 중 비중</th>${O.map(o=>`<th class="r">${esc(o)}</th>`).join('')}<th class="r">항목 수</th></tr></thead><tbody>`;
+    h+=`<tr><td><b>수입</b></td><td class="r">${won(ySum(inc)/12)}</td><td class="r">${won(ySum(inc))}</td><td></td>${O.map(o=>`<td class="r">${won(ySum(inc.filter(i=>i.owner===o)))}</td>`).join('')}<td class="r">${inc.length}</td></tr>`;
+    for(const g of G){const its=ex.filter(i=>gOf(i)===g),y=ySum(its),pc=tot?y/tot:0;
+      h+=`<tr><td><b>${esc(g)}</b></td><td class="r">${won(y/12)}</td><td class="r">${won(y)}</td><td><div style="display:flex;align-items:center;gap:6px"><div class="pbar" style="flex:1"><i style="width:${(pc*100).toFixed(1)}%"></i></div><span style="width:46px;text-align:right">${(pc*100).toFixed(1)}%</span></div></td>${O.map(o=>`<td class="r">${won(ySum(its.filter(i=>i.owner===o)))}</td>`).join('')}<td class="r">${its.length}</td></tr>`}
+    h+=`<tr class="total"><td>지출 합계</td><td class="r">${won(tot/12)}</td><td class="r">${won(tot)}</td><td>100%</td>${O.map(o=>`<td class="r">${won(ySum(ex.filter(i=>i.owner===o)))}</td>`).join('')}<td class="r">${ex.length}</td></tr></tbody></table></div></div>`;
+    h+=`<div class="panel"><h3>■ 달마다 남는 돈</h3><div class="tw"><table><thead><tr><th></th>${mh}<th class="r">연간</th></tr></thead><tbody>
+      <tr><td><b>수입</b></td>${incM.map(x=>`<td class="r">${won(x)}</td>`).join('')}<td class="r">${won(ySum(inc))}</td></tr>
+      <tr><td><b>지출</b></td>${exM.map(x=>`<td class="r">${won(x)}</td>`).join('')}<td class="r">${won(tot)}</td></tr>
+      <tr class="total"><td>남는 돈</td>${netM.map(x=>`<td class="r"${neg(x)}>${won(x)}</td>`).join('')}<td class="r"${neg(ySum(inc)-tot)}>${won(ySum(inc)-tot)}</td></tr></tbody></table></div>
+      <p class="hint">빨간 칸은 수입보다 지출이 많은 달이에요. 금액을 고치려면 [✏️ 상세 항목 (고치기)]를 누르세요.</p></div>`}
+  if(v==='mon'){let cum=0;
+    h+=`<div class="panel"><h3>■ 묶음별 월 합계</h3><div class="tw"><table><thead><tr><th>구분</th>${mh}<th class="r">연간</th><th class="r">월평균</th></tr></thead><tbody>`;
+    const row=(lab,its)=>`<tr><td><b>${esc(lab)}</b></td>${MON.map(m=>`<td class="r">${won(mSum(its,m))}</td>`).join('')}<td class="r"><b>${won(ySum(its))}</b></td><td class="r">${won(ySum(its)/12)}</td></tr>`;
+    h+=row('수입',inc)+G.map(g=>row(g,ex.filter(i=>gOf(i)===g))).join('');
+    h+=`<tr class="total"><td>지출 합계</td>${exM.map(x=>`<td class="r">${won(x)}</td>`).join('')}<td class="r">${won(ySum(ex))}</td><td class="r">${won(ySum(ex)/12)}</td></tr>`;
+    h+=`<tr class="total"><td>차액 (수입−지출)</td>${netM.map(x=>`<td class="r"${neg(x)}>${won(x)}</td>`).join('')}<td class="r">${won(ySum(inc)-ySum(ex))}</td><td class="r">${won((ySum(inc)-ySum(ex))/12)}</td></tr>`;
+    h+=`<tr class="total"><td>누적 차액</td>${netM.map(x=>{cum+=x;return`<td class="r"${neg(cum)}>${won(cum)}</td>`}).join('')}<td></td><td></td></tr></tbody></table></div></div>`}
+  if(v==='acc'){const lab=i=>i.accountId&&accName(i.accountId)!=='-'?accName(i.accountId):'(통장 미기재)';
+    const A=[...new Set(ex.map(lab))].sort((a,b)=>(a[0]==='('?1:0)-(b[0]==='('?1:0)||a.localeCompare(b));
+    h+=`<div class="panel"><h3>■ 통장·카드별 달마다 빠져나가는 돈</h3><p class="hint">각 통장에 달마다 얼마를 넣어 두어야 하는지 보는 표예요.</p><div class="tw"><table><thead><tr><th>출금 통장</th>${mh}<th class="r">연간</th><th>마지막 이체일</th></tr></thead><tbody>`;
+    for(const a of A){const its=ex.filter(i=>lab(i)===a),ld=Math.max(0,...its.map(i=>+i.day||0));
+      h+=`<tr><td style="min-width:230px;max-width:300px;white-space:normal"><b>${esc(a)}</b><div style="font-size:12px;color:var(--muted);line-height:1.35;margin-top:2px">${its.map(i=>esc(i.name)).join(', ')}</div></td>${MON.map(m=>`<td class="r">${won(mSum(its,m))}</td>`).join('')}<td class="r"><b>${won(ySum(its))}</b></td><td>${ld?ld+'일':'-'}</td></tr>`}
+    h+=`<tr class="total"><td>합계</td>${exM.map(x=>`<td class="r">${won(x)}</td>`).join('')}<td class="r">${won(ySum(ex))}</td><td></td></tr></tbody></table></div></div>`}
+  box.innerHTML=h}
 function planKpis(P){const inc=P.items.filter(i=>i.type==='수입').reduce((s,i)=>s+sum12(i.months),0),exp=P.items.filter(i=>i.type==='지출').reduce((s,i)=>s+sum12(i.months),0);
   $('#planKpis').innerHTML=card(P.year+'년 수입 계획',won(inc))+card('지출 계획',won(exp),'월평균 '+won(exp/12),'red')+card('남는 돈(계획)',won(inc-exp),inc?'수입의 '+Math.round((inc-exp)/inc*100)+'%':'')+card('항목 수',P.items.length+'개',P.updated?'수정 '+esc(P.updated):'')}
 function planTotals(P){
