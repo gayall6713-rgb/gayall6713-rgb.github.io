@@ -902,7 +902,7 @@ function importRows(rows,mp,acc,owner){if(acc&&grpAccIds(D).has(acc)){const T=D.
 function importRows0(rows,mp,acc,owner){
   const{hr,cD,cS,cO,cI,cC,cX,cR,cT,cN=[],cOld=-1}=mp,accObj=D.accounts.find(x=>x.id===acc);let cancel=0;
   const rowAcc=cell=>{const t=String(cell).replace(/\s/g,'');if(!t)return null;const mm=(D.cardMap||{})[t];if(mm&&D.accounts.some(a=>a.id===mm))return D.accounts.find(a=>a.id===mm);return D.accounts.find(a=>a.last4&&t.includes(a.last4))||D.accounts.find(a=>a.owner&&t.includes(a.owner)&&(!accObj||a.inst===accObj.inst))||null};
-  const seen=new Set(D.tx.map(t=>t.date+t.desc+t.amount+t.type+(t.accountId||'')+'|'+(t.ref||'')));let upd=0;
+  const have=new Map(),fileC=new Map(),inc=(M,k)=>M.set(k,(M.get(k)||0)+1);D.tx.forEach(t=>inc(have,t.date+t.desc+t.amount+t.type+(t.accountId||'')+'|'+(t.ref||'')));let upd=0;
   // 예전에 '적요'를 내용으로 넣었던 거래는 새로 넣지 않고 이름을 채워 줌
   const legacy=new Map();if(cOld>=0)D.tx.forEach(t=>{if(!t.ref)legacy.set(t.date+'|'+t.desc+'|'+t.amount+'|'+t.type+'|'+(t.accountId||''),(legacy.get(t.date+'|'+t.desc+'|'+t.amount+'|'+t.type+'|'+(t.accountId||''))||[]).concat(t))});let add=0,dup=0,split=0,miss=0;
   const body=rows.slice(hr+1),isC=r=>cX>=0&&/취소/.test(String(r[cX]))&&!/정상|승인거래/.test(String(r[cX])),skipR=new Set();
@@ -920,8 +920,8 @@ function importRows0(rows,mp,acc,owner){
     let memo=cN.map(i=>String(r[i]??'').trim()).filter(x=>x&&x!==desc).join(' · ');
     if(type==='수입'&&/결산|예금이자|이자세금|^이자$|이자지급|이자입금/.test(nsp(desc+' '+memo).replace(/·/g,''))){memo=[desc,memo].filter(x=>x&&x!=='은행이자').join(' · ');desc='은행이자'} // 통장 이자는 '은행이자'로
     if(cOld>=0){const lk=date+'|'+String(r[cOld]).trim()+'|'+amount+'|'+type+'|'+(rAcc||''),L=legacy.get(lk);
-      if(L&&L.length){const t=L.shift();t.desc=desc;t.memo=memo||t.memo;t.ref=ref;if(t.category==='기타'||t.category==='수입')t.category=type==='수입'?'수입':classify(desc+' '+memo);seen.add(date+desc+amount+type+(rAcc||'')+'|'+ref);upd++;continue}}
-    const key=date+desc+amount+type+(rAcc||'')+'|'+ref;if(seen.has(key)){dup++;continue}seen.add(key);
+      if(L&&L.length){const t=L.shift();t.desc=desc;t.memo=memo||t.memo;t.ref=ref;if(t.category==='기타'||t.category==='수입')t.category=type==='수입'?'수입':classify(desc+' '+memo);{const k=date+desc+amount+type+(rAcc||'')+'|'+ref;inc(have,k);inc(fileC,k)}upd++;continue}}
+    const key=date+desc+amount+type+(rAcc||'')+'|'+ref,c=fileC.get(key)||0;fileC.set(key,c+1);if(c<(have.get(key)||0)){dup++;continue}
     D.tx.push({id:uid(),date,desc,amount,type,category:type==='수입'?'수입':classify(desc+' '+memo),owner:rOwn,accountId:rAcc,...(ref?{ref}:{}),...(memo?{memo}:{})});add++;}
   return{add,dup,split,miss,cancel,upd};}
 
@@ -1655,10 +1655,16 @@ function grpMoveGo(gid){const to=$('#gmTo2').value;if(!gmSel.size){alert('옮길
   const a=D.accounts.find(x=>x.id===to);if(!confirm(`${gmSel.size}건을 '${a.name}' 통장으로 옮길까요?`))return;
   D.gtx.forEach(x=>{if(gmSel.has(x.id)){x.accountId=to;x.owner=a.owner||x.owner}});const n=gmSel.size;gmSel.clear();persist();closeModal();renderAll();toast(`${n}건을 옮겼습니다`)}
 async function grpImport(inp){const g=D.groups.find(x=>x.id===inp.dataset.g);const fs=[...inp.files];inp.value='';if(!g||!fs.length)return;const acc=D.accounts.find(a=>a.id===g.accountId);if(!acc){alert('먼저 [수정]에서 연결 통장을 골라 주세요');return}
-  const msg=[];let add=0;for(const f of fs){try{const rows=await readAny(await f.arrayBuffer(),f.name),mp=autoMap(rows);if(mp.cD<0||mp.cO<0)throw new Error('날짜·금액 칸을 찾지 못했습니다');
+  const msg=[];let add=0,bankBal=null,first=null;for(const f of fs){try{const rows=await readAny(await f.arrayBuffer(),f.name),mp=autoMap(rows);if(mp.cD<0||mp.cO<0)throw new Error('날짜·금액 칸을 찾지 못했습니다');
       if(rows.acct4&&acc.last4&&rows.acct4!==acc.last4&&!confirm(`'${f.name}'은 끝자리 ${rows.acct4} 통장 파일 같아요. 그래도 '${grpAccTitle(acc.id)}'에 넣을까요?`)){msg.push(f.name+': 건너뜀');continue}
-      const r=importRows(rows,mp,acc.id,acc.owner||D.owners[0]);add+=r.add;msg.push(`${f.name}: ${r.add}건 추가${r.dup?', 중복 '+r.dup+'건':''}`)}catch(e){msg.push(f.name+': '+(e.message||e))}}
-  D.gtx.sort((a,b)=>b.date.localeCompare(a.date));D.importLog=[...msg.map(m=>({at:new Date().toLocaleString('ko-KR'),file:'[모임통장] '+m,ok:true,msg:''})),...(D.importLog||[])].slice(0,60);persist();renderAll();alert(`${grpAccTitle(acc.id)}\n\n`+msg.join('\n'))}
+      const r=importRows(rows,mp,acc.id,acc.owner||D.owners[0]);add+=r.add;msg.push(`${f.name}: ${r.add}건 추가${r.dup?', 중복 '+r.dup+'건':''}`);
+      const hd=(rows[mp.hr]||[]).map(String),cB=hd.findIndex(h=>/잔액/.test(h));
+      if(cB>=0){const L=rows.slice(mp.hr+1).map(x=>({d:parseDate(x[mp.cD]),t:String(x[mp.cD]),b:parseAmt(x[cB]),o:parseAmt(x[mp.cO]),i:mp.cI>=0?parseAmt(x[mp.cI]):0})).filter(x=>x.d&&(x.o||x.i)).sort((a,b)=>a.t.localeCompare(b.t));
+        if(L.length){const f0=L[0],lz=L[L.length-1];bankBal=bankBal&&bankBal.t>lz.t?bankBal:lz;
+          if(!g.startDate&&(!first||f0.t<first.t))first=f0}}}catch(e){msg.push(f.name+': '+(e.message||e))}}
+  D.gtx.sort((a,b)=>b.date.localeCompare(a.date));D.importLog=[...msg.map(m=>({at:new Date().toLocaleString('ko-KR'),file:'[모임통장] '+m,ok:true,msg:''})),...(D.importLog||[])].slice(0,60);if(first&&!g.startDate){const ob=first.b-first.i+first.o,dt=new Date(first.d);dt.setDate(dt.getDate()-1);g.startBal=ob;g.startDate=dt.toISOString().slice(0,10);msg.push(`시작 잔액: ${g.startDate} ${won(ob)}원 (파일 잔액 칸으로 맞춤)`)}
+  splitGroupTx(D);if(bankBal){const pb=grpBal(g);msg.push(pb===bankBal.b?`✅ 통장 잔액 ${won(bankBal.b)}원과 맞아요`:`⚠ 통장 잔액 ${won(bankBal.b)}원, 프로그램 ${won(pb)}원 (차이 ${won(pb-bankBal.b)}원)`)}
+  persist();renderAll();alert(`${grpAccTitle(acc.id)}\n\n`+msg.join('\n'))}
 function renderGrp(){
   {const s=$('#grpSel'),v=s.value;s.innerHTML=D.groups.map(g=>`<option value="${g.id}">${esc(grpAccTitle(g.accountId)||g.name)}</option>`).join('');s.value=D.groups.some(g=>g.id===v)?v:(D.groups[0]||{}).id||''}
   const g=D.groups.find(x=>x.id===$('#grpSel').value);if(g)grpFixMembers(g);renderGrpList(g&&g.id);if(!g)$('#grpInfo').innerHTML='';
