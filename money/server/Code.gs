@@ -4,7 +4,7 @@
  * - 배포: 웹 앱 / 실행: 나 / 액세스: 모든 사용자  — 비밀번호가 맞아야만 자료에 접근
  * - 자료: 내 구글 드라이브 '우리집 자금관리' 폴더의 우리집자금관리_data.json
  * - 백업: 같은 폴더의 '백업' 폴더에 하루 한 번 사본 (최근 60개 보관)
- * - 자료 넣는 곳: 통장·카드별 폴더에 엑셀을 넣으면 프로그램을 열 때 자동 입력 → '처리 완료' / '확인 필요' 폴더로 옮김
+ * - 자료 넣는 곳: 신랑 / 나 / 모임통장 폴더 안의 통장·카드별 폴더에 엑셀을 넣으면 프로그램을 열 때 자동 입력 → '처리 완료' / '확인 필요' 폴더로 옮김
  */
 const FOLDER_NAME = '우리집 자금관리';
 const FILE_NAME = '우리집자금관리_data.json';
@@ -90,14 +90,25 @@ function sub_(parent, name) {
 function inbox_(accounts) {
   const ib = sub_(folder_(), INBOX_NAME), done = sub_(ib, DONE_NAME), chk = sub_(ib, CHECK_NAME);
   const skip = {}; skip[done.getId()] = 1; skip[chk.getId()] = 1;
-  const byAcc = {}, it = ib.getFolders();
-  while (it.hasNext()) { const f = it.next(), d = f.getDescription() || ''; if (d.indexOf('acc:') === 0) byAcc[d.slice(4)] = f; }
+  // 통장·카드 폴더 찾기 (명의별 폴더 안에 있어도 찾음)
+  const byAcc = {};
+  (function find(folder) {
+    const it = folder.getFolders();
+    while (it.hasNext()) { const f = it.next(); if (skip[f.getId()]) continue; const d = f.getDescription() || '';
+      if (d.indexOf('acc:') === 0) byAcc[d.slice(4)] = f; else find(f); }
+  })(ib);
+  // 명의별 폴더(신랑 / 나 / 공동 / 모임통장) 안에 통장·카드 폴더를 둠. 있던 폴더는 파일째 옮김
   accounts.forEach(function (a) {
     const name = String(a.label || '').replace(/[\/\\:*?"<>|]/g, ' ').trim().slice(0, 80);
     if (!a.id || !name) return;
-    const f = byAcc[a.id];
-    if (!f) { const nf = ib.createFolder(name); nf.setDescription('acc:' + a.id); byAcc[a.id] = nf; }
-    else if (f.getName() !== name) f.setName(name);
+    const pname = String(a.parent || '').replace(/[\/\\:*?"<>|]/g, ' ').trim().slice(0, 40);
+    const parent = pname ? sub_(ib, pname) : ib;
+    let f = byAcc[a.id];
+    if (!f) { f = parent.createFolder(name); f.setDescription('acc:' + a.id); byAcc[a.id] = f; }
+    else {
+      if (f.getName() !== name) f.setName(name);
+      const ps = f.getParents(); if (!ps.hasNext() || ps.next().getId() !== parent.getId()) f.moveTo(parent);
+    }
   });
   const files = []; let bytes = 0;
   (function walk(folder, path, accId) {

@@ -376,7 +376,7 @@ tr.pgrp td{background:#e8eef7!important;font-weight:800;color:var(--navy);font-s
       <span class="hint">입금자명은 통장 거래내역에 찍히는 이름입니다. 회비는 이 이름으로 들어온 입금을 찾아 자동 체크합니다.</span></div>
   </div>
   <div class="lgrid noexp" id="grpList" style="margin-bottom:14px"></div>
-  <div class="qrow"><label>모임 선택<select id="grpSel" onchange="renderGrp()"></select></label><label>연도<select id="grpYear" onchange="renderGrp()"></select></label><span id="grpActs"></span></div>
+  <div class="qrow"><label>모임통장<select id="grpSel" onchange="renderGrp()"></select></label><label>연도<select id="grpYear" onchange="renderGrp()"></select></label><span id="grpActs"></span><input type="file" id="grpFile" multiple accept=".xlsx,.xls,.csv,.txt,.pdf" hidden onchange="grpImport(this)"></div>
   <div class="cards" id="grpKpis"></div>
   <div class="panel" id="grpInfo"></div>
   <div class="panel"><h3>■ 회비 납부 현황</h3><div class="tw"><table id="grpFeeTable"></table></div></div>
@@ -507,9 +507,16 @@ const DEFAULT_RULES=[
  ['저축·투자','적금,청약,펀드,증권,예금'],
 ];
 let D=load();
-function blank(){return{owners:['신랑','나','공동'],accounts:[],recurring:[],debts:[],tx:[],rules:DEFAULT_RULES.map(([c,k])=>({cat:c,kw:k})),plans:{},groups:[],excludeCats:['내 계좌 이체','지역화폐 충전'],assets:{dates:[],rows:[],refInTotal:false},links:[]}}
+function blank(){return{owners:['신랑','나','공동'],accounts:[],recurring:[],debts:[],tx:[],rules:DEFAULT_RULES.map(([c,k])=>({cat:c,kw:k})),plans:{},groups:[],gtx:[],excludeCats:['내 계좌 이체','지역화폐 충전'],assets:{dates:[],rows:[],refInTotal:false},links:[]}}
 function migrate(d){if(!d.rules.some(r=>r.cat==='지역화폐 충전'))d.rules.unshift({cat:'지역화폐 충전',kw:DEFAULT_RULES[0][1]});
-  if(!d.excludeCats.includes('지역화폐 충전'))d.excludeCats.push('지역화폐 충전');fixSharedGroups(d);fixMixedGroups(d);return d}
+  if(!d.excludeCats.includes('지역화폐 충전'))d.excludeCats.push('지역화폐 충전');fixSharedGroups(d);fixMixedGroups(d);if(splitGroupTx(d))setTimeout(()=>{try{persist();renderAll()}catch(e){}},0);return d}
+// 모임통장 거래는 D.gtx에 따로 저장 (거래내역 D.tx에는 절대 안 넣음). 모임통장·모임 카드 계정인지로 나눔
+function grpAccIds(d){const base=new Set([...(d.groups||[]).map(g=>g.accountId).filter(Boolean),...d.accounts.filter(a=>a.type==='모임통장').map(a=>a.id)]);
+  d.accounts.forEach(a=>{if(/카드/.test(a.type)&&a.payAcc&&base.has(a.payAcc))base.add(a.id)});return base}
+function splitGroupTx(d){d.gtx=d.gtx||[];const G=grpAccIds(d);let n=0;
+  if(d.tx.some(t=>G.has(t.accountId))){d.gtx.push(...d.tx.filter(t=>G.has(t.accountId)));d.tx=d.tx.filter(t=>!G.has(t.accountId));n=1}
+  if(d.gtx.some(t=>!G.has(t.accountId))){d.tx.push(...d.gtx.filter(t=>!G.has(t.accountId)));d.gtx=d.gtx.filter(t=>G.has(t.accountId));n=1}
+  return n}
 // 다른 모임의 거래가 한 통장에 들어간 경우(다른 은행 파일을 잘못 넣음): 거래 구분(메모 끝말)로 어느 파일에서 온 건지 가려서 제 통장으로 옮김
 function fixMixedGroups(d){const N=s=>String(s||'').replace(/\s/g,'').toUpperCase();d.fixes=d.fixes||[];let ch=0;
   const keys=m=>[m.name,...String(m.payer||'').split('/')].map(N).filter(p=>p.length>=2&&!/^\d+$/.test(p));
@@ -517,7 +524,7 @@ function fixMixedGroups(d){const N=s=>String(s||'').replace(/\s/g,'').toUpperCas
   for(const A of d.groups||[])for(const B of d.groups||[]){if(A===B||!A.accountId||!B.accountId||A.accountId===B.accountId)continue;
     const fk='mix:'+A.id+'>'+B.id;if(d.fixes.includes(fk))continue;
     const kA=new Set(A.members.flatMap(keys)),kB=new Set(B.members.flatMap(keys)),xA=[...kA].filter(k=>!kB.has(k)),xB=[...kB].filter(k=>!kA.has(k));if(!xA.length||!xB.length)continue;
-    const L=d.tx.filter(t=>t.accountId===A.accountId),hit=(t,X)=>X.some(k=>N(t.desc).includes(k));
+    const L=[...d.tx,...(d.gtx||[])].filter(t=>t.accountId===A.accountId),hit=(t,X)=>X.some(k=>N(t.desc).includes(k));
     const rB=L.filter(t=>hit(t,xB)&&!hit(t,xA));if(rB.length<3)continue;
     const S=new Set(L.filter(t=>hit(t,xA)&&!hit(t,xB)).map(kind)),T=new Set(rB.map(kind)),by={};
     L.forEach(t=>{const k=kind(t);(by[k]=by[k]||[]).push(t)});
@@ -534,12 +541,12 @@ function fixSharedGroups(d){const N=s=>String(s||'').replace(/\s/g,'').toUpperCa
     for(const o of sh){if(o===own)continue;const nid='fix'+o.id;
       if(!d.accounts.some(a=>a.id===nid))d.accounts.push({id:nid,name:o.name+' 모임통장',inst:'',last4:'',acctNo:'',type:'모임통장',owner:acc.owner||'',payDay:null,cardEst:null,memo:'자동 분리: '+acc.name+' 통장에 섞여 있던 거래'});
       const oK=new Set(o.members.flatMap(keys)),xK=own.members.flatMap(keys).filter(k=>!oK.has(k));
-      d.tx.forEach(t=>{if(t.accountId!==acc.id)return;const ds=N(t.desc);if(xK.some(k=>ds.includes(k)))return;t.accountId=nid});
+      [...d.tx,...(d.gtx||[])].forEach(t=>{if(t.accountId!==acc.id)return;const ds=N(t.desc);if(xK.some(k=>ds.includes(k)))return;t.accountId=nid});
       o.accountId=nid;if(!d.fixes.includes('grpShare:'+o.id)){d.fixes.push('grpShare:'+o.id);if(N(own.name)==='지란지교')own.external=true}
       d.__fixedNow=1}}
   if(d.__fixedNow){delete d.__fixedNow;setTimeout(()=>{try{persist();renderAll()}catch(e){}},0)}}
 function load(){try{const d=JSON.parse(localStorage.getItem(KEY));if(d&&d.accounts)return migrate(Object.assign(blank(),d))}catch(e){}return blank()}
-function persist(){try{localStorage.setItem(KEY,JSON.stringify(D))}catch(e){alert('브라우저 저장 공간이 부족합니다. 백업 후 오래된 거래를 정리해 주세요.')}
+function persist(){splitGroupTx(D);try{localStorage.setItem(KEY,JSON.stringify(D))}catch(e){alert('브라우저 저장 공간이 부족합니다. 백업 후 오래된 거래를 정리해 주세요.')}
   localStorage.setItem('hh_dirty','1');scheduleSave();}
 const uid=()=>Math.random().toString(36).slice(2,10)+Date.now().toString(36).slice(-4);
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
@@ -687,7 +694,7 @@ function renderAcc(){
   const insts=[...new Set(D.accounts.map(a=>a.inst||'(기관 없음)'))].sort();
   $('#accMatrix').innerHTML=`<thead><tr><th>명의</th>${insts.map(i=>`<th>${esc(i)}</th>`).join('')}<th class="r">합계</th></tr></thead><tbody>`+
     (D.accounts.length?D.owners.map(o=>{const mine=D.accounts.filter(a=>a.owner===o);return`<tr><td><b>${ownerDot(o)}</b></td>${insts.map(i=>{const xs=mine.filter(a=>(a.inst||'(기관 없음)')===i);return`<td>${xs.map(a=>`<span class="tag ${/카드/.test(a.type)?'t-orange':'t-blue'}" style="margin:1px">${esc(a.type)}${a.last4?' '+esc(a.last4):''}</span>`).join(' ')||'<span style="color:#ccc">-</span>'}</td>`}).join('')}<td class="r">${mine.length}개</td></tr>`}).join(''):'<tr><td class="empty">통장·카드를 먼저 등록하세요.</td></tr>')+'</tbody>';
-  const isCard=a=>/카드/.test(a.type),txN=a=>D.tx.filter(t=>t.accountId===a.id).length;
+  const isCard=a=>/카드/.test(a.type),txN=a=>[...D.tx,...(D.gtx||[])].filter(t=>t.accountId===a.id).length;
   const memoTd=a=>`<td style="color:var(--muted)">${esc(a.memo)}${(D.links||[]).filter(l=>l.accountId===a.id).map(l=>` <a class="link" href="${esc(l.url)}" target="_blank" rel="noopener">🔗${esc(l.name)}</a>`).join('')}</td>`;
   const payTd=a=>`<td style="font-size:13.5px">${a.payAcc&&accName(a.payAcc)!=='-'?esc(accName(a.payAcc)):`<a class="link" href="#" onclick="editItem('acc','${a.id}');return false" style="color:var(--orange)">연결하기 ›</a>`}</td>`;
   const typeTd=a=>`<td><span class="tag ${isCard(a)?'t-orange':'t-blue'}">${esc(a.type)}</span></td>`;
@@ -891,7 +898,8 @@ function guessAcc(name,rows){let fn=String(name).replace(/\s/g,'');EN_INST.forEa
   if(!acc){let c=D.accounts.filter(a=>a.inst&&instShort(a.inst).length>=2&&nsp(fn).includes(instShort(a.inst)));if(own&&c.length>1){const c2=c.filter(a=>a.owner===own);if(c2.length)c=c2}
     if(c.length===1)acc=c[0];else if(c.length>1)multi=c.map(a=>accLabel(a)).join(', ')}
   return{acc,multi,own};}
-function importRows(rows,mp,acc,owner){
+function importRows(rows,mp,acc,owner){if(acc&&grpAccIds(D).has(acc)){const T=D.tx;D.tx=D.gtx;try{const r=importRows0(rows,mp,acc,owner);r.grp=1;return r}finally{D.gtx=D.tx;D.tx=T}}return importRows0(rows,mp,acc,owner)}
+function importRows0(rows,mp,acc,owner){
   const{hr,cD,cS,cO,cI,cC,cX,cR,cT,cN=[],cOld=-1}=mp,accObj=D.accounts.find(x=>x.id===acc);let cancel=0;
   const rowAcc=cell=>{const t=String(cell).replace(/\s/g,'');if(!t)return null;const mm=(D.cardMap||{})[t];if(mm&&D.accounts.some(a=>a.id===mm))return D.accounts.find(a=>a.id===mm);return D.accounts.find(a=>a.last4&&t.includes(a.last4))||D.accounts.find(a=>a.owner&&t.includes(a.owner)&&(!accObj||a.inst===accObj.inst))||null};
   const seen=new Set(D.tx.map(t=>t.date+t.desc+t.amount+t.type+(t.accountId||'')+'|'+(t.ref||'')));let upd=0;
@@ -969,7 +977,7 @@ let inboxBusy=false;
 async function inboxRun(manual){
   if(!API_URL||!PW||inboxBusy)return;inboxBusy=true;const log=[];let total=0;
   try{
-    const j=await api({action:'inbox',password:PW,accounts:sortedAcc().map(a=>({id:a.id,label:`[${a.owner}] ${a.name}${a.last4?' '+a.last4:''}`}))});
+    const j=await api({action:'inbox',password:PW,accounts:sortedAcc().map(a=>({id:a.id,label:grpAccIds(D).has(a.id)?`[모임통장] ${grpAccTitle(a.id)}`:`[${a.owner}] ${a.name}${a.last4?' '+a.last4:''}`,parent:grpAccIds(D).has(a.id)?'모임통장':(a.owner||'')}))});
     if(!j.ok)throw j.error;D.inboxUrl=j.folder;localStorage.setItem('hh_inbox',j.folder||'');
     if(!j.files.length){if(manual)toast('드라이브 폴더에 새 파일이 없습니다');return}
     const done=[];
@@ -1003,8 +1011,8 @@ function filteredTx(){
 let txSel=new Set();
 function renderTx(){
   const L=filteredTx(),sp=L.filter(x=>x.type==='지출').reduce((s,x)=>s+x.amount,0),inc=L.filter(x=>x.type==='수입').reduce((s,x)=>s+x.amount,0);
-  const gN=$('#txAcc').value?0:D.tx.filter(x=>isGrpAcc(x.accountId)).length;
-  $('#txKpis').innerHTML=card('조회 건수',won(L.length),gN?`모임통장 거래 ${won(gN)}건은 빼고 셉니다 · <a href="#" onclick="go('grp');return false">모임통장에서 보기 ›</a>`:'')+card('지출 합계',won(sp),'','red')+card('수입 합계',won(inc));
+  const gN=(D.gtx||[]).length;
+  $('#txKpis').innerHTML=card('조회 건수',won(L.length),gN?`모임통장 거래 ${won(gN)}건은 모임통장 화면에서 따로 관리해요 · <a href="#" onclick="go('grp');return false">모임통장에서 보기 ›</a>`:'')+card('지출 합계',won(sp),'','red')+card('수입 합계',won(inc));
   txSel=new Set([...txSel].filter(id=>L.some(x=>x.id===id)));
   const catOpts=[...cats(),'수입','잡이익',XFER];
   $('#txBulk').innerHTML=txSel.size?`<b>${txSel.size}건 선택</b>
@@ -1185,6 +1193,7 @@ const XFER='내 계좌 이체';
 // 모임통장은 따로 관리: 거래내역·분석·계획 대비 실적에 넣지 않고 [모임통장] 화면에서만 봄
 const isGrpBase=id=>!!id&&(D.groups.some(g=>g.accountId===id)||(D.accounts.find(a=>a.id===id)||{}).type==='모임통장');
 const isGrpAcc=id=>{if(!id)return false;if(isGrpBase(id))return true;const a=D.accounts.find(x=>x.id===id);return!!(a&&/카드/.test(a.type)&&isGrpBase(a.payAcc))};
+const grpAccTitle=id=>{const a=D.accounts.find(x=>x.id===id)||{},gs=D.groups.filter(g=>g.accountId===id).map(g=>g.name),bank=String(a.inst||'').replace(/은행$|뱅크$/,'');return`${gs.join(', ')||a.name||'모임통장'} · ${bank}${a.last4?' '+a.last4:''}`.replace(/ · $/,'')};
 const grpCards=g=>D.accounts.filter(a=>/카드/.test(a.type)&&a.payAcc&&a.payAcc===g.accountId);
 const isExtAcc=isGrpAcc;
 const excluded=t=>D.excludeCats.includes(t.category)||isExtAcc(t.accountId)||t.cashDup;
@@ -1558,11 +1567,11 @@ function renderGrpReport(g,all){
   if(unknown.length)$('#grUnknown').insertAdjacentHTML('afterbegin',`<caption style="caption-side:top;text-align:left;padding:6px 0"><button class="btn sm" onclick="grpAllOther()">이 목록 전부 잡이익으로 (${unknown.length}건)</button></caption>`);
   if(others.length)$('#grUnknown').insertAdjacentHTML('beforeend',`<tbody><tr><td colspan="4" class="hint">잡이익으로 뺀 입금 ${others.length}건 · ${won(others.reduce((s,t)=>s+t.amount,0))}원 <button class="btn sm" onclick="grpShowOthers()">보기·되돌리기</button></td></tr></tbody>`);
 }
-function grpOther(t){const g=grRep.g;g.others=[...new Set([...(g.others||[]),nsp(t.desc)])];D.tx.filter(x=>x.accountId===g.accountId&&x.type==='수입'&&nsp(x.desc)===nsp(t.desc)).forEach(x=>x.category='잡이익')}
+function grpOther(t){const g=grRep.g;g.others=[...new Set([...(g.others||[]),nsp(t.desc)])];D.gtx.filter(x=>x.accountId===g.accountId&&x.type==='수입'&&nsp(x.desc)===nsp(t.desc)).forEach(x=>x.category='잡이익')}
 function grpAllOther(){if(!confirm(`목록의 ${grRep.unknown.length}건을 모두 '잡이익'(회비 아님)으로 뺄까요?\n같은 이름으로 들어오는 입금도 다음부터 잡이익으로 봅니다.`))return;grRep.unknown.forEach(grpOther);persist();renderAll();toast('잡이익으로 뺐습니다')}
-function grpShowOthers(){const g=grRep.g,L=D.tx.filter(t=>t.accountId===g.accountId&&t.type==='수입'&&(t.category==='잡이익'||(g.others||[]).includes(nsp(t.desc))));
+function grpShowOthers(){const g=grRep.g,L=D.gtx.filter(t=>t.accountId===g.accountId&&t.type==='수입'&&(t.category==='잡이익'||(g.others||[]).includes(nsp(t.desc))));
   openModal(`<div class="mhead"><h2>잡이익으로 뺀 입금 (${L.length}건)</h2><button class="x" onclick="closeModal()">✕</button></div><div class="mbody"><div class="tw"><table><thead><tr><th>날짜</th><th>내용</th><th class="r">금액</th><th></th></tr></thead><tbody>${L.map(t=>`<tr><td>${t.date}</td><td>${esc(t.desc)}</td><td class="r">${won(t.amount)}</td><td class="acts"><button class="btn sm" onclick="grpUnOther('${t.id}')">되돌리기</button></td></tr>`).join('')}</tbody></table></div></div>`,true)}
-function grpUnOther(id){const g=grRep.g,t=D.tx.find(x=>x.id===id),k=nsp(t.desc);g.others=(g.others||[]).filter(x=>x!==k);D.tx.filter(x=>x.accountId===g.accountId&&nsp(x.desc)===k&&x.category==='잡이익').forEach(x=>x.category='수입');persist();closeModal();renderAll()}
+function grpUnOther(id){const g=grRep.g,t=D.gtx.find(x=>x.id===id),k=nsp(t.desc);g.others=(g.others||[]).filter(x=>x!==k);D.gtx.filter(x=>x.accountId===g.accountId&&nsp(x.desc)===k&&x.category==='잡이익').forEach(x=>x.category='수입');persist();closeModal();renderAll()}
 function grpLink(i){const t=grRep.unknown[i],mi=$('#gu'+i).value;if(mi===''){alert('회원을 골라 주세요');return}
   if(mi==='x'){grpOther(t);persist();renderGrp();toast(`'${t.desc}' 입금을 잡이익으로 뺐습니다`);return}const mem=grRep.g.members[+mi];
   const clean=t.desc.replace(/[\d.,\-~]+\s*월?|월|\s+/g,'').trim(),name=clean.length>=2?clean:t.desc.trim();mem.payer=[...new Set([...String(mem.payer||mem.name).split('/').map(x=>x.trim()).filter(Boolean),name])].join('/');persist();renderGrp();toast(`'${name}' 입금을 ${mem.name}님으로 기억합니다`)}
@@ -1578,11 +1587,11 @@ const GCAT_DEFAULT=[['농자재','농협,농약,비료,퇴비,종묘,농자재,�
 const gCats=g=>g.cats&&g.cats.length?g.cats:GCAT_DEFAULT;
 function parseGCats(txt){return String(txt||'').split('\n').map(l=>l.split(/[:：]/)).filter(p=>p[0]&&p[0].trim()).map(p=>({cat:p[0].trim(),kw:(p[1]||'').split(/[,，]/).map(x=>x.trim()).filter(Boolean)}))}
 function gcatOf(t,g){if(t.gcat)return t.gcat;const d=nsp(t.desc+' '+(t.memo||''));for(const c of gCats(g))if(c.kw.some(k=>k&&d.includes(nsp(k))))return c.cat;return'기타'}
-function gcatSet(id,v){const t=D.tx.find(x=>x.id===id),g=D.groups.find(x=>x.id===$('#grpSel').value);t.gcat=v;
-  if(g&&confirm(`'${t.desc}' 같은 곳에 쓴 다른 지출도 '${v}'(으)로 바꾸고, 다음부터 자동으로 넣을까요?`)){D.tx.filter(x=>x.accountId===g.accountId&&x.type==='지출'&&x.desc===t.desc).forEach(x=>x.gcat=v);
+function gcatSet(id,v){const t=D.gtx.find(x=>x.id===id),g=D.groups.find(x=>x.id===$('#grpSel').value);t.gcat=v;
+  if(g&&confirm(`'${t.desc}' 같은 곳에 쓴 다른 지출도 '${v}'(으)로 바꾸고, 다음부터 자동으로 넣을까요?`)){D.gtx.filter(x=>x.accountId===g.accountId&&x.type==='지출'&&x.desc===t.desc).forEach(x=>x.gcat=v);
     g.cats=gCats(g).map(c=>({cat:c.cat,kw:[...c.kw]}));let c=g.cats.find(c=>c.cat===v);if(!c){c={cat:v,kw:[]};g.cats.push(c)}if(!c.kw.includes(t.desc.trim()))c.kw.push(t.desc.trim())}
   persist();renderGrp()}
-function gmemo(id,v){D.tx.find(x=>x.id===id).memo=v.trim();persist()}
+function gmemo(id,v){D.gtx.find(x=>x.id===id).memo=v.trim();persist()}
 function grpSave(){
   const name=$('#gName').value.trim(),accountId=$('#gAcc').value,fee=+$('#gFee').value||0;
   if(!name||!accountId){alert('모임 이름과 연결 통장을 정해 주세요');return}
@@ -1601,9 +1610,9 @@ function grpDel(id){if(!confirm('이 모임을 지울까요? (통장과 거래�
 function grpToggleExt(id){const g=D.groups.find(x=>x.id===id);g.external=!g.external;persist();renderAll()}
 // 시작 잔액이 0이면 그날 처음 연 통장으로 보고 그날 거래도 넣음
 function grpAfter(g,t){return !g.startDate||t.date>g.startDate||(!g.startBal&&t.date===g.startDate)}
-function grpBal(g){return g.startBal+D.tx.filter(t=>t.accountId===g.accountId&&grpAfter(g,t)).reduce((s,t)=>s+(t.type==='수입'?t.amount:-t.amount),0)}
+function grpBal(g){return g.startBal+D.gtx.filter(t=>t.accountId===g.accountId&&grpAfter(g,t)).reduce((s,t)=>s+(t.type==='수입'?t.amount:-t.amount),0)}
 function renderGrpList(sel){$('#grpList').innerHTML=D.groups.map(g=>{const a=D.accounts.find(x=>x.id===g.accountId)||{};return`<div class="gcard${g.id===sel?' on':''}" onclick="$('#grpSel').value='${g.id}';renderGrp();$('#grpInfo').scrollIntoView({behavior:'smooth'})">
-   <b>${esc(g.name)}</b> <span class="tag ${g.external?'t-orange':'t-green'}">${g.external?'바깥 모임':'가족'}</span>
+   <b>${esc(g.name)}</b> <span style="color:var(--muted);font-size:13px">${esc(grpAccTitle(g.accountId).split(' · ')[1]||'')}</span> <span class="tag ${g.external?'t-orange':'t-green'}">${g.external?'바깥 모임':'가족'}</span>
    <div class="gv">${won(grpBal(g))}원</div><div class="gs">${esc(a.inst||'')} ${a.last4?'****'+esc(a.last4):''} · 회원 ${g.members.length}명 · 월 ${won(g.members.reduce((s,m)=>s+m.fee,0))}원</div></div>`}).join('')+
    `<div class="gcard" style="border-top-color:#9aa4b2;display:flex;align-items:center;justify-content:center;color:var(--muted)" onclick="grpReset();$('#grpForm').scrollIntoView({behavior:'smooth'});$('#gName').focus()">➕ 새 모임 등록</div>`}
 function renderGrpInfo(g,all,bal){const a=D.accounts.find(x=>x.id===g.accountId)||{},R=grRep,today=new Date().toISOString().slice(0,10);
@@ -1635,7 +1644,7 @@ function grpMoveOpen(gid){const g=D.groups.find(x=>x.id===gid);if(!g)return;gmSe
    <div id="gmInfo" class="hint"></div><div class="tw" style="max-height:420px"><table id="gmTable"></table></div></div>
    <div class="mfoot"><button class="btn" onclick="closeModal()">닫기</button><button class="btn pri" onclick="grpMoveGo('${gid}')">옮기기</button></div>`,true);grpMoveList(gid)}
 function grpMoveRows(gid){const g=D.groups.find(x=>x.id===gid),q=nsp($('#gmQ').value||''),f=$('#gmFrom').value,t=$('#gmTo').value;
-  return D.tx.filter(x=>x.accountId===g.accountId&&(!q||nsp(x.desc+' '+(x.memo||'')).includes(q))&&(!f||x.date.slice(0,7)>=f)&&(!t||x.date.slice(0,7)<=t)).sort((a,b)=>a.date.localeCompare(b.date))}
+  return D.gtx.filter(x=>x.accountId===g.accountId&&(!q||nsp(x.desc+' '+(x.memo||'')).includes(q))&&(!f||x.date.slice(0,7)>=f)&&(!t||x.date.slice(0,7)<=t)).sort((a,b)=>a.date.localeCompare(b.date))}
 function grpMoveList(gid){const R=grpMoveRows(gid);
   $('#gmTable').innerHTML='<thead><tr><th></th><th>날짜</th><th>내용</th><th>메모</th><th class="r">금액</th></tr></thead><tbody>'+R.map(x=>`<tr><td><input type="checkbox" ${gmSel.has(x.id)?'checked':''} onchange="this.checked?gmSel.add('${x.id}'):gmSel.delete('${x.id}');grpMoveInfo()"></td><td>${x.date}</td><td>${esc(x.desc)}</td><td style="font-size:12.5px;color:var(--muted)">${esc(x.memo||'')}</td><td class="r" style="color:${x.type==='수입'?'var(--green)':'var(--red)'}">${x.type==='수입'?'+':'−'}${won(x.amount)}</td></tr>`).join('')+'</tbody>';
   $('#gmInfo').dataset.n=R.length;grpMoveInfo()}
@@ -1644,17 +1653,22 @@ function grpMovePick(gid,oid){const R=grpMoveRows(gid);if(oid==='*'){R.forEach(x
     if(o.accountId&&$('#gmTo2').querySelector(`option[value="${o.accountId}"]`))$('#gmTo2').value=o.accountId}grpMoveList(gid)}
 function grpMoveGo(gid){const to=$('#gmTo2').value;if(!gmSel.size){alert('옮길 거래를 골라 주세요');return}if(!to){alert('옮길 통장을 골라 주세요');return}
   const a=D.accounts.find(x=>x.id===to);if(!confirm(`${gmSel.size}건을 '${a.name}' 통장으로 옮길까요?`))return;
-  D.tx.forEach(x=>{if(gmSel.has(x.id)){x.accountId=to;x.owner=a.owner||x.owner}});const n=gmSel.size;gmSel.clear();persist();closeModal();renderAll();toast(`${n}건을 옮겼습니다`)}
+  D.gtx.forEach(x=>{if(gmSel.has(x.id)){x.accountId=to;x.owner=a.owner||x.owner}});const n=gmSel.size;gmSel.clear();persist();closeModal();renderAll();toast(`${n}건을 옮겼습니다`)}
+async function grpImport(inp){const g=D.groups.find(x=>x.id===inp.dataset.g);const fs=[...inp.files];inp.value='';if(!g||!fs.length)return;const acc=D.accounts.find(a=>a.id===g.accountId);if(!acc){alert('먼저 [수정]에서 연결 통장을 골라 주세요');return}
+  const msg=[];let add=0;for(const f of fs){try{const rows=await readAny(await f.arrayBuffer(),f.name),mp=autoMap(rows);if(mp.cD<0||mp.cO<0)throw new Error('날짜·금액 칸을 찾지 못했습니다');
+      if(rows.acct4&&acc.last4&&rows.acct4!==acc.last4&&!confirm(`'${f.name}'은 끝자리 ${rows.acct4} 통장 파일 같아요. 그래도 '${grpAccTitle(acc.id)}'에 넣을까요?`)){msg.push(f.name+': 건너뜀');continue}
+      const r=importRows(rows,mp,acc.id,acc.owner||D.owners[0]);add+=r.add;msg.push(`${f.name}: ${r.add}건 추가${r.dup?', 중복 '+r.dup+'건':''}`)}catch(e){msg.push(f.name+': '+(e.message||e))}}
+  D.gtx.sort((a,b)=>b.date.localeCompare(a.date));D.importLog=[...msg.map(m=>({at:new Date().toLocaleString('ko-KR'),file:'[모임통장] '+m,ok:true,msg:''})),...(D.importLog||[])].slice(0,60);persist();renderAll();alert(`${grpAccTitle(acc.id)}\n\n`+msg.join('\n'))}
 function renderGrp(){
-  {const s=$('#grpSel'),v=s.value;s.innerHTML=D.groups.map(g=>`<option value="${g.id}">${esc(g.name)}</option>`).join('');s.value=D.groups.some(g=>g.id===v)?v:(D.groups[0]||{}).id||''}
+  {const s=$('#grpSel'),v=s.value;s.innerHTML=D.groups.map(g=>`<option value="${g.id}">${esc(grpAccTitle(g.accountId)||g.name)}</option>`).join('');s.value=D.groups.some(g=>g.id===v)?v:(D.groups[0]||{}).id||''}
   const g=D.groups.find(x=>x.id===$('#grpSel').value);if(g)grpFixMembers(g);renderGrpList(g&&g.id);if(!g)$('#grpInfo').innerHTML='';
   if(!g){$('#grpActs').innerHTML='';$('#grpKpis').innerHTML='';['#grpFeeTable','#grpCatTable','#grpMonTable','#grpTxTable'].forEach(id=>$(id).innerHTML='');$('#grpFeeTable').innerHTML='<tr><td class="empty">등록된 모임통장이 없습니다. 위에서 모임 이름·연결 통장·회원을 넣어 주세요. (통장은 먼저 [통장·카드]에 등록)</td></tr>';return}
-  const all=D.tx.filter(t=>t.accountId===g.accountId).sort((a,b)=>a.date.localeCompare(b.date));
+  const all=D.gtx.filter(t=>t.accountId===g.accountId).sort((a,b)=>a.date.localeCompare(b.date));
   const ys=[...new Set([...all.map(t=>t.date.slice(0,4)),String(new Date().getFullYear())])].sort().reverse();
   {const s=$('#grpYear'),v=s.value;s.innerHTML=ys.map(y=>`<option>${y}</option>`).join('');s.value=ys.includes(v)?v:ys[0]}
   const y=$('#grpYear').value,now=new Date(),lastM=+y<now.getFullYear()?12:+y>now.getFullYear()?0:now.getMonth()+1;
-  $('#grpActs').innerHTML=`<button class="btn sm" onclick="grpEdit('${g.id}')">수정</button> <button class="btn sm red" onclick="grpDel('${g.id}')">삭제</button> <span class="tag ${g.external?'t-orange':'t-green'}" style="cursor:pointer" title="눌러서 바꾸기" onclick="grpToggleExt('${g.id}')">${g.external?'바깥 모임':'가족 모임'} ⇄ <span class="hint">모임통장 거래는 거래내역·분석에 넣지 않고 여기서만 봐요</span></span> <button class="btn sm teal" onclick="grpMoveOpen('${g.id}')">🔀 섞인 거래 다른 통장으로 옮기기</button>${(()=>{const sh=D.groups.filter(x=>x.id!==g.id&&x.accountId&&x.accountId===g.accountId);return sh.length?` <span class="tag t-red">⚠ '${esc(sh.map(x=>x.name).join(', '))}' 모임과 같은 통장에 연결돼 있어요. [수정]에서 연결 통장을 바꿔 주세요</span>`:''})()}`;
-  {const cs=grpCards(g),ids=new Set(cs.map(c=>c.id)),ct=D.tx.filter(t=>ids.has(t.accountId)&&t.date.startsWith(y)).sort((a,b)=>b.date.localeCompare(a.date));$('#grpCardBox').style.display=cs.length?'':'none';
+  $('#grpActs').innerHTML=`<button class="btn sm" onclick="grpEdit('${g.id}')">수정</button> <button class="btn sm red" onclick="grpDel('${g.id}')">삭제</button> <span class="tag ${g.external?'t-orange':'t-green'}" style="cursor:pointer" title="눌러서 바꾸기" onclick="grpToggleExt('${g.id}')">${g.external?'바깥 모임':'가족 모임'} ⇄ <span class="hint">모임통장 거래는 거래내역·분석에 넣지 않고 여기서만 봐요</span></span> <button class="btn sm pri" onclick="$('#grpFile').dataset.g='${g.id}';$('#grpFile').click()">📥 이 통장 자료 넣기</button> <button class="btn sm teal" onclick="grpMoveOpen('${g.id}')">🔀 섞인 거래 다른 통장으로 옮기기</button>${(()=>{const sh=D.groups.filter(x=>x.id!==g.id&&x.accountId&&x.accountId===g.accountId);return sh.length?` <span class="tag t-red">⚠ '${esc(sh.map(x=>x.name).join(', '))}' 모임과 같은 통장에 연결돼 있어요. [수정]에서 연결 통장을 바꿔 주세요</span>`:''})()}`;
+  {const cs=grpCards(g),ids=new Set(cs.map(c=>c.id)),ct=D.gtx.filter(t=>ids.has(t.accountId)&&t.date.startsWith(y)).sort((a,b)=>b.date.localeCompare(a.date));$('#grpCardBox').style.display=cs.length?'':'none';
    $('#grpCardTable').innerHTML=cs.length?`<thead><tr><th>날짜</th><th>카드</th><th>내용</th><th class="r">금액</th></tr></thead><tbody>`+ct.map(t=>`<tr><td>${t.date}</td><td>${esc(accName(t.accountId))}</td><td>${esc(t.desc)}</td><td class="r">${t.type==='지출'?won(t.amount):'-'+won(t.amount)}</td></tr>`).join('')+`<tr class="total"><td colspan="3">${y}년 합계 (${ct.length}건)</td><td class="r">${won(ct.reduce((s,t)=>s+(t.type==='지출'?t.amount:-t.amount),0))}</td></tr></tbody>`:''}
   const after=t=>grpAfter(g,t),bal=g.startBal+all.filter(after).reduce((s,t)=>s+(t.type==='수입'?t.amount:-t.amount),0);
   const yt=all.filter(t=>t.date.startsWith(y)),inY=yt.filter(t=>t.type==='수입').reduce((s,t)=>s+t.amount,0),outY=yt.filter(t=>t.type==='지출').reduce((s,t)=>s+t.amount,0);
