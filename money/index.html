@@ -315,7 +315,7 @@ tr.pgrp td{background:#e8eef7!important;font-weight:800;color:var(--navy);font-s
   <div id="planViewBox"></div>
   <div id="planEditBox">
   <p class="hint">금액 칸은 바로 고칠 수 있습니다. <b>매칭 단어</b>는 거래내역 내용에 들어가는 글자(예: 삼성화재, 관리비)입니다. 비워 두면 항목 이름·거래처로 찾습니다. 같은 단어가 여러 계정에 있으면 <b>계정</b>을 정해 주세요.</p>
-  <div class="planbar noexp"><button class="btn sm" onclick="planScroll('start')">◀ 처음 (항목·계정)</button><button class="btn sm" onclick="planScroll(0)">1월~</button><button class="btn sm" onclick="planScroll(4)">5월~</button><button class="btn sm" onclick="planScroll(8)">9월~12월 ▶</button><span class="hint" style="margin:0">표를 마우스로 잡고 옆으로 끌거나, 위 막대를 움직여도 돼요. (Shift + 휠도 돼요)</span></div>
+  <div class="planbar noexp"><input id="planQ" placeholder="🔍 항목·통장·명의·분류 검색 (예: 보험, 신랑, 국민)" style="width:320px" oninput="planFilter()"><span id="planQn" class="hint" style="margin:0"></span><button class="btn sm" onclick="planScroll('start')">◀ 처음 (항목·계정)</button><button class="btn sm" onclick="planScroll(0)">1월~</button><button class="btn sm" onclick="planScroll(4)">5월~</button><button class="btn sm" onclick="planScroll(8)">9월~12월 ▶</button><span class="hint" style="margin:0">표를 마우스로 잡고 옆으로 끌거나, 위 막대를 움직여도 돼요. (Shift + 휠도 돼요)</span></div>
   <div class="tw topscroll noexp" id="planTop"><div></div></div>
   <div class="tw" id="planWrap" style="max-height:640px"><table id="planTable" class="plan"></table></div>
   </div>
@@ -1145,7 +1145,7 @@ function renderPlan(){
     const cs=[...new Set(all.map(i=>i.category||'기타'))].sort((a,b)=>{const ia=PLAN_GRP.indexOf(a),ib=PLAN_GRP.indexOf(b);return(ia<0?99:ia)-(ib<0?99:ib)||a.localeCompare(b)});
     for(const ct of (type==='지출'?cs:[null])){const rows=ct===null?all:all.filter(i=>(i.category||'기타')===ct).sort((a,b)=>(a.day||99)-(b.day||99));
     if(ct!==null)h+=`<tr class="pgrp"><td colspan="2" class="stl">■ ${esc(ct)} <span class="hint">${rows.length}개</span></td><td colspan="6"></td>${MON.map(m=>`<td class="r" data-pcat="${esc(ct)}" data-m="${m}"></td>`).join('')}<td class="r" data-pcat="${esc(ct)}" data-m="y"></td><td></td></tr>`;
-    h+=rows.map(i=>`<tr><td><span class="tag ${type==='수입'?'t-green':'t-red'}">${type}</span></td>
+    h+=rows.map(i=>`<tr data-q="${esc([i.name,i.category,i.payee,accName(i.accountId),i.owner,i.kw,i.day?i.day+'일':''].filter(Boolean).join(' ').toLowerCase())}"><td><span class="tag ${type==='수입'?'t-green':'t-red'}">${type}</span></td>
       <td style="white-space:nowrap"><input value="${esc(i.name)}" style="width:128px" onchange="planField('${i.id}','name',this.value)"> <button class="btn sm noexp" title="여러 달 금액 한꺼번에 바꾸기" onclick="planBulkOpen('${i.id}')">일괄</button></td>
       <td><select onchange="planField('${i.id}','category',this.value)">${catOpts(i.category,type)}</select>${i.catMatch?'<br><span class="hint" title="이 분류의 남은 거래를 모두 이 항목으로 봅니다">분류 전체</span>':''}</td>
       <td><input value="${esc(i.payee||'')}" style="width:100px" onchange="planField('${i.id}','payee',this.value)"></td>
@@ -1159,7 +1159,7 @@ function renderPlan(){
     const rows=all;
     h+=`<tr class="total"><td colspan="2" class="stl">${type} 합계 (${rows.length}개 항목)</td><td colspan="6"></td>${MON.map(m=>`<td class="r" id="ps-${type}-${m}"></td>`).join('')}<td class="r" id="ps-${type}-y"></td><td></td></tr>`;}
   h+=`<tr class="total"><td colspan="2" class="stl">수입 − 지출 (남는 돈)</td><td colspan="6"></td>${MON.map(m=>`<td class="r" id="ps-net-${m}"></td>`).join('')}<td class="r" id="ps-net-y"></td><td></td></tr>`;
-  $('#planTable').innerHTML=h+'</tbody>';planTotals(P);planView();planScrollSetup();
+  $('#planTable').innerHTML=h+'</tbody>';planTotals(P);planView();planScrollSetup();planFilter();
 }
 function planBulkOpen(id){const P=curPlan(),i=P.items.find(x=>x.id===id);if(!i)return;const cm=new Date().getMonth();
   const first=MON.map(m=>+i.months[m]||0).find(v=>v)||'';
@@ -1177,6 +1177,11 @@ function planBulkApply(id){const P=curPlan(),i=P.items.find(x=>x.id===id),mode=$
   const ms=$$('.pbm').filter(c=>c.checked).map(c=>+c.value);if(!ms.length){alert('바꿀 달을 골라 주세요');return}if($('#pbVal').value===''||isNaN(v)){alert('금액을 넣어 주세요');return}
   for(const m of ms){const cur=+i.months[m]||0;i.months[m]=Math.max(0,Math.round(mode==='set'?v:mode==='add'?cur+v:cur*(1+v/100)))}
   planTouch(P);closeModal();renderPlan();toast(`${i.name}: ${ms.length}개월 금액을 바꿨습니다`)}
+function planFilter(){const q=($('#planQ')?$('#planQ').value:'').trim().toLowerCase(),W=q.split(/\s+/).filter(Boolean),rows=$$('#planTable tbody tr');let n=0,tot=0;
+  rows.forEach(r=>{if(r.dataset.q===undefined)return;tot++;const ok=!W.length||W.every(w=>r.dataset.q.includes(w));r.style.display=ok?'':'none';if(ok)n++});
+  let grp=null,vis=0;const flush=()=>{if(grp)grp.style.display=(!W.length||vis)?'':'none'};
+  rows.forEach(r=>{if(r.classList.contains('pgrp')){flush();grp=r;vis=0}else if(r.dataset.q!==undefined){if(r.style.display!=='none')vis++}else{flush();grp=null}});flush();
+  $('#planQn').textContent=W.length?`${tot}개 중 ${n}개`:'';}
 function planScrollSetup(){const w=$('#planWrap'),t=$('#planTop'),tb=$('#planTable');if(!w||!tb)return;
   requestAnimationFrame(()=>{const c=tb.querySelector('thead th');if(c)tb.style.setProperty('--pl1',c.offsetWidth+'px');t.firstElementChild.style.width=tb.scrollWidth+'px'});
   if(w._ok)return;w._ok=1;let sync=0;
