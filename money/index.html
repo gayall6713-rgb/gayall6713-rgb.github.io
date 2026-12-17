@@ -1164,7 +1164,7 @@ function renderPlan(){
     for(const ct of (type==='지출'?cs:[null])){const rows=ct===null?all:all.filter(i=>(i.category||'기타')===ct).sort((a,b)=>(a.day||99)-(b.day||99));
     if(ct!==null)h+=`<tr class="pgrp"><td colspan="2" class="stl">■ ${esc(ct)} <span class="hint">${rows.length}개</span></td><td colspan="6"></td>${MON.map(m=>`<td class="r" data-pcat="${esc(ct)}" data-m="${m}"></td>`).join('')}<td class="r" data-pcat="${esc(ct)}" data-m="y"></td><td></td></tr>`;
     h+=rows.map(i=>`<tr data-q="${esc([i.name,i.category,i.payee,accName(i.accountId),i.owner,i.kw,i.day?i.day+'일':''].filter(Boolean).join(' ').toLowerCase())}"><td><span class="tag ${type==='수입'?'t-green':'t-red'}">${type}</span></td>
-      <td style="white-space:nowrap"><input value="${esc(i.name)}" style="width:128px" onchange="planField('${i.id}','name',this.value)"> ${i.loan?'<span class="tag t-green" title="대출 상환 스케줄과 연결됨">🔗 스케줄</span>':`<button class="btn sm noexp" title="여러 달 금액 한꺼번에 바꾸기" onclick="planBulkOpen('${i.id}')">일괄</button>`}</td>
+      <td style="white-space:nowrap"><input value="${esc(i.name)}" style="width:128px" onchange="planField('${i.id}','name',this.value)"> ${i.loan?`<span class="tag t-green" title="대출 상환 스케줄과 연결됨 (${LPART[i.loan.part]})">🔗</span>`:`<button class="btn sm noexp" title="여러 달 금액 한꺼번에 바꾸기" onclick="planBulkOpen('${i.id}')">일괄</button>`}</td>
       <td><select onchange="planField('${i.id}','category',this.value)">${catOpts(i.category,type)}</select>${i.catMatch?'<br><span class="hint" title="이 분류의 남은 거래를 모두 이 항목으로 봅니다">분류 전체</span>':''}</td>
       <td><input value="${esc(i.payee||'')}" style="width:100px" onchange="planField('${i.id}','payee',this.value)"></td>
       <td><select style="max-width:170px" onchange="planField('${i.id}','accountId',this.value)">${accOpts(i.accountId)}</select></td>
@@ -1192,18 +1192,19 @@ function planLoanOpen(focus){const P=curPlan();if(!P){alert('먼저 플랜을 �
   const guess=(d,part)=>{const cur=ex.find(i=>i.loan&&i.loan.id===d.id&&(i.loan.part===part||i.loan.part==='pay'));if(cur)return cur.id;
     const key=nsp(d.name).replace(/대출|캐피탈/g,'').slice(0,2),w=part==='principal'?/원금|상환/:/이자/;
     const c=ex.filter(i=>w.test(i.name)&&(!key||nsp(i.name).includes(key)||(d.kind&&nsp(i.name).includes(nsp(d.kind).slice(0,2)))));return c.length===1?c[0].id:''};
-  const opt=(sel)=>`<option value="">(연결 안 함)</option><option value="__new"${sel==='__new'?' selected':''}>＋ 새 줄 만들기</option>`+ex.map(i=>`<option value="${i.id}"${i.id===sel?' selected':''}>${esc(i.name)} (${esc(i.category||'')} · 월 ${won(+i.months[0]||0)})</option>`).join('');
+  const opt=(sel)=>`<option value="">(연결 안 함)</option><option value="__new"${sel==='__new'?' selected':''}>＋ 새 줄 만들기</option><option value="__new2"${sel==='__new2'?' selected':''}>＋ 새 줄 만들기 (따로)</option>`+ex.map(i=>`<option value="${i.id}"${i.id===sel?' selected':''}>${esc(i.name)} (${esc(i.category||'')} · 월 ${won(+i.months[0]||0)})</option>`).join('');
   openModal(`<div class="mhead"><h2>🏦 대출 상환 스케줄 → ${y}년 자금 플랜</h2><button class="x" onclick="closeModal()">✕</button></div><div class="mbody">
-   <p class="hint" style="margin-top:0">연결하면 그 줄의 1~12월 금액이 상환 스케줄의 회차 금액으로 자동으로 채워지고, 스케줄이 바뀌면 같이 바뀝니다. 지금 손으로 넣은 줄을 고르면 그 줄이 바뀌니 <b>두 번 잡히지 않아요.</b> 원금과 이자를 같은 줄로 고르면 합계(원금+이자)로 들어갑니다.</p>
+   <p class="hint" style="margin-top:0"><b>원금과 이자를 따로 보려면</b> 두 칸에 서로 다른 줄(또는 '새 줄 만들기 (따로)')을 고르세요. 연결하면 그 줄의 1~12월 금액이 상환 스케줄의 회차 금액으로 자동으로 채워지고, 스케줄이 바뀌면 같이 바뀝니다. 지금 손으로 넣은 줄을 고르면 그 줄이 바뀌니 <b>두 번 잡히지 않아요.</b> 원금과 이자를 같은 줄로 고르면 합계(원금+이자)로 들어갑니다.</p>
    <table><thead><tr><th>대출</th><th>${y}년 스케줄</th><th>원금 → 플랜 줄</th><th>이자 → 플랜 줄</th></tr></thead><tbody>${L.map(d=>{const r=d.sched.filter(x=>x.date.startsWith(y));
      return`<tr data-d="${d.id}"><td><b>${esc(d.name)}</b><br><span class="hint">${esc(d.owner||'')} · ${esc(accName(d.accountId))}</span></td><td>${r.length}회 · 원금 ${won(r.reduce((a,x)=>a+x.principal,0))}<br>이자 ${won(r.reduce((a,x)=>a+x.interest,0))}</td>
-     ${(()=>{let a=guess(d,'principal'),b=guess(d,'interest');if(d.id===focus&&!a&&!b)a=b='__new';return`<td><select class="lp-pr" style="max-width:260px">${opt(a)}</select></td><td><select class="lp-in" style="max-width:260px">${opt(b)}</select></td>`})()}</tr>`}).join('')}</tbody></table></div>
+     ${(()=>{let a=guess(d,'principal'),b=guess(d,'interest');if(d.id===focus&&!a&&!b){a='__new';b='__new2'}return`<td><select class="lp-pr" style="max-width:260px">${opt(a)}</select></td><td><select class="lp-in" style="max-width:260px">${opt(b)}</select></td>`})()}</tr>`}).join('')}</tbody></table></div>
    <div class="mfoot"><button class="btn" onclick="closeModal()">닫기</button><button class="btn pri" onclick="planLoanApply()">연결하고 반영</button></div>`,true)}
 function planLoanApply(){const P=curPlan(),y=$('#planYear').value;let n=0;
   $$('#mbox tr[data-d]').forEach(tr=>{const d=D.debts.find(x=>x.id===tr.dataset.d);let pr=tr.querySelector('.lp-pr').value,inn=tr.querySelector('.lp-in').value;
-    P.items.forEach(i=>{if(i.loan&&i.loan.id===d.id)delete i.loan});
-    const mk=part=>{const it={id:uid(),type:'지출',name:`${d.name} ${LPART[part]}`,category:'대출 상환',payee:d.inst||'',accountId:d.accountId||'',owner:d.owner,day:null,kw:'',months:MON.map(()=>0)};P.items.push(it);return it.id};
-    if(pr==='__new'&&inn==='__new'){pr=inn=mk('pay')}else{if(pr==='__new')pr=mk('principal');if(inn==='__new')inn=mk('interest')}
+    const was=P.items.filter(i=>i.loan&&i.loan.id===d.id);was.forEach(i=>delete i.loan);
+    const mk=part=>{const it={id:uid(),type:'지출',name:`${d.name} ${LPART[part]}`,category:'대출 상환',payee:d.inst||'',accountId:d.accountId||'',owner:d.owner,day:null,kw:'',months:MON.map(()=>0),loanMade:1};P.items.push(it);return it.id};
+    if(pr==='__new'&&inn==='__new'){pr=inn=mk('pay')}else{if(pr==='__new'||pr==='__new2')pr=mk('principal');if(inn==='__new'||inn==='__new2')inn=mk('interest')}
+    const keep=new Set([pr,inn]);const auto=i=>i.loanMade||Object.values(LPART).some(t=>i.name===`${d.name} ${t}`);P.items=P.items.filter(i=>!(was.includes(i)&&auto(i)&&!keep.has(i.id))); // 전에 자동으로 만든 줄이 안 쓰이면 지움 (두 번 잡히지 않게)
     if(pr&&pr===inn){P.items.find(i=>i.id===pr).loan={id:d.id,part:'pay'};n++}
     else{if(pr){P.items.find(i=>i.id===pr).loan={id:d.id,part:'principal'};n++}if(inn){P.items.find(i=>i.id===inn).loan={id:d.id,part:'interest'};n++}}});
   if(!cats().includes('대출 상환'))D.rules.push({cat:'대출 상환',kw:''});
