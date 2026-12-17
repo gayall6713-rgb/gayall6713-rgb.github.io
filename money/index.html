@@ -211,7 +211,7 @@ tr.pgrp td{background:#e8eef7!important;font-weight:800;color:var(--navy);font-s
       <label>카드 월 예상 결제액<input name="cardEst" type="number" style="width:150px" placeholder="카드만"></label>
       <label class="grow2">메모<input name="memo"></label>
     </div>
-    <div class="qrow"><button class="btn pri" onclick="saveForm('acc')">저장</button><button class="btn" onclick="resetForm('acc')">새로 입력</button></div>
+    <div class="qrow"><button class="btn pri" onclick="saveForm('acc')">저장</button><button class="btn" onclick="resetForm('acc')">새로 입력</button><button class="btn teal" onclick="accBulkOpen()">📋 카드·통장 여러 개 한꺼번에 등록</button></div>
   </div>
   <div class="panel"><h3>■ 명의 × 은행·카드사 한눈에</h3><div class="tw"><table id="accMatrix"></table></div></div>
   <div class="panel"><h3>■ 통장·카드 목록 (명의별)</h3><div class="tw"><table id="accTable"></table></div></div>
@@ -1835,6 +1835,31 @@ async function loanImport(){const f=$('#lsFile').files[0];if(!f){alert('파일�
   if(S.every(s=>!s.balance)){let b=S.reduce((a,s)=>a+s.principal,0);S.forEach(s=>{b-=s.principal;s.balance=b})}
   const d=curDebt();d.sched=S;d.term=S.length;if(!d.principal)d.principal=S[0].balance+S[0].principal;d.method='custom';closeModal();loanAfter(`상환스케줄 ${S.length}회차를 가져왔습니다`);setTimeout(()=>loanPastPaid(true),300)}
 
+/* 카드·통장 여러 개 한꺼번에 */
+function accBulkOpen(pre){pre=pre||{};
+  openModal(`<div class="mhead"><h2>📋 카드·통장 여러 개 한꺼번에 등록</h2><button class="x" onclick="closeModal()">✕</button></div><div class="mbody">
+  <p class="hint" style="margin-top:0">한 줄에 하나씩 <b>카드(통장) 이름, 끝 4자리</b>를 적으세요. '체크'가 들어가면 체크카드, 아니면 신용카드로 넣어요. 카드사 홈페이지의 카드 목록을 복사해서 붙여 넣어도 끝 4자리를 찾아요. <b>카드 번호 전체는 적지 마세요</b> (끝 4자리만 저장해요).</p>
+  <div class="qrow form"><label>명의<select id="abOwner">${D.owners.map(o=>`<option${o===pre.owner?' selected':''}>${esc(o)}</option>`).join('')}</select></label>
+   <label>카드사·은행<input id="abInst" value="${esc(pre.inst||'')}" placeholder="예: 국민카드"></label>
+   <label>종류<select id="abType"><option value="">자동 (체크 글자 보고)</option><option>신용카드</option><option>체크카드</option><option>은행</option></select></label>
+   <label>결제·출금 계정<select id="abPay"><option value="">(나중에)</option>${sortedAcc().filter(a=>!/카드/.test(a.type)).map(a=>`<option value="${a.id}">${accLabel(a)}</option>`).join('')}</select></label></div>
+  <textarea id="abText" rows="7" style="width:100%;font-family:inherit" placeholder="하이패스카드, 6013\n민 체크카드(RF), 5066">${esc(pre.text||'')}</textarea>
+  <div id="abPrev" class="hint"></div></div>
+  <div class="mfoot"><button class="btn" onclick="closeModal()">닫기</button><button class="btn" onclick="accBulkParse(true)">미리 보기</button><button class="btn pri" onclick="accBulkSave()">등록</button></div>`,true);
+  $('#abText').addEventListener('input',()=>accBulkParse(true));['#abOwner','#abInst','#abType'].forEach(id=>$(id).addEventListener('input',()=>accBulkParse(true)));accBulkParse(true)}
+function accBulkParse(show){const own=$('#abOwner').value,inst=$('#abInst').value.trim(),ty=$('#abType').value,out=[];
+  for(let l of $('#abText').value.split(/\n/)){l=l.trim();if(!l)continue;const ds=l.match(/\d[\d*\-\s]{2,}\d/g)||[];let l4='';for(const d of ds){const x=d.replace(/\D/g,'');if(x.length>=4)l4=x.slice(-4)}
+    let nm=l.replace(/\d[\d*\-\s]{2,}\d/g,' ').replace(/[,\t|]+/g,' ').replace(/\s+/g,' ').trim();if(!nm&&!l4)continue;
+    const type=ty||(/체크/.test(l)?'체크카드':/카드/.test(l+inst)?'신용카드':'은행');
+    const dup=D.accounts.find(a=>l4&&a.last4===l4&&nsp(a.inst||'')===nsp(inst));out.push({nm,l4,type,dup,name:[own,inst,nm].filter(Boolean).join(' ')})}
+  if(show)$('#abPrev').innerHTML=out.length?'<table><thead><tr><th>만들 이름</th><th>끝 4자리</th><th>종류</th><th></th></tr></thead><tbody>'+out.map(o=>`<tr><td>${esc(o.name)}</td><td>${esc(o.l4||'-')}</td><td>${esc(o.type)}</td><td>${o.dup?'<span style="color:var(--orange)">이미 있음 (건너뜀)</span>':'새로 등록'}</td></tr>`).join('')+'</tbody></table>':'';
+  return out}
+function accBulkSave(){const L=accBulkParse(false).filter(o=>!o.dup);if(!L.length){alert('새로 등록할 줄이 없어요');return}
+  const own=$('#abOwner').value,inst=$('#abInst').value.trim(),pay=$('#abPay').value;
+  L.forEach(o=>D.accounts.push({id:uid(),name:o.name,inst,last4:o.l4,acctNo:'',type:o.type,owner:own,payAcc:pay||'',memo:pay?'결제 계정: '+accName(pay):'한꺼번에 등록'}));
+  persist();closeModal();renderAll();go('acc');toast(`${L.length}개를 [통장·카드]에 등록했습니다`)}
+function accBulkFromHash(){const m=location.hash.match(/^#addcards=(.+)$/);if(!m)return;try{const o=JSON.parse(decodeURIComponent(escape(atob(decodeURIComponent(m[1])))));history.replaceState(null,'',location.pathname);go('acc');setTimeout(()=>accBulkOpen(o),300)}catch(e){}}
+
 /* 상환스케줄 파일로 대출 새로 등록 */
 function loanNewOpen(){const kinds=[...document.querySelectorAll('#debtForm [name=kind] option')].map(o=>o.textContent);
   openModal(`<div class="mhead"><h2>📥 상환스케줄 파일로 대출 등록</h2><button class="x" onclick="closeModal()">✕</button></div><div class="mbody">
@@ -1934,7 +1959,7 @@ function secFilter(sec){const k=sec.id.slice(2),inp=$('#q-'+k);if(!inp)return;co
       if(!W.length){r.style.display='';return}tot++;const ok=hit(secRowText(r));r.style.display=ok?'':'none';if(ok)n++})});
   sec.querySelectorAll('.cit,.gcard,a.ltile').forEach(e=>{if(!W.length){e.classList.remove('qdim');return}tot++;const ok=hit(secRowText(e));e.classList.toggle('qdim',!ok);if(ok)n++});
   $('#qn-'+k).textContent=W.length?(n?`${tot}개 중 ${n}개`:'찾는 내용이 없어요'):''}
-addExportBars();addSearchBars();renderAll();cloudStart();
+addExportBars();addSearchBars();renderAll();cloudStart();accBulkFromHash();
 </script>
 </body>
 </html>
