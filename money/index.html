@@ -261,7 +261,7 @@ tr.pgrp td{background:#e8eef7!important;font-weight:800;color:var(--navy);font-s
       <label>만기 월<input name="end" type="month"></label>
       <label class="grow2">메모<input name="memo"></label>
     </div>
-    <div class="qrow"><button class="btn pri" onclick="saveForm('debt')">저장</button><button class="btn" onclick="resetForm('debt')">새로 입력</button></div>
+    <div class="qrow"><button class="btn pri" onclick="saveForm('debt')">저장</button><button class="btn" onclick="resetForm('debt')">새로 입력</button><button class="btn green" onclick="loanNewOpen()">📥 상환스케줄 파일(PDF·엑셀)로 바로 등록</button></div>
   </div>
   <div class="panel"><h3>■ 부채 목록</h3><div class="tw"><table id="debtTable"></table></div></div>
   <div class="panel"><h3>■ 구독·렌탈 <span class="hint" style="font-weight:400">위 입력칸에서 종류를 <b>구독·렌탈</b>로 고르고 월 요금·결제일·시작 월·끝나는 월을 넣으세요. 원금·금리는 비워도 돼요. 부채 잔액에는 넣지 않아요.</span></h3><div class="tw"><table id="subTable"></table></div></div>
@@ -311,6 +311,7 @@ tr.pgrp td{background:#e8eef7!important;font-weight:800;color:var(--navy);font-s
     <label>연도<select id="planYear" onchange="renderPlan()"></select></label>
     <button class="btn pri" onclick="planNew()">➕ 새 연도 플랜 만들기</button>
     <button class="btn" onclick="planAddRow()">행 추가</button>
+    <button class="btn" onclick="planLoanOpen()">🏦 대출 상환 스케줄 연결</button>
     <button class="btn green" onclick="planImportOpen()">📥 엑셀에서 가져오기</button>
     <button class="btn" onclick="planTemplate()">📄 엑셀 양식 / 플랜 내보내기</button>
     <button class="btn red" onclick="planDelete()">이 연도 플랜 삭제</button>
@@ -1144,7 +1145,7 @@ function defaultPlanYear(){const now=new Date(),y=now.getFullYear();if(D.plans[y
 function planItemsSorted(P){return[...P.items].sort((a,b)=>(a.type===b.type?0:a.type==='수입'?-1:1))}
 function renderPlan(){
   const s=$('#planYear'),v=s.value;s.innerHTML=planYearList().map(y=>`<option value="${y}">${y}년${D.plans[y]?'':' (없음)'}</option>`).join('');s.value=v||defaultPlanYear();
-  const y=s.value,P=D.plans[y];
+  const y=s.value,P=D.plans[y];if(P)planSyncLoans(P,y);
   if(!P){$('#planKpis').innerHTML='';$('#planTable').innerHTML=`<tr><td class="empty">${y}년 플랜이 아직 없습니다. [➕ 새 연도 플랜 만들기]를 누르거나 엑셀에서 가져오세요.</td></tr>`;$('#planEditBox').style.display='';$('#planViewBox').innerHTML='';$$('#planTabs button').forEach(b=>b.classList.remove('on'));return}
   planKpis(P);
   const accOpts=id=>'<option value="">(전체)</option>'+sortedAcc().map(a=>`<option value="${a.id}"${a.id===id?' selected':''}>${accLabel(a)}</option>`).join('');
@@ -1156,14 +1157,14 @@ function renderPlan(){
     for(const ct of (type==='지출'?cs:[null])){const rows=ct===null?all:all.filter(i=>(i.category||'기타')===ct).sort((a,b)=>(a.day||99)-(b.day||99));
     if(ct!==null)h+=`<tr class="pgrp"><td colspan="2" class="stl">■ ${esc(ct)} <span class="hint">${rows.length}개</span></td><td colspan="6"></td>${MON.map(m=>`<td class="r" data-pcat="${esc(ct)}" data-m="${m}"></td>`).join('')}<td class="r" data-pcat="${esc(ct)}" data-m="y"></td><td></td></tr>`;
     h+=rows.map(i=>`<tr data-q="${esc([i.name,i.category,i.payee,accName(i.accountId),i.owner,i.kw,i.day?i.day+'일':''].filter(Boolean).join(' ').toLowerCase())}"><td><span class="tag ${type==='수입'?'t-green':'t-red'}">${type}</span></td>
-      <td style="white-space:nowrap"><input value="${esc(i.name)}" style="width:128px" onchange="planField('${i.id}','name',this.value)"> <button class="btn sm noexp" title="여러 달 금액 한꺼번에 바꾸기" onclick="planBulkOpen('${i.id}')">일괄</button></td>
+      <td style="white-space:nowrap"><input value="${esc(i.name)}" style="width:128px" onchange="planField('${i.id}','name',this.value)"> ${i.loan?'<span class="tag t-green" title="대출 상환 스케줄과 연결됨">🔗 스케줄</span>':`<button class="btn sm noexp" title="여러 달 금액 한꺼번에 바꾸기" onclick="planBulkOpen('${i.id}')">일괄</button>`}</td>
       <td><select onchange="planField('${i.id}','category',this.value)">${catOpts(i.category,type)}</select>${i.catMatch?'<br><span class="hint" title="이 분류의 남은 거래를 모두 이 항목으로 봅니다">분류 전체</span>':''}</td>
       <td><input value="${esc(i.payee||'')}" style="width:100px" onchange="planField('${i.id}','payee',this.value)"></td>
       <td><select style="max-width:170px" onchange="planField('${i.id}','accountId',this.value)">${accOpts(i.accountId)}</select></td>
       <td><select onchange="planField('${i.id}','owner',this.value)">${ownOpts(i.owner)}</select></td>
       <td><input type="number" min="1" max="31" value="${i.day||''}" style="width:58px" placeholder="일" onchange="planField('${i.id}','day',this.value?+this.value:null)"></td>
       <td><input value="${esc(i.kw||'')}" style="width:110px" placeholder="${esc(i.catMatch?'(분류 전체)':i.name)}" onchange="planField('${i.id}','kw',this.value)"></td>
-      ${MON.map(m=>`<td><input type="number" class="pm" value="${i.months[m]||''}" style="width:92px;text-align:right" onchange="planMon('${i.id}',${m},this.value)"></td>`).join('')}
+      ${MON.map(m=>`<td><input type="number" class="pm" value="${i.months[m]||''}" style="width:92px;text-align:right${i.loan?';background:#e8f5e9;border-color:#a5d6a7':''}" ${i.loan?'readonly title="대출 상환 스케줄에서 자동으로 들어옵니다. 고치려면 [🏦 대출 상환 스케줄 연결]에서 연결을 끊으세요."':`onchange="planMon('${i.id}',${m},this.value)"`}></td>`).join('')}
       <td class="r" id="pt-${i.id}"><b>${won(sum12(i.months))}</b></td>
       <td class="acts"><button class="btn sm red" onclick="planDelRow('${i.id}')">✕</button></td></tr>`).join('');}
     const rows=all;
@@ -1171,7 +1172,36 @@ function renderPlan(){
   h+=`<tr class="total"><td colspan="2" class="stl">수입 − 지출 (남는 돈)</td><td colspan="6"></td>${MON.map(m=>`<td class="r" id="ps-net-${m}"></td>`).join('')}<td class="r" id="ps-net-y"></td><td></td></tr>`;
   $('#planTable').innerHTML=h+'</tbody>';planTotals(P);planView();planScrollSetup();planFilter();
 }
-function planBulkOpen(id){const P=curPlan(),i=P.items.find(x=>x.id===id);if(!i)return;const cm=new Date().getMonth();
+/* 대출 상환 스케줄 → 자금 플랜 */
+const LPART={pay:'원금+이자',principal:'원금',interest:'이자'};
+function planSyncLoans(P,y){let ch=0;for(const i of P.items){if(!i.loan)continue;const d=D.debts.find(x=>x.id===i.loan.id);if(!d||!(d.sched&&d.sched.length)){delete i.loan;ch=1;continue}
+    const mm=MON.map(m=>{const ym=`${y}-${String(m+1).padStart(2,'0')}`;return Math.round(d.sched.filter(x=>x.date.startsWith(ym)).reduce((a,x)=>a+(+x[i.loan.part]||0),0))});
+    const dd=+((d.sched.find(x=>x.date.startsWith(y))||{}).date||'').slice(8,10)||i.day;
+    if(mm.join()!==i.months.join()||dd!==i.day){i.months=mm;i.day=dd;ch=1}}
+  if(ch)planTouch(P)}
+function planLoanOpen(focus){const P=curPlan();if(!P){alert('먼저 플랜을 만들거나 가져와 주세요');return}
+  const L=D.debts.filter(d=>d.sched&&d.sched.length);if(!L.length){alert('상환 스케줄이 들어간 대출이 없습니다. [대출·캐피탈] → [📅 상환 스케줄]에서 먼저 넣어 주세요.');return}
+  const ex=P.items.filter(i=>i.type==='지출'),y=$('#planYear').value;
+  const guess=(d,part)=>{const cur=ex.find(i=>i.loan&&i.loan.id===d.id&&(i.loan.part===part||i.loan.part==='pay'));if(cur)return cur.id;
+    const key=nsp(d.name).replace(/대출|캐피탈/g,'').slice(0,2),w=part==='principal'?/원금|상환/:/이자/;
+    const c=ex.filter(i=>w.test(i.name)&&(!key||nsp(i.name).includes(key)||(d.kind&&nsp(i.name).includes(nsp(d.kind).slice(0,2)))));return c.length===1?c[0].id:''};
+  const opt=(sel)=>`<option value="">(연결 안 함)</option><option value="__new"${sel==='__new'?' selected':''}>＋ 새 줄 만들기</option>`+ex.map(i=>`<option value="${i.id}"${i.id===sel?' selected':''}>${esc(i.name)} (${esc(i.category||'')} · 월 ${won(+i.months[0]||0)})</option>`).join('');
+  openModal(`<div class="mhead"><h2>🏦 대출 상환 스케줄 → ${y}년 자금 플랜</h2><button class="x" onclick="closeModal()">✕</button></div><div class="mbody">
+   <p class="hint" style="margin-top:0">연결하면 그 줄의 1~12월 금액이 상환 스케줄의 회차 금액으로 자동으로 채워지고, 스케줄이 바뀌면 같이 바뀝니다. 지금 손으로 넣은 줄을 고르면 그 줄이 바뀌니 <b>두 번 잡히지 않아요.</b> 원금과 이자를 같은 줄로 고르면 합계(원금+이자)로 들어갑니다.</p>
+   <table><thead><tr><th>대출</th><th>${y}년 스케줄</th><th>원금 → 플랜 줄</th><th>이자 → 플랜 줄</th></tr></thead><tbody>${L.map(d=>{const r=d.sched.filter(x=>x.date.startsWith(y));
+     return`<tr data-d="${d.id}"><td><b>${esc(d.name)}</b><br><span class="hint">${esc(d.owner||'')} · ${esc(accName(d.accountId))}</span></td><td>${r.length}회 · 원금 ${won(r.reduce((a,x)=>a+x.principal,0))}<br>이자 ${won(r.reduce((a,x)=>a+x.interest,0))}</td>
+     ${(()=>{let a=guess(d,'principal'),b=guess(d,'interest');if(d.id===focus&&!a&&!b)a=b='__new';return`<td><select class="lp-pr" style="max-width:260px">${opt(a)}</select></td><td><select class="lp-in" style="max-width:260px">${opt(b)}</select></td>`})()}</tr>`}).join('')}</tbody></table></div>
+   <div class="mfoot"><button class="btn" onclick="closeModal()">닫기</button><button class="btn pri" onclick="planLoanApply()">연결하고 반영</button></div>`,true)}
+function planLoanApply(){const P=curPlan(),y=$('#planYear').value;let n=0;
+  $$('#mbox tr[data-d]').forEach(tr=>{const d=D.debts.find(x=>x.id===tr.dataset.d);let pr=tr.querySelector('.lp-pr').value,inn=tr.querySelector('.lp-in').value;
+    P.items.forEach(i=>{if(i.loan&&i.loan.id===d.id)delete i.loan});
+    const mk=part=>{const it={id:uid(),type:'지출',name:`${d.name} ${LPART[part]}`,category:'대출 상환',payee:d.inst||'',accountId:d.accountId||'',owner:d.owner,day:null,kw:'',months:MON.map(()=>0)};P.items.push(it);return it.id};
+    if(pr==='__new'&&inn==='__new'){pr=inn=mk('pay')}else{if(pr==='__new')pr=mk('principal');if(inn==='__new')inn=mk('interest')}
+    if(pr&&pr===inn){P.items.find(i=>i.id===pr).loan={id:d.id,part:'pay'};n++}
+    else{if(pr){P.items.find(i=>i.id===pr).loan={id:d.id,part:'principal'};n++}if(inn){P.items.find(i=>i.id===inn).loan={id:d.id,part:'interest'};n++}}});
+  if(!cats().includes('대출 상환'))D.rules.push({cat:'대출 상환',kw:''});
+  planSyncLoans(P,y);planTouch(P);closeModal();renderPlan();toast(`${n}개 줄을 상환 스케줄과 연결했습니다`)}
+function planBulkOpen(id){const P=curPlan(),i=P.items.find(x=>x.id===id);if(!i)return;if(i.loan){alert('상환 스케줄과 연결된 줄은 자동으로 채워집니다.');return}const cm=new Date().getMonth();
   const first=MON.map(m=>+i.months[m]||0).find(v=>v)||'';
   openModal(`<div class="mhead"><h2>💰 금액 한꺼번에 바꾸기</h2><button class="x" onclick="closeModal()">✕</button></div><div class="mbody">
    <p style="margin-top:0"><b>${esc(i.name)}</b> · ${esc(i.owner||'')} · 지금 연간 ${won(sum12(i.months))}원</p>
@@ -1796,6 +1826,31 @@ async function loanImport(){const f=$('#lsFile').files[0];if(!f){alert('파일�
   if(!S.length){$('#lsMsg').innerHTML='<span style="color:var(--red)">회차 줄을 읽지 못했습니다.</span>';return}
   if(S.every(s=>!s.balance)){let b=S.reduce((a,s)=>a+s.principal,0);S.forEach(s=>{b-=s.principal;s.balance=b})}
   const d=curDebt();d.sched=S;d.term=S.length;if(!d.principal)d.principal=S[0].balance+S[0].principal;d.method='custom';closeModal();loanAfter(`상환스케줄 ${S.length}회차를 가져왔습니다`);setTimeout(()=>loanPastPaid(true),300)}
+
+/* 상환스케줄 파일로 대출 새로 등록 */
+function loanNewOpen(){const kinds=[...document.querySelectorAll('#debtForm [name=kind] option')].map(o=>o.textContent);
+  openModal(`<div class="mhead"><h2>📥 상환스케줄 파일로 대출 등록</h2><button class="x" onclick="closeModal()">✕</button></div><div class="mbody">
+  <p class="hint" style="margin-top:0">은행·캐피탈 상환스케줄 <b>PDF나 엑셀</b>을 고르면 회차·원금·이자·잔액을 읽어 대출을 만들고, 시작 월·만기·월 납입액·납부일·잔액도 채워요. 이름과 명의만 확인해 주세요.</p>
+  <div class="qrow"><input type="file" id="lsFile" accept=".pdf,.xlsx,.xls,.csv" onchange="loanNewGuess(this.files[0])"></div>
+  <div class="qrow form"><label class="grow2">이름<input id="lnName" placeholder="예: 차량 캐피탈"></label><label>종류<select id="lnKind">${kinds.map(k=>`<option>${esc(k)}</option>`).join('')}</select></label>
+   <label>금융사<input id="lnInst"></label><label>명의<select id="lnOwner">${D.owners.map(o=>`<option>${esc(o)}</option>`).join('')}</select></label>
+   <label>출금 계정<select id="lnAcc"><option value="">(선택)</option>${sortedAcc().map(a=>`<option value="${a.id}">${accLabel(a)}</option>`).join('')}</select></label><label>금리(연 %)<input id="lnRate" type="number" step="0.01" style="width:100px"></label></div>
+  <label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="lnPlan" checked> 다 넣은 뒤 자금 플랜에 연결하기 (월 납입액이 플랜에 자동으로 들어가요)</label>
+  <div id="lsMsg" class="hint"></div></div><div class="mfoot"><button class="btn" onclick="closeModal()">닫기</button><button class="btn pri" onclick="loanNewGo()">읽어서 등록</button></div>`)}
+function loanNewGuess(f){if(!f)return;const n=f.name,set=(id,v)=>{if(!$(id).value)$(id).value=v};
+  const inst=(n.match(/(현대캐피탈|KB캐피탈|하나캐피탈|BNK캐피탈|롯데캐피탈|우리캐피탈|신한캐피탈|JB우리캐피탈|[가-힣A-Z]+은행|[가-힣A-Z]+캐피탈|카카오뱅크|토스뱅크)/)||[])[1]||'';if(inst)set('#lnInst',inst);
+  const kind=/캐피탈|차량|자동차/.test(n)?'차량 캐피탈':/주택|담보|모기지/.test(n)?'주택담보대출':/전세/.test(n)?'전세대출':/신용/.test(n)?'신용대출':'';if(kind)$('#lnKind').value=kind;
+  set('#lnName',kind==='차량 캐피탈'?'차량 캐피탈':kind||(inst?inst+' 대출':''));
+  const own=OWN_ALIAS(n);if(own)$('#lnOwner').value=own}
+async function loanNewGo(){const f=$('#lsFile').files[0];if(!f){alert('상환스케줄 파일을 골라 주세요');return}const name=$('#lnName').value.trim();if(!name){alert('이름을 넣어 주세요');return}
+  const toPlan=$('#lnPlan').checked,d={id:uid(),name,kind:$('#lnKind').value,inst:$('#lnInst').value.trim(),owner:$('#lnOwner').value,accountId:$('#lnAcc').value,rate:$('#lnRate').value===''?null:+$('#lnRate').value,principal:null,balance:null,monthly:null,payDay:null,start:'',end:'',memo:'상환스케줄 파일로 등록'};
+  D.debts.push(d);const prev=debtCur;debtCur=d.id;
+  try{await loanImport()}catch(e){}
+  if(!(d.sched&&d.sched.length)){D.debts=D.debts.filter(x=>x.id!==d.id);debtCur=prev;return}
+  loanSync(d);persist();renderAll();
+  if(toPlan)setTimeout(()=>{const ys=Object.keys(D.plans).sort(),y=ys.includes(String(new Date().getFullYear()+1))?String(new Date().getFullYear()+1):ys.includes(String(new Date().getFullYear()))?String(new Date().getFullYear()):ys[ys.length-1];
+    if(!y){toast('자금 플랜이 아직 없어 연결은 나중에 [자금 플랜 → 🏦 대출 상환 스케줄 연결]에서 해 주세요');return}
+    go('plan');$('#planYear').value=y;planView('edit');renderPlan();planLoanOpen(d.id)},900)}
 
 /* ============ 바로가기 ============ */
 const LCOL={'은행':'#1e3a6e','카드':'#f47230','보험':'#00a37a','증권·투자':'#7b4bb7','대출·캐피탈':'#c62828','공과금·세금':'#6b7483','학교·학원':'#b45309','쇼핑':'#257de0','기타':'#9aa4b2'};
