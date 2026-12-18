@@ -808,6 +808,23 @@ function app_file_upload(dataUrl, folder, name) {
   return { id: f.getId(), url: f.getUrl(), name: f.getName(), folder: sub.getUrl() };
 }
 
+/** 여러 단계 폴더에 저장 — path 예: ['현금영수증 일괄발급', '20261218'] (없으면 만듦) */
+API_FNS.push('app_file_upload_to');
+function app_file_upload_to(dataUrl, path, name) {
+  const m = String(dataUrl || '').match(/^data:([^;,]+)(?:;[^,]*)?;base64,(.*)$/);
+  if (!m) throw new Error('파일을 읽지 못했어요.');
+  const bytes = Utilities.base64Decode(m[2]);
+  if (bytes.length > 15 * 1024 * 1024) throw new Error('파일이 너무 커요 (15MB까지).');
+  const safe = String(name || '파일').replace(/[\\/:*?"<>|]/g, '_').slice(0, 120);
+  let dir = file_folder_('월드네트웍스 업무관리 자료', DriveApp.getRootFolder());
+  (Array.isArray(path) ? path : [path]).slice(0, 5).forEach(function (p) {
+    const nm = String(p || '').replace(/[\\/]/g, '_').trim().slice(0, 80);
+    if (nm) dir = file_folder_(nm, dir);
+  });
+  const f = dir.createFile(Utilities.newBlob(bytes, m[1], safe));
+  return { id: f.getId(), url: f.getUrl(), name: f.getName(), folder: dir.getUrl() };
+}
+
 /* =====================================================================
    자동 백업 — 매일 새벽 6시, 업무관리 DB 시트를 통째로 복사
    (내 드라이브 / 월드네트웍스 업무관리 자료 / BACK UP, 지우지 않고 모두 보관)

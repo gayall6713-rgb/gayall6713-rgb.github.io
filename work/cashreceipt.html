@@ -72,6 +72,7 @@ td input[type=checkbox]{width:18px;height:18px}
     <li>상태가 <b>대기</b>인 건만 처음에 체크돼요. 이미 발급한 건은 체크를 풀어 주세요.</li>
     <li>홈택스 방식: 부가세 = 총액 × 10 ÷ 110 (원 미만 버림), 공급가액 = 총액 − 부가세 (홈택스 양식의 '부가가치세 계산식' 시트와 같은 식). 스케줄러 값과 다르면 부가세 밑에 작게 표시돼요.</li>
     <li>발급 번호 칸에 번호가 여러 개 있으면 첫 번호를 넣고 노란색으로 알려 드려요. 필요하면 칸에서 바로 고치세요.</li>
+    <li>내려받기를 누르면 PC와 함께 <b>구글 드라이브 › 월드네트웍스 업무관리 자료 › 현금영수증 일괄발급 › 그날 날짜 폴더(예: 20261218)</b>에도 자동 저장돼요. 날짜 폴더가 없으면 알아서 만들어요. 파일 이름: 현금영수증_일괄발급_날짜_시각_건수.xlsx (업무관리에 로그인돼 있어야 해요)</li>
     <li>내려받은 파일은 홈택스 › 현금영수증 › 일괄발급에서 <b>[파일검증]</b> 후 <b>[일괄발급]</b> 하세요. 양식의 다른 시트는 그대로 들어 있어요.</li>
   </ul>
 </section>
@@ -213,15 +214,44 @@ $('tb').addEventListener('change',function(e){
   keep=false; render();
 });
 function today(){ var d=new Date(); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }
+/* 구글 드라이브 자동 저장 — 업무관리 서버(app_file_upload) 사용, 업무관리 로그인 정보 그대로 씀 */
+var API_URL='https://script.google.com/macros/s/AKfycbzRh7ENM11uZtZtvdEQDvAXGE4GPJROabNNk1UcQ4EpIbPd0RYN0Yt7hb3xTSbj0-MjLg/exec';
+var DRIVE_FOLDER='현금영수증 일괄발급';
+function auth(){ try{ return JSON.parse(localStorage.getItem('wnWorkAuth')||'null'); }catch(e){ return null; } }
+function ymd(){ return today().replace(/-/g,''); }
+function apiCall(fn,args){
+  var a=auth(); if(!a) return Promise.reject(new Error('LOGIN'));
+  return fetch(API_URL,{method:'POST',body:JSON.stringify({password:a.pw,user:a.name,fn:fn,args:args})})
+    .then(function(r){ if(!r.ok) throw new Error('서버 오류 ('+r.status+')'); return r.json(); })
+    .then(function(j){ if(!j.ok){ if(j.error==='AUTH'||j.error==='NOPASS') throw new Error('LOGIN'); throw new Error(j.error); } return j.result; });
+}
+/* 업무관리 자료 › 현금영수증 일괄발급 › 20261218 폴더에 저장. 서버가 아직 예전 버전이면 '현금영수증 일괄발급' 폴더에 저장 */
+function driveSave(b64,name){
+  var data='data:application/vnd.openxmlformats-officedocument.spreadsheetml.sheet;base64,'+b64;
+  return apiCall('app_file_upload_to',[data,[DRIVE_FOLDER,ymd()],name]).then(function(r){ r.dated=true; return r; })
+    .catch(function(err){ if(!/허용되지 않은/.test(err.message)) throw err; return apiCall('app_file_upload',[data,DRIVE_FOLDER,name]); });
+}
+function now(){ var d=new Date(); return String(d.getHours()).padStart(2,'0')+String(d.getMinutes()).padStart(2,'0'); }
 $('dl').addEventListener('click',function(){
   var mode=$('vatMode').value, pick=rows.filter(function(r){return r.on;});
+  var name, b64;
   try{
     var wb=XLSX.read(new Uint8Array(tplBuf.slice(0)),{type:'array'});
     Core.fill(XLSX,wb,pick,mode);
-    var name='현금영수증_일괄발급_'+today()+'.xlsx';
+    name='현금영수증_일괄발급_'+ymd()+'_'+now()+'_'+pick.length+'건.xlsx';
     XLSX.writeFile(wb,name,{bookType:'xlsx'});
-    keep=true; setMsg(name+' 저장 완료 — '+pick.length+'건. 홈택스에서 [파일검증] 먼저 해 주세요.','ok');
-  }catch(err){ keep=true; setMsg('파일을 만들지 못했어요: '+(err.message||err),'err'); }
+    b64=XLSX.write(wb,{type:'base64',bookType:'xlsx'});
+  }catch(err){ keep=true; setMsg('파일을 만들지 못했어요: '+(err.message||err),'err'); return; }
+  keep=true; setMsg('PC에 '+name+' 저장 완료 · ☁️ 구글 드라이브에도 저장하는 중…','ok');
+  var m=$('msg');
+  driveSave(b64,name).then(function(r){
+    m.className='ok'; m.textContent='PC 저장 + ☁️ 구글 드라이브 '+(r&&r.dated?DRIVE_FOLDER+' › '+ymd()+' 폴더':DRIVE_FOLDER+' 폴더 (서버 업데이트 전이라 날짜 폴더 없이)')+'에 자동 저장 완료 — '+pick.length+'건 ';
+    if(r&&r.folder&&/^https:\/\//.test(r.folder)){ var a=document.createElement('a'); a.href=r.folder; a.target='_blank'; a.rel='noopener'; a.textContent='드라이브 폴더 열기'; m.appendChild(a); }
+    m.appendChild(document.createTextNode(' · 홈택스에서 [파일검증] 먼저 해 주세요.'));
+  }).catch(function(err){
+    m.className='err';
+    m.textContent='PC에는 저장했어요. 구글 드라이브 저장은 안 됐어요 — '+(err.message==='LOGIN'?'업무관리에 로그인(🔑)한 뒤 다시 눌러 주세요.':err.message==='Failed to fetch'?'인터넷 연결을 확인해 주세요.':err.message);
+  });
 });
 })();
 </script>
