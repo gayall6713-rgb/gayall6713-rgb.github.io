@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>현금영수증 홈택스 일괄발급 양식 만들기</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="cashreceipt_template.js"></script>
+<style>
+*{box-sizing:border-box}
+body{margin:0;font-family:"맑은 고딕","Malgun Gothic",sans-serif;background:#f3f5f9;color:#222;font-size:15px}
+main{max-width:1300px;margin:0 auto;padding:20px}
+h2.title{margin:4px 0 6px;font-size:21px}
+.hint{color:#666;font-size:13.5px;margin:4px 0 14px;line-height:1.6}
+.btn{border:1px solid #c9d1de;background:#fff;border-radius:6px;padding:7px 13px;font-size:14px;cursor:pointer;font-family:inherit}
+.btn:hover{background:#eef2f8}
+.btn.pri{background:#2563c9;border-color:#2563c9;color:#fff}.btn.pri:hover{background:#1d51a6}
+.btn.big{padding:10px 18px;font-size:15px;font-weight:700}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+#drop{display:block;text-align:center;border:2px dashed #9fb0cc;border-radius:10px;padding:26px 16px;background:#fff;cursor:pointer}
+#drop.on{border-color:#2563c9;background:#eef4ff}
+#drop b{font-size:17px;color:#1f3864}#drop span{display:block;color:#666;font-size:13.5px;margin-top:4px}
+#file{position:absolute;opacity:0;pointer-events:none;width:1px}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;margin:16px 0 12px}
+.card{background:#fff;border-radius:10px;padding:12px 16px;box-shadow:0 1px 3px rgba(0,0,0,.07)}
+.card .l{color:#666;font-size:13px}.card .v{font-size:22px;font-weight:700;margin-top:4px}
+.card.red .v{color:#c62828}
+.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:10px}
+.bar .grow{flex:1}
+.bar select{padding:7px 8px;border:1px solid #c9d1de;border-radius:6px;font:inherit;font-size:14px;background:#fff}
+#msg{margin:6px 0 10px;font-size:14.5px;font-weight:700}
+#msg.err{color:#c62828}#msg.ok{color:#15803d}
+.tw{overflow-x:auto;background:#fff;border-radius:10px;box-shadow:0 1px 3px rgba(0,0,0,.07)}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th{background:#e8edf6;color:#1f3864;font-weight:700;padding:8px;text-align:left;white-space:nowrap;border-bottom:1px solid #c7d2e3}
+td{padding:6px 8px;border-bottom:1px solid #e5e9f0;vertical-align:top}
+td.n{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+tr.off td{opacity:.45}tr.off td:first-child{opacity:1}
+td input[type=text]{width:100%;min-width:9em;padding:5px 7px;border:1px solid #c9d1de;border-radius:5px;font:inherit;font-size:14px;background:#fffbe6}
+td select{padding:5px;border:1px solid #c9d1de;border-radius:5px;font:inherit;font-size:14px;background:#fffbe6}
+td input[type=checkbox]{width:18px;height:18px}
+.chk{font-size:13px;line-height:1.45;min-width:12em}
+.chk .e{color:#c62828;display:block}.chk .w{color:#b45309;display:block}.chk .g{color:#15803d;font-weight:700}
+.orig{display:block;color:#777;font-size:12px;margin-top:2px}
+.foot{margin-top:14px;color:#555;font-size:13.5px;line-height:1.7;padding-left:18px}
+</style>
+</head>
+<body>
+<main>
+<h2 class="title">🏛️ 현금영수증 홈택스 일괄발급 양식 만들기</h2>
+<p class="hint">스케줄러에서 내려받은 <b>현금영수증 발급목록</b> 엑셀을 넣으면 홈택스 업로드 양식(7행부터)으로 옮겨 드려요. 파일은 이 컴퓨터 브라우저 안에서만 처리되고 어디에도 저장되지 않아요. 스케줄러는 건드리지 않아요.</p>
+<label id="drop" for="file"><b>📥 발급목록 파일을 여기에 끌어다 놓거나 눌러서 선택</b><span id="dropHint">현금영수증_발급목록_날짜.xlsx</span></label>
+<input type="file" id="file" accept=".xlsx,.xls,.csv">
+<section id="work" style="display:none">
+  <div class="cards">
+    <div class="card"><div class="l">발급할 건수</div><div class="v" id="sCnt">0</div></div>
+    <div class="card"><div class="l">총거래금액 합계</div><div class="v" id="sSum">0</div></div>
+    <div class="card" id="cErr"><div class="l">고쳐야 할 건</div><div class="v" id="sErr">0</div></div>
+  </div>
+  <div class="bar">
+    <label for="vatMode">공급가액·부가세</label>
+    <select id="vatMode"><option value="hometax">홈택스 방식으로 다시 계산 (권장)</option><option value="keep">스케줄러 값 그대로</option></select>
+    <span class="grow"></span>
+    <button class="btn pri big" id="dl" disabled>⬇ 홈택스 양식 내려받기</button>
+  </div>
+  <div id="msg"></div>
+  <div class="tw"><table>
+    <thead><tr><th>발급</th><th>입금일</th><th>고객명 · 구분</th><th>용도</th><th>발급수단번호</th><th>총거래금액</th><th>공급가액</th><th>부가세</th><th>메모</th><th>확인</th></tr></thead>
+    <tbody id="tb"></tbody>
+  </table></div>
+  <ul class="foot">
+    <li>상태가 <b>대기</b>인 건만 처음에 체크돼요. 이미 발급한 건은 체크를 풀어 주세요.</li>
+    <li>홈택스 방식: 부가세 = 총액 × 10 ÷ 110 (원 미만 버림), 공급가액 = 총액 − 부가세 (홈택스 양식의 '부가가치세 계산식' 시트와 같은 식). 스케줄러 값과 다르면 부가세 밑에 작게 표시돼요.</li>
+    <li>발급 번호 칸에 번호가 여러 개 있으면 첫 번호를 넣고 노란색으로 알려 드려요. 필요하면 칸에서 바로 고치세요.</li>
+    <li>내려받은 파일은 홈택스 › 현금영수증 › 일괄발급에서 <b>[파일검증]</b> 후 <b>[일괄발급]</b> 하세요. 양식의 다른 시트는 그대로 들어 있어요.</li>
+  </ul>
+</section>
+</main>
+<script id="core">
+/* 순수 변환 로직 (테스트 가능) */
+var Core = (function(){
+  function num(v){ if(v==null||v==='') return NaN; if(typeof v==='number') return v; return Number(String(v).replace(/[,\s원]/g,'')); }
+  function bytes(s){ var b=0; for(var ch of s){ var c=ch.codePointAt(0); b+= c<128?1:(c<2048?2:(c<65536?3:4)); } return b; }
+  function findCol(h, names){ for(var n of names){ var i=h.findIndex(x=>String(x||'').replace(/\s/g,'')===n.replace(/\s/g,'')); if(i>=0) return i; } return -1; }
+  function extractNums(s){ var m=String(s||'').match(/\d[\d\- ]{7,}\d/g)||[]; return m.map(x=>x.replace(/[^\d]/g,'')).filter(x=>x.length>=10); }
+  function vat(total, mode, row){
+    if(mode==='keep' && isFinite(row.supply0) && isFinite(row.vat0)) return {supply:row.supply0, vat:row.vat0};
+    var v=Math.floor(total*10/110); return {supply:total-v, vat:v};
+  }
+  function parse(aoa){
+    var hi=aoa.findIndex(r=>r&&r.some(c=>String(c||'').replace(/\s/g,'')==='발급번호'));
+    if(hi<0) throw new Error('"발급 번호" 열을 찾지 못했어요. 스케줄러에서 내려받은 발급목록 파일인지 확인해 주세요.');
+    var h=aoa[hi];
+    var C={date:findCol(h,['입금일']),name:findCol(h,['고객명']),no:findCol(h,['발급번호']),use:findCol(h,['용도']),kind:findCol(h,['구분']),amt:findCol(h,['금액','총거래금액','총액']),sup:findCol(h,['공급가액']),vat:findCol(h,['부가세','부가가치세']),st:findCol(h,['상태'])};
+    if(C.amt<0) throw new Error('"금액" 열을 찾지 못했어요.');
+    var out=[];
+    for(var r=hi+1;r<aoa.length;r++){
+      var a=aoa[r]||[]; var g=i=>i<0?'':(a[i]==null?'':a[i]);
+      var first=String(g(C.date)).trim();
+      if(first==='합계'||String(g(C.name)).trim()==='합계') continue;
+      var total=num(g(C.amt)); if(!isFinite(total)||total===0) continue;
+      var rawNo=String(g(C.no)).trim(); var nums=extractNums(rawNo);
+      var useTxt=String(g(C.use)); var use = /지출|사업자|1/.test(useTxt)?'1':'0';
+      var st=String(g(C.st)).trim();
+      var name=String(g(C.name)).trim(), kind=String(g(C.kind)).trim();
+      out.push({id:'r'+r, on: !(/완료|발급됨|취소/.test(st)), date:first, name:name, kind:kind, status:st,
+        rawNo:rawNo, multi: nums.length>1, no: nums[0]||rawNo.replace(/[^\d]/g,''), use:use,
+        total:total, supply0:num(g(C.sup)), vat0:num(g(C.vat)), memo:[name,kind].filter(Boolean).join(' ')});
+    }
+    return out;
+  }
+  function check(row, mode){
+    var e=[], w=[]; var no=String(row.no||'').replace(/-/g,'');
+    if(!no) e.push('발급수단번호가 비어 있어요');
+    else if(/[^\d]/.test(no)) e.push('번호에는 숫자와 - 만 쓸 수 있어요');
+    else if(no.length<10||no.length>19) e.push('번호는 10~19자리여야 해요 (지금 '+no.length+'자리)');
+    else if(/^01/.test(no)&&no.length>11&&no.length!==18) e.push('휴대폰 번호는 10~11자리여야 해요');
+    if(no==='0100001234'&&row.use!=='0') e.push('자진발급(010-000-1234)은 용도 0(소득공제)만 가능해요');
+    if(/^\d{10}$/.test(no)&&!/^0/.test(no)&&row.use!=='1') e.push('사업자번호로 보여요 — 용도를 1(지출증빙)로 바꿔 주세요');
+    if(row.multi) w.push('원래 칸에 번호가 여러 개 있어 첫 번호를 넣었어요. 맞는지 확인하세요');
+    if(!(row.total>=1&&row.total<=990000000)) e.push('총거래금액은 1원 ~ 9억9천만원이어야 해요');
+    if(row.total!==Math.round(row.total)) e.push('금액에 소수점이 있어요');
+    var c=vat(row.total,mode,row);
+    if(mode==='keep' && c.supply+c.vat!==row.total) e.push('공급가액+부가세가 총액과 달라요');
+    if(c.supply<1) e.push('공급가액이 1원 미만이에요');
+    if(bytes(row.memo||'')>300) e.push('메모가 너무 길어요 (한글 100자까지)');
+    return {e:e,w:w,calc:c};
+  }
+  function fill(XLSX, wb, rows, mode){
+    var ws=wb.Sheets['엑셀업로드양식']||wb.Sheets[wb.SheetNames[0]];
+    var rng=XLSX.utils.decode_range(ws['!ref']||'A1:F6');
+    for(var R=6;R<=Math.max(rng.e.r,6);R++) for(var Cc=0;Cc<6;Cc++) delete ws[XLSX.utils.encode_cell({r:R,c:Cc})];
+    var R0=6;
+    rows.forEach(function(row,i){
+      var c=vat(row.total,mode,row); var r=R0+i;
+      var put=(col,v,t)=>{ ws[XLSX.utils.encode_cell({r:r,c:col})]={t:t,v:v,z:t==='s'?'@':undefined}; };
+      put(0,row.use,'s'); put(1,String(row.no).replace(/-/g,''),'s');
+      put(2,row.total,'n'); put(3,c.supply,'n'); put(4,c.vat,'n');
+      if(row.memo) put(5,row.memo,'s');
+    });
+    rng.e.r=Math.max(5,R0+rows.length-1); rng.e.c=Math.max(rng.e.c,5);
+    ws['!ref']=XLSX.utils.encode_range(rng);
+    return wb;
+  }
+  return {parse:parse,check:check,fill:fill,vat:vat,bytes:bytes};
+})();
+if(typeof module!=='undefined') module.exports=Core;
+</script>
+<script>
+(function(){
+var $=function(id){return document.getElementById(id);};
+var fmt=function(n){return isFinite(n)?Number(n).toLocaleString('ko-KR'):'';};
+var esc=function(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});};
+var rows=[], fileName='', tplBuf=null;
+try{ var bin=atob(window.TPL_B64), u=new Uint8Array(bin.length); for(var i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i); tplBuf=u.buffer; }catch(e){}
+function setMsg(t,c){ var m=$('msg'); m.textContent=t||''; m.className=c||''; }
+var keep=false;
+function render(){
+  if(!rows.length){ $('work').style.display='none'; return; }
+  $('work').style.display='block';
+  var mode=$('vatMode').value, cnt=0,sum=0,bad=0;
+  $('tb').innerHTML=rows.map(function(r){
+    var k=Core.check(r,mode);
+    if(r.on){cnt++;sum+=r.total;if(k.e.length)bad++;}
+    var diff=(isFinite(r.vat0)&&k.calc.vat!==r.vat0)?'<span class="orig">스케줄러 '+fmt(r.vat0)+'</span>':'';
+    var chk=k.e.map(function(x){return '<span class="e">'+esc(x)+'</span>';}).join('')+k.w.map(function(x){return '<span class="w">'+esc(x)+'</span>';}).join('')+(!k.e.length&&!k.w.length?'<span class="g">OK</span>':'');
+    return '<tr class="'+(r.on?'':'off')+'" data-id="'+esc(r.id)+'">'+
+      '<td><input type="checkbox" data-f="on" '+(r.on?'checked':'')+' aria-label="발급 포함"></td>'+
+      '<td>'+esc(r.date)+(r.status?'<span class="orig">'+esc(r.status)+'</span>':'')+'</td>'+
+      '<td>'+esc(r.name)+'<span class="orig">'+esc(r.kind)+'</span></td>'+
+      '<td><select data-f="use" aria-label="용도"><option value="0" '+(r.use==='0'?'selected':'')+'>0 소득공제</option><option value="1" '+(r.use==='1'?'selected':'')+'>1 지출증빙</option></select></td>'+
+      '<td><input type="text" inputmode="numeric" data-f="no" value="'+esc(r.no)+'" aria-label="발급수단번호">'+(r.multi?'<span class="orig">원래: '+esc(r.rawNo)+'</span>':'')+'</td>'+
+      '<td class="n">'+fmt(r.total)+'</td><td class="n">'+fmt(k.calc.supply)+'</td><td class="n">'+fmt(k.calc.vat)+diff+'</td>'+
+      '<td><input type="text" data-f="memo" value="'+esc(r.memo)+'" aria-label="메모"></td>'+
+      '<td class="chk">'+(r.on?chk:'<span class="orig">제외</span>')+'</td></tr>';
+  }).join('');
+  $('sCnt').textContent=cnt; $('sSum').textContent=fmt(sum)+'원'; $('sErr').textContent=bad;
+  $('cErr').className='card'+(bad?' red':'');
+  $('dl').disabled=!(cnt>0&&!bad&&cnt<=1000&&tplBuf);
+  if(!keep){
+    if(!tplBuf) setMsg('홈택스 양식을 불러오지 못했어요. 새로고침해 주세요.','err');
+    else if(cnt>1000) setMsg('한 번에 1,000건까지만 올릴 수 있어요. 체크를 나눠서 내려받아 주세요.','err');
+    else if(bad) setMsg('빨간 표시가 있는 건을 고치거나 체크를 풀면 내려받을 수 있어요.','err');
+    else if(cnt) setMsg(cnt+'건 준비 완료','ok');
+    else setMsg('발급할 건을 체크해 주세요.','');
+  }
+}
+function load(file){
+  if(!file) return; fileName=file.name;
+  var rd=new FileReader();
+  rd.onload=function(e){
+    try{
+      var wb=XLSX.read(new Uint8Array(e.target.result),{type:'array'});
+      var sn=wb.SheetNames.filter(function(n){return /현금영수증/.test(n);})[0]||wb.SheetNames[0];
+      rows=Core.parse(XLSX.utils.sheet_to_json(wb.Sheets[sn],{header:1,raw:true,defval:''}));
+      $('dropHint').textContent=fileName+' · '+rows.length+'건 불러옴 (다른 파일을 넣으면 바뀌어요)';
+      keep=false; render();
+      if(!rows.length){ $('work').style.display='block'; setMsg('파일에서 발급할 건을 찾지 못했어요.','err'); }
+    }catch(err){ rows=[]; render(); $('work').style.display='block'; setMsg(err.message||'파일을 읽지 못했어요.','err'); }
+  };
+  rd.readAsArrayBuffer(file);
+}
+$('file').addEventListener('change',function(e){ load(e.target.files[0]); e.target.value=''; });
+var drop=$('drop');
+['dragenter','dragover'].forEach(function(t){drop.addEventListener(t,function(e){e.preventDefault();drop.classList.add('on');});});
+['dragleave','drop'].forEach(function(t){drop.addEventListener(t,function(e){e.preventDefault();drop.classList.remove('on');});});
+drop.addEventListener('drop',function(e){load(e.dataTransfer.files[0]);});
+$('vatMode').addEventListener('change',function(){keep=false;render();});
+$('tb').addEventListener('change',function(e){
+  var f=e.target.dataset.f, tr=e.target.closest('tr'); if(!f||!tr) return;
+  var r=rows.filter(function(x){return x.id===tr.dataset.id;})[0]; if(!r) return;
+  if(f==='on') r.on=e.target.checked; else if(f==='no'){ r.no=e.target.value.trim(); r.multi=false; } else r[f]=e.target.value;
+  keep=false; render();
+});
+function today(){ var d=new Date(); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); }
+$('dl').addEventListener('click',function(){
+  var mode=$('vatMode').value, pick=rows.filter(function(r){return r.on;});
+  try{
+    var wb=XLSX.read(new Uint8Array(tplBuf.slice(0)),{type:'array'});
+    Core.fill(XLSX,wb,pick,mode);
+    var name='현금영수증_일괄발급_'+today()+'.xlsx';
+    XLSX.writeFile(wb,name,{bookType:'xlsx'});
+    keep=true; setMsg(name+' 저장 완료 — '+pick.length+'건. 홈택스에서 [파일검증] 먼저 해 주세요.','ok');
+  }catch(err){ keep=true; setMsg('파일을 만들지 못했어요: '+(err.message||err),'err'); }
+});
+})();
+</script>
+</body>
+</html>

@@ -849,6 +849,7 @@ function render(){
   clientTypeFixOnce();
   document.querySelectorAll('#nav button').forEach(b => b.classList.toggle('on', b.dataset.v===view));
   if(view==='cards' && document.getElementById('csFrame')) return;   // 카드매출 화면은 그대로 둠
+  if(view==='acct' && sub.acct==='hometax' && document.getElementById('crFrame')) return;   // 현금영수증 일괄발급 화면은 그대로 둠 (작업 중 내용 유지)
   $('#main').innerHTML = ({home:vHome, clients:vClients, sites:vSites, stock:vStock, acct:vAcct, book:vBook, cards:vCards, cardbuy:vCardBuy, report:vReport})[view]();
   comboAll($('#main'));
 }
@@ -1536,7 +1537,7 @@ function printOrder(id){
 
 /* ===== 회계·장부 ===== */
 function vAcct(){
-  const t = tabs('acct', [['inv','🧾 세금계산서·영수증'],['cash','💳 현금영수증'],['ar','💰 미수금·미지급금'],['vat','🏛️ 부가세 신고·납부'],['month','📅 월별 합계']]);
+  const t = tabs('acct', [['inv','🧾 세금계산서·영수증'],['cash','💳 현금영수증'],['hometax','🏛️ 현금영수증 일괄발급'],['ar','💰 미수금·미지급금'],['vat','🏛️ 부가세 신고·납부'],['month','📅 월별 합계']]);
   let body = '';
   if(sub.acct==='inv' || sub.acct==='cash'){
     body = invLedger(sub.acct==='cash' ? '현금영수증' : null);
@@ -1558,13 +1559,16 @@ function vAcct(){
     body = `<div class="bar">${searchBox('상호, 용도, 현장')}
       <input type="month" id="m_cs" value="${esc(F.month)}" onchange="setF('month',this)">
       ${F.month?`<button class="btn sm" onclick="F.month='';render()">월 해제</button>`:''}
-      <span class="grow"></span><button class="btn pri big" onclick="edit('receipts')">➕ 현금영수증 입력</button></div>
+      <span class="grow"></span><button class="btn big" onclick="go('acct','hometax')">🏛️ 홈택스 일괄발급 양식 만들기</button><button class="btn pri big" onclick="edit('receipts')">➕ 현금영수증 입력</button></div>
     ${tbl([
       {l:'날짜',f:r => esc(r.date)},{l:'구분',f:r => (r.kind||'').startsWith('지출')?'<span class="tag t-gray">지출</span>':'<span class="tag t-blue">수입</span>'},
       {l:'상호',f:r => esc(r.party)},{l:'현장',f:r => esc(sNm(r))},{l:'용도',f:r => esc(r.purpose)},{l:'금액',n:1,f:r => won(r.amount)},
       {l:'',a:1,f:r => `<button class="btn sm" onclick="edit('receipts','${r.id}')">수정</button><button class="btn sm red" onclick="del('receipts','${r.id}')">삭제</button>`}
     ], rows, '현금영수증이 없어요',
     rows.length?['합계','','','','지출 '+won(sumBy(rows.filter(r => (r.kind||'').startsWith('지출')),'amount'))+' / 수입 '+won(sumBy(rows.filter(r => (r.kind||'').startsWith('수입')),'amount')),'','']:null)}`;
+  } else if(sub.acct==='hometax'){
+    body = `<p class="hint" style="margin:6px 0 10px">스케줄러에서 내려받은 현금영수증 발급목록을 홈택스 일괄발급 업로드 양식으로 바꿔요. (스케줄러는 그대로, 이 화면에서만 변환) <a href="cashreceipt.html" target="_blank" rel="noopener">새 창으로 열기</a></p>
+    <iframe id="crFrame" src="cashreceipt.html?v=1" style="width:100%;height:calc(100vh - 230px);min-height:640px;border:1px solid #c7d2e3;background:#fff"></iframe>`;
   } else if(sub.acct==='ar'){
     const group = kind => db.clients.map(c => {
       const inv = db.invoices.filter(i => i.client===c.id && i.kind===kind && invBal(i)>0);
