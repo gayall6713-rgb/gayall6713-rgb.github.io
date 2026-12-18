@@ -2286,7 +2286,17 @@ function delAccount(t, i){
 }
 
 /* ===== 통장·카드 내역 불러오기 ===== */
-const IMP = {rows:null, wallet:'', hdr:0, cDate:-1, cDesc:-1, cIn:-1, cOut:-1, cAmt:-1, card:false, preview:null, applyPay:true, fname:''};
+const IMP = {rows:null, wallet:'', hdr:0, cDate:-1, cDesc:-1, cIn:-1, cOut:-1, cAmt:-1, cVat:-1, cInd:-1, cNo:-1, cSt:-1, cBiz:-1, card:false, preview:null, applyPay:true, fname:''};
+/* 카드 승인내역 파일을 직접 불러올 때도 서버 자동입력과 똑같이 정리 (2026-12-18)
+   카드 분류 규칙 → 계정과목, 공제여부 표 → 공제/불공제, 부가세·업종·카드번호·취소 상태까지 넣고, 카드매입 화면에 바로 나오게 함 */
+const cNorm = s => String(s??'').replace(/주식회사|\(주\)|㈜|\s/g,'').toLowerCase();
+const impIsCardW = () => { const w = db.wallets.find(x => x.name===IMP.wallet); return IMP.card && (!w || w.kind==='카드'); };
+function cardRuleFor(shop, ind){
+  const txt = cNorm(shop+' '+(ind||''));
+  return (db.cardRules||[]).slice().sort((a,b) => N(a.rank)-N(b.rank)).find(r => r.kw && r.account && txt.includes(cNorm(r.kw))) || null;
+}
+const cardDed = a => ((db.deductions||[]).find(d => d.account===a)||{}).deduct || '불공제';
+const cardKey = (d, shop, amt, card) => d+'|'+cNorm(shop)+'|'+Math.round(amt)+'|'+String(card||'').replace(/\D/g,'').slice(-4);
 const colName = i => i<26 ? String.fromCharCode(65+i) : 'A'+String.fromCharCode(65+i-26);
 function normDate(s){
   s = String(s||'').trim(); if(!s) return '';
@@ -2340,16 +2350,31 @@ function impDetectCols(){
   IMP.cDesc = f(/가맹점|이용하신곳|이용처|상호/); if(IMP.cDesc<0) IMP.cDesc = f(/적요|내용|기재|받는분|보낸분|의뢰인|거래처|메모|비고/);
   IMP.cIn = f(/입금|맡기신/); IMP.cOut = f(/출금|찾으신/);
   IMP.cAmt = H.findIndex((c,i) => /이용금액|승인금액|결제금액|금액/.test(c) && !/잔액/.test(c) && i!==IMP.cIn && i!==IMP.cOut);
+  IMP.cVat = f(/^(부가세|세액|부가가치세)/); IMP.cInd = f(/업종/); IMP.cNo = f(/카드번호/);
+  IMP.cSt = H.findIndex(c => /상태|취소여부|구분/.test(c) && !/가맹점|과세/.test(c)); IMP.cBiz = f(/사업자/);
   const w = db.wallets.find(x => x.name===IMP.wallet);
   IMP.card = (w && w.kind==='카드') || (IMP.cIn<0 && IMP.cOut<0);
 }
 function impBuild(){
   if(IMP.cDate<0){ toast('날짜 칸을 골라 주세요'); return; }
   if(IMP.card ? IMP.cAmt<0 : (IMP.cIn<0 && IMP.cOut<0)){ toast(IMP.card ? '이용금액 칸을 골라 주세요' : '입금·출금 칸을 골라 주세요'); return; }
-  const out = [];
+  const out = [], isC = impIsCardW(), seen = {};
+  if(isC) cardV().forEach(v => { const k = cardKey(v.date, v.desc, cardAmt(v), v.card); seen[k] = (seen[k]||0) + 1; });
   for(let r=IMP.hdr+1; r<IMP.rows.length; r++){
     const row = IMP.rows[r]; const date = normDate(row[IMP.cDate]); if(!date) continue;
     const desc = (IMP.cDesc>=0 ? row[IMP.cDesc]||'' : '').trim();
+    if(isC){
+      if(!desc) continue;
+      const cancel = IMP.cSt>=0 && /취소/.test(row[IMP.cSt]||'');
+      let a = Math.abs(amt(row[IMP.cAmt])), vat = IMP.cVat>=0 ? Math.abs(amt(row[IMP.cVat])) : 0; if(!a) continue;
+      if(cancel || amt(row[IMP.cAmt]) < 0){ a = -a; vat = -vat; }
+      const ind = IMP.cInd>=0 ? row[IMP.cInd]||'' : '', no = IMP.cNo>=0 ? String(row[IMP.cNo]||'').replace(/\D/g,'').slice(-4) : '';
+      const k = cardKey(date, desc, a, no), dup = seen[k] > 0; if(dup) seen[k]--;
+      const rule = cardRuleFor(desc, ind), account = rule ? rule.account : '계정 미지정';
+      out.push({on:!dup, dup, date, desc, type: a>=0 ? '출금' : '입금', amount: Math.abs(a), account, client:'', key:[IMP.wallet, date, a>=0?'출금':'입금', Math.abs(a), desc].join('|'), auto:!!rule,
+        card:true, supply: a - vat, vat, biz: ind, cardNo: no ? '****'+no : '', bizno: IMP.cBiz>=0 ? row[IMP.cBiz]||'' : '', cancel, rmemo: rule && rule.memo || ''});
+      continue;
+    }
     let inn = 0, outv = 0;
     if(IMP.card){ const a = amt(row[IMP.cAmt]); if(a>=0) outv = a; else inn = -a; }
     else { inn = IMP.cIn>=0 ? amt(row[IMP.cIn]) : 0; outv = IMP.cOut>=0 ? amt(row[IMP.cOut]) : 0; }
@@ -2367,7 +2392,7 @@ function impBuild(){
 }
 function impSet(i, k, val){
   const r = IMP.preview[i]; r[k] = val;
-  if(k==='account' || k==='client') IMP.preview.forEach(x => { if(x!==r && x.desc && x.desc===r.desc && x.type===r.type) x[k] = val; });
+  if(k==='account' || k==='client') IMP.preview.forEach(x => { if(x!==r && x.desc && x.desc===r.desc && (x.type===r.type || r.card)) x[k] = val; });
   if(k==='client' && val && /^기타/.test(r.account)) { const a = r.type==='입금' ? '외상대 수금' : '외상대 지급'; IMP.preview.forEach(x => { if(x.desc===r.desc && x.type===r.type) x.account = a; }); }
   render();
 }
@@ -2375,13 +2400,19 @@ function impSave(){
   const sel = IMP.preview.filter(r => r.on);
   if(!sel.length){ toast('저장할 줄을 골라 주세요'); return; }
   if(!confirm(`${sel.length}건을 '${IMP.wallet}' 전표로 저장할까요?`)) return;
-  let paidN = 0;
+  let paidN = 0; const isC = sel.some(r => r.card);
   sel.forEach((r,j) => {
+    if(r.card){
+      db.vouchers.push({id:uid(), ts:Date.now()+j, date:r.date, type:r.type, account:r.account, wallet:IMP.wallet, client:r.client, site:'', desc:r.desc, amount:r.amount, key:r.key,
+        supply:r.supply, vat:r.vat, deduct:cardDed(r.account), biz:r.biz, card:r.cardNo, bizno:r.bizno, memo: r.cancel ? '승인취소' : r.rmemo, status: r.cancel ? '취소' : '정상', src:'법인카드'});
+      return;
+    }
     const v = {id:uid(), ts:Date.now()+j, date:r.date, type:r.type, account:r.account, wallet:IMP.wallet, client:r.client, site:'', desc:r.desc, amount:r.amount, key:r.key, src:'import'};
     db.vouchers.push(v); learnRule(r.desc, r.type, r.account, r.client);
     if(IMP.applyPay && payHook(v,false)) paidN++;
   });
   save(); IMP.rows = null; IMP.preview = null; VF.month = 'all';
+  if(isC){ const y = sel.map(r => r.date).sort().pop().slice(0,4); RQ.year = y; go('cardbuy'); toast(`카드 ${sel.length}건 저장 · 카드매입에 정리했어요`); return; }
   go('book','vouchers'); toast(`${sel.length}건 저장${paidN?` · 세금계산서 결제 ${paidN}건 반영`:''}`);
 }
 function bImport(){
@@ -2413,7 +2444,8 @@ function bImport(){
     <p class="hint">파란색 칸이 지금 고른 칸이에요. 첫 줄이 제목 줄이에요.</p></section>`;
   if(IMP.preview){
     const P = IMP.preview, on = P.filter(r => r.on), dupN = P.filter(r => r.dup).length;
-    const aOpts = (type,val) => db.accounts.filter(a => a.type===type).map(a => `<option${a.name===val?' selected':''}>${esc(a.name)}</option>`).join('');
+    const cAccts = [...new Set([...(db.deductions||[]).map(d => d.account), ...(db.cardRules||[]).map(r => r.account), ...db.accounts.filter(a => a.type==='출금').map(a => a.name)])].filter(Boolean);
+    const aOpts = (type,val,isCard) => [...new Set([val, ...(isCard ? cAccts : db.accounts.filter(a => a.type===type).map(a => a.name))])].filter(Boolean).map(a => `<option${a===val?' selected':''}>${esc(a)}</option>`).join('');
     const cOpts = val => `<option value="">(없음)</option>` + clientOpts().map(([a,b]) => `<option value="${a}"${a===val?' selected':''}>${esc(b)}</option>`).join('');
     h += `<section class="panel"><h3>④ 계정과목을 확인하고 저장하세요</h3>
       <div class="cards">${card('읽은 거래', P.length+'건')}${card('저장할 거래', on.length+'건','green')}${card('입금', won(sumBy(on.filter(r => r.type==='입금'),'amount')))}${card('출금', won(sumBy(on.filter(r => r.type==='출금'),'amount')))}${dupN?card('이미 넣은 거래 (제외)', dupN+'건','orange'):''}</div>
@@ -2425,7 +2457,7 @@ function bImport(){
       ${P.map((r,i) => `<tr style="${r.on?'':'opacity:.45'}"><td><input type="checkbox" ${r.on?'checked':''} onchange="IMP.preview[${i}].on=this.checked;render()"></td>
         <td style="white-space:nowrap">${r.date}</td><td>${esc(r.desc)}</td>
         <td class="r">${r.type==='입금'?won(r.amount):''}</td><td class="r">${r.type==='출금'?won(r.amount):''}</td>
-        <td><select onchange="impSet(${i},'account',this.value)">${aOpts(r.type,r.account)}</select></td>
+        <td><select onchange="impSet(${i},'account',this.value)">${aOpts(r.type,r.account,r.card)}</select></td>
         <td><select onchange="impSet(${i},'client',this.value)" style="max-width:180px">${cOpts(r.client)}</select></td>
         <td>${r.dup?'<span class="tag t-orange">이미 있음</span>':r.auto?'<span class="tag t-green">자동</span>':''}</td></tr>`).join('')}
       </tbody></table></div></section>`;
@@ -2584,7 +2616,9 @@ function bIssues(){
 const editVoucher = id => edit('vouchers', id);
 const NONOP_OUT = ['카드대금','가지급금','보증금','계좌간 이체','차입금 상환'];
 const NONOP_IN = ['가수금(대표)','계좌간 이체','차입금'];
-const isCardV = v => v.wallet==='법인카드' || v.src==='법인카드';
+let CWX = {w:null, set:new Set()};
+const cardWalletSet = () => { if(CWX.w!==db.wallets || CWX.n!==db.wallets.length){ CWX = {w:db.wallets, n:db.wallets.length, set:new Set(db.wallets.filter(w => w.kind==='카드').map(w => w.name))}; } return CWX.set; };
+const isCardV = v => v.wallet==='법인카드' || v.src==='법인카드' || cardWalletSet().has(v.wallet);   // 이름이 '법인카드'가 아닌 카드(종류: 카드)도 카드매입에 나옴
 const cardAmt = v => (v.type==='입금' ? -1 : 1) * N(v.amount);
 const bankV = () => db.vouchers.filter(v => !isCardV(v));
 const cardV = () => db.vouchers.filter(isCardV);
@@ -2826,6 +2860,14 @@ function exportTax(){
 }
 
 /* ----- 법인카드 ----- */
+/* 이미 들어간 카드 전표 중 계정이 비었거나 '미지정·기타출금'인 것에 카드 분류 규칙을 다시 적용 */
+function cardReclass(){
+  let n = 0;
+  cardV().forEach(v => { if(v.account && !/미지정|확인 필요|^기타/.test(v.account)) return;
+    const r = cardRuleFor(v.desc, v.biz); if(!r) return; v.account = r.account; v.deduct = cardDed(r.account); if(r.memo && !v.memo) v.memo = r.memo; n++; });
+  if(n){ save(); render(); }
+  toast(n ? `카드 ${n}건을 분류 규칙대로 정리했어요` : '규칙에 맞는 미분류 카드 내역이 없어요. [카드 분류 규칙]에 키워드를 넣어 주세요');
+}
 function cardSetAcct(id, el){
   const v = find('vouchers', id); if(!v) return;
   v.account = el.value; const d = (db.deductions||[]).find(x => x.account===v.account); if(d) v.deduct = d.deduct;
@@ -2995,7 +3037,7 @@ function vCardBuy(){
   while(rows.length && !rows[0].n && !rows[0].pay && !rows[0].left) rows.shift();
   const use = sumBy(C, cardAmt), pay = sumBy(P, 'amount'), unpaid = -walletBal(cw);
   return `<h2 class="title">카드매입 관리 <span class="hint" style="margin:0 0 0 14px;font-weight:400">법인카드 승인내역 · 계정 분류 · 공제 · 카드값 결제</span></h2>
-  <div class="bar"><button class="btn pri" onclick="impOpen()">📥 승인내역 자동입력</button><button class="btn" onclick="go('book','import')">🏦 승인내역 파일 직접 불러오기</button>
+  <div class="bar"><button class="btn pri" onclick="impOpen()">📥 승인내역 자동입력</button><button class="btn" onclick="go('book','import')">🏦 승인내역 파일 직접 불러오기</button><button class="btn" onclick="cardReclass()">🏷️ 미분류 다시 정리</button>
     <button class="btn" onclick="L.wallet='${esc(cw)}';go('book','cashbook')">💵 ${esc(cw)} 출납장</button><span class="grow"></span></div>
   <div class="cards">${card(RQ.year+'년 카드 사용 (순승인)', won(use)+'원','orange')}${card(RQ.year+'년 카드값 결제 (통장 출금)', won(pay)+'원','green')}${card('남은 카드값 (결제 예정)', wonc(unpaid)+'원', unpaid>0?'red':'')}</div>
   <div class="panel"><h3>■ 월별 사용·결제</h3>${tbl([{l:'월',f:r => esc(r.m)},{l:'건수',n:1,f:r => r.n},{l:'사용액 (순승인)',n:1,f:r => won(r.use)},{l:'카드값 결제',n:1,f:r => r.pay?won(r.pay):''},{l:'남은 카드값',n:1,f:r => `<b>${wonc(r.left)}</b>`}],
