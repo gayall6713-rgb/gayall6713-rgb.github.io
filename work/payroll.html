@@ -1,0 +1,2096 @@
+<!DOCTYPE html>
+<html lang="ko"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>급여관리 대장 - 월드네트웍스 업무관리</title>
+<style>:root{color-scheme:light;box-sizing:border-box}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]{display:none!important}</style>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;600;700&display=swap">
+<style>
+/* Layout: 상단 고정 바(회사명·탭) 아래 한 화면 업무 영역. 대장은 표, 나머지는 표 + 우측 모달. */
+:root{
+  --bg:#f3f5f8; --surface:#ffffff; --surface-2:#f8f9fb; --ink:#18212d; --muted:#5a6575; --line:#dce1e8;
+  --accent:#1f4e8c; --accent-ink:#ffffff; --accent-soft:#e7eef8; --seal:#b93a2b; --seal-soft:#fbecea;
+  --ok:#2c7a4b; --ok-soft:#e5f3ea; --warn:#9a6412; --warn-soft:#fdf3e1;
+  --font:"IBM Plex Sans KR","Apple SD Gothic Neo","Malgun Gothic","Noto Sans KR",system-ui,sans-serif;
+  --radius:8px;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#11151b; --surface:#19202a; --surface-2:#1e2632; --ink:#e5e9ef; --muted:#9aa5b3; --line:#2c3542;
+  --accent:#86aee6; --accent-ink:#0f1a2b; --accent-soft:#1c2a3e; --seal:#e5735f; --seal-soft:#3a201c;
+  --ok:#6cc28f; --ok-soft:#183025; --warn:#e0aa55; --warn-soft:#352914; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#11151b; --surface:#19202a; --surface-2:#1e2632; --ink:#e5e9ef; --muted:#9aa5b3; --line:#2c3542;
+  --accent:#86aee6; --accent-ink:#0f1a2b; --accent-soft:#1c2a3e; --seal:#e5735f; --seal-soft:#3a201c;
+  --ok:#6cc28f; --ok-soft:#183025; --warn:#e0aa55; --warn-soft:#352914; color-scheme:dark}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--ink);font-family:var(--font);font-size:14px;line-height:1.5}
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:10;background:var(--surface)}
+.num{font-variant-numeric:tabular-nums;text-align:right;white-space:nowrap}
+header.top{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;background:var(--surface);border-bottom:1px solid var(--line)}
+.wrap{padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));max-width:1480px;margin:0 auto}
+.brand{display:flex;align-items:center;gap:12px;padding-block:12px 6px;flex-wrap:wrap}
+.brand h1{font-size:18px;margin:0;font-weight:700;letter-spacing:-.01em}
+.brand .co{color:var(--muted);font-size:13px}
+.brand .spacer{flex:1}
+.chip{display:inline-flex;align-items:center;gap:6px;font-size:12px;padding:2px 10px;border-radius:999px;background:var(--surface-2);border:1px solid var(--line);color:var(--muted);white-space:nowrap}
+.chip.ok{background:var(--ok-soft);color:var(--ok);border-color:transparent}
+.chip.warn{background:var(--warn-soft);color:var(--warn);border-color:transparent}
+.chip.seal{background:var(--seal-soft);color:var(--seal);border-color:transparent}
+nav.tabs{display:flex;gap:2px;overflow-x:auto;scrollbar-width:none}
+nav.tabs a{padding:10px 14px;color:var(--muted);text-decoration:none;font-weight:500;border-bottom:2px solid transparent;white-space:nowrap}
+nav.tabs a[aria-current="page"]{color:var(--accent);border-color:var(--accent)}
+nav.tabs a:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+main{padding-block:18px 60px}
+.toolbar{display:flex;flex-wrap:wrap;gap:8px;align-items:end;margin-bottom:14px}
+.toolbar .grow{flex:1}
+.field{display:flex;flex-direction:column;gap:4px;min-width:0}
+.field>span{font-size:12px;color:var(--muted);letter-spacing:.02em}
+input,select,textarea{font:inherit;color:var(--ink);background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:7px 9px;min-width:0}
+input:focus-visible,select:focus-visible,textarea:focus-visible,button:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+input.n{text-align:right;font-variant-numeric:tabular-nums}
+button{font:inherit;cursor:pointer;border-radius:6px;padding:7px 13px;border:1px solid var(--line);background:var(--surface);color:var(--ink);white-space:nowrap}
+button:hover{background:var(--surface-2)}
+button.primary{background:var(--accent);color:var(--accent-ink);border-color:var(--accent);font-weight:600}
+button.primary:hover{filter:brightness(1.07)}
+button.danger{color:var(--seal);border-color:var(--seal)}
+button.danger.armed{background:var(--seal);color:#fff}
+button.ghost{border-color:transparent;background:transparent;color:var(--accent)}
+button:disabled{opacity:.5;cursor:not-allowed}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin-bottom:14px}
+.tile{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:12px 14px}
+.tile .k{font-size:12px;color:var(--muted)}
+.tile .v{font-size:20px;font-weight:700;font-variant-numeric:tabular-nums;margin-top:2px}
+.tile .v small{font-size:12px;font-weight:500;color:var(--muted);margin-left:2px}
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius)}
+.panel>h2,.panel>.ph{font-size:15px;margin:0;padding:12px 14px;border-bottom:1px solid var(--line);display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.panel .pb{padding:14px}
+.scroll{overflow-x:auto}
+table.grid{border-collapse:separate;border-spacing:0;width:100%;font-size:13px}
+table.grid th,table.grid td{padding:7px 10px;border-bottom:1px solid var(--line);white-space:nowrap}
+table.grid thead th{position:sticky;top:0;background:var(--surface-2);font-weight:600;color:var(--muted);font-size:12px;text-align:left}
+table.grid thead th.num{text-align:right}
+table.grid tbody tr.click{cursor:pointer}
+table.grid tbody tr.click:hover td{background:var(--accent-soft)}
+table.grid tfoot td{font-weight:700;background:var(--surface-2);border-top:2px solid var(--line)}
+table.grid .sticky1{position:sticky;left:0;background:var(--surface);z-index:1}
+table.grid thead .sticky1,table.grid tfoot .sticky1{background:var(--surface-2)}
+table.grid tr.click:hover .sticky1{background:var(--accent-soft)}
+th.grp-pay{border-top:3px solid var(--accent)}
+th.grp-ded{border-top:3px solid var(--seal)}
+td.net{font-weight:700;color:var(--accent)}
+.muted{color:var(--muted)}
+.small{font-size:12px}
+.empty{padding:40px 20px;text-align:center;color:var(--muted)}
+.empty b{display:block;color:var(--ink);font-size:16px;margin-bottom:6px}
+.banner{padding:10px 14px;border-radius:var(--radius);margin-bottom:14px;font-size:13px;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.banner.warn{background:var(--warn-soft);color:var(--warn)}
+.banner.info{background:var(--accent-soft);color:var(--ink)}
+.stamp{display:inline-block;border:2px solid var(--seal);color:var(--seal);border-radius:4px;padding:0 8px;font-weight:700;transform:rotate(-4deg);letter-spacing:.1em}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px}
+.three{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.four{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+@media (max-width:860px){.two{grid-template-columns:minmax(0,1fr)}.four{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:520px){.three{grid-template-columns:minmax(0,1fr)}.four{grid-template-columns:minmax(0,1fr)}}
+fieldset{border:1px solid var(--line);border-radius:var(--radius);padding:12px;margin:0;min-width:0}
+legend{padding:0 6px;font-weight:600;font-size:13px}
+.formgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+.check{display:flex;gap:6px;align-items:center;font-size:13px}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:4px 14px;font-size:13px}
+.kv dt{color:var(--muted)} .kv dd{margin:0;text-align:right;font-variant-numeric:tabular-nums}
+/* modal */
+.modal-bg{position:fixed;inset:0;background:rgba(10,15,25,.45);z-index:20;display:flex;justify-content:flex-end}
+.modal{background:var(--surface);width:min(720px,100%);height:100%;overflow-y:auto;padding:0 0 calc(24px + env(safe-area-inset-bottom,0px));box-shadow:-8px 0 30px rgba(0,0,0,.2)}
+.modal .mh{position:sticky;top:0;background:var(--surface);border-bottom:1px solid var(--line);padding:calc(12px + env(safe-area-inset-top,0px)) max(18px,env(safe-area-inset-right,0px)) 12px 18px;display:flex;align-items:center;gap:10px;z-index:2}
+.modal .mh h3{margin:0;font-size:16px;flex:1}
+.modal .mb{padding:16px max(18px,env(safe-area-inset-right,0px)) 16px 18px;display:flex;flex-direction:column;gap:14px}
+.modal .mf{display:flex;gap:8px;flex-wrap:wrap;padding:0 18px}
+.preview{background:var(--surface-2);border-radius:var(--radius);padding:12px}
+.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(20px + env(safe-area-inset-bottom,0px));background:var(--ink);color:var(--bg);padding:9px 16px;border-radius:999px;z-index:40;font-size:13px}
+/* 명세서 (항상 밝은 종이) */
+.slip-wrap{background:#e9ecf0;border-radius:var(--radius);padding:18px;overflow-x:auto}
+.slip{--p-ink:#141b24;--p-muted:#5b6573;--p-line:#c9cfd8;--p-head:#eef2f7;--p-accent:#1f4e8c;--p-seal:#b93a2b;
+  width:794px;min-height:1000px;margin:0 auto;background:#fff;color:var(--p-ink);padding:46px 50px;font-family:var(--font);font-size:13px;line-height:1.5}
+.slip h2{text-align:center;font-size:24px;letter-spacing:.35em;margin:0 0 4px;font-weight:700}
+.slip .sub{text-align:center;color:var(--p-muted);margin-bottom:20px}
+.slip table{width:100%;border-collapse:collapse}
+.slip td,.slip th{border:1px solid var(--p-line);padding:6px 9px}
+.slip th{background:var(--p-head);font-weight:600;text-align:left;width:16%}
+.slip .cols{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:14px}
+.slip .cols th{width:auto}
+.slip td.a{text-align:right;font-variant-numeric:tabular-nums}
+.slip .cap{font-weight:700;margin:16px 0 6px;font-size:13px;color:var(--p-accent)}
+.slip .tot td{font-weight:700;background:#f6f8fb}
+.slip .netbox{margin-top:14px;border:2px solid var(--p-accent);display:flex;justify-content:space-between;align-items:center;padding:12px 16px}
+.slip .netbox b{font-size:22px;font-variant-numeric:tabular-nums}
+.slip .calc td{font-size:12px}
+.slip .foot{margin-top:26px;text-align:center;color:var(--p-muted)}
+.slip .foot .co{color:var(--p-ink);font-weight:700;font-size:15px;margin-top:6px}
+.slip .appr{width:auto;border-collapse:collapse} .slip .appr th{width:74px;text-align:center;font-weight:600;padding:4px} .slip .appr td{height:62px} .slip .appr th.v{width:26px;line-height:1.3}
+.exf{--n:#1f4e8c;--ln:#c3ccd9;--hd:#eef2f7;--tot:#f4f7fb;--ink:#141b24;--mu:#5b6573;width:794px;margin:0 auto;background:#fff;color:var(--ink);font-family:"IBM Plex Sans KR","Malgun Gothic",sans-serif;font-size:13.5px;border:2px solid var(--n)}
+.exf table{width:100%;border-collapse:collapse;table-layout:fixed}
+.exf td,.exf th{border:1px solid var(--ln);padding:0 9px;height:40px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.exf .hd th{height:34px;font-weight:600;text-align:center;letter-spacing:.15em;width:88px;background:var(--n);color:#fff;border-color:var(--n);font-size:12.5px}
+.exf .hd .sg{height:78px;width:88px}
+.exf .hd .tt{text-align:left;padding-left:34px;border-left:0;border-top:0;border-bottom-color:var(--n)}
+.exf .hd .tt b{display:block;font-size:38px;font-weight:700;letter-spacing:.32em;color:var(--n)} .exf .hd .tt span{display:block;color:var(--mu);font-size:13px;margin-top:2px;letter-spacing:0}
+.exf .hd tr:first-child th:last-child,.exf .hd tr:last-child td:last-child{border-right:0}
+.exf .hd tr:last-child td{border-bottom:2px solid var(--n)}
+.exf .bd tr:last-child td{border-bottom:0} .exf .bd td:first-child{border-left:0} .exf .bd td:last-child{border-right:0}
+.exf .c{text-align:center} .exf .a{text-align:right;font-variant-numeric:tabular-nums}
+.exf .lb{text-align:center;background:var(--hd);font-weight:600;color:#2a3442}
+.exf .big{font-size:18px} .exf .amt{font-weight:700;color:var(--n)}
+.exf .b{font-weight:700}
+.exf .sec{font-weight:700;letter-spacing:.4em;background:var(--n);color:#fff;border-color:var(--n)}
+.exf .colh td{background:var(--hd);font-weight:600;color:#2a3442}
+.exf .tot td{background:var(--tot);border-top:2px solid var(--n)} .exf .tot .a{color:var(--n);font-weight:700}
+.exf .note{color:var(--mu)} .exf .dn{font-size:11.5px;line-height:1.25;white-space:normal;padding:0 4px;color:var(--n);font-weight:600}
+.exf .foot2{height:238px;padding:0;vertical-align:top} .exf .foot2 .req{text-align:center;margin-top:46px} .exf .foot2 .ent{text-align:center;font-weight:700;font-size:16px;margin-top:132px} .exf .ent .on{color:var(--n)}
+.exf .o{color:#b93a2b;font-weight:700}
+.exf.mono{--n:#141b24;--ln:#141b24;--hd:#fff;--tot:#fff;--mu:#141b24;font-family:"Malgun Gothic","IBM Plex Sans KR",sans-serif}
+.exf.mono .hd th{background:#fff;color:#141b24;font-weight:400;border-color:#141b24}
+.exf.mono .hd .tt{text-align:center;padding-left:0} .exf.mono .hd .tt b{font-size:44px;font-weight:800;letter-spacing:.02em} .exf.mono .hd .tt span{display:none}
+.exf.mono .hd tr:last-child td{border-bottom-width:1px}
+.exf.mono .sec{background:#fff;color:#141b24} .exf.mono .lb,.exf.mono .colh td{font-weight:400;color:#141b24}
+.exf.mono .amt,.exf.mono .tot .a,.exf.mono .ent .on,.exf.mono .o{color:#141b24} .exf.mono .amt{font-weight:400} .exf.mono .big{font-size:19px}
+.exf.mono .tot td,.exf.mono .ent{border-top-width:1px} .exf.mono{border-width:2px}
+.sss{--n:#1f4e8c;--ln:#c3ccd9;--hd:#eef2f7;--ink:#141b24;--mu:#5b6573;width:794px;min-height:1123px;box-sizing:border-box;margin:0 auto;background:#fff;color:var(--ink);font-family:"IBM Plex Sans KR","Malgun Gothic",sans-serif;padding:34px 34px 28px;display:flex;flex-direction:column;gap:14px}
+.sss .top{display:flex;align-items:flex-end;justify-content:space-between;border-bottom:2px solid var(--n);padding-bottom:10px}
+.sss .top b{font-size:30px;letter-spacing:.25em;color:var(--n)} .sss .top .sub{color:var(--mu);font-size:12.5px;margin-top:4px}
+.sss .sum{display:grid;grid-template-columns:repeat(4,1fr);border:1px solid var(--ln)} .sss .sum div{padding:7px 10px;border-left:1px solid var(--ln)} .sss .sum div:first-child{border-left:0}
+.sss .sum span{display:block;font-size:11px;color:var(--mu)} .sss .sum b{font-size:15px;font-variant-numeric:tabular-nums} .sss .sum .net b{color:var(--n)}
+.sss .cards{display:grid;gap:10px;align-content:start}
+.sss .card{border:1px solid var(--ln);break-inside:avoid}
+.sss .card .h{display:flex;justify-content:space-between;align-items:baseline;background:var(--hd);padding:5px 8px;border-bottom:1px solid var(--ln)} .sss .card .h b{font-size:1.15em} .sss .card .h span{color:var(--mu);font-size:.9em}
+.sss .card table{width:100%;border-collapse:collapse;table-layout:fixed} .sss .card td{padding:2px 7px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums}
+.sss .card td.a{text-align:right} .sss .card td.k{color:#2a3442} .sss .card td.sp{border-left:1px solid var(--ln)}
+.sss .card tr.t td{border-top:1px solid var(--ln);font-weight:600}
+.sss .card .net{display:flex;justify-content:space-between;padding:5px 8px;border-top:1px solid var(--n);font-weight:700} .sss .card .net b{color:var(--n);font-variant-numeric:tabular-nums}
+.sss .ft{margin-top:auto;text-align:center;color:var(--mu);font-size:12px} .sss .ft b{display:block;color:var(--ink);font-size:14px;margin-top:4px}
+.insfiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:10px}
+.insfile{display:flex;gap:10px;border:1px solid var(--line);border-radius:var(--radius);padding:8px;align-items:center;min-width:0}
+.insfile .thumb{flex:0 0 56px;height:72px;border:1px solid var(--line);border-radius:6px;display:flex;align-items:center;justify-content:center;overflow:hidden;background:var(--surface-2);font-size:12px;font-weight:700;color:var(--muted);text-decoration:none}
+.insfile .thumb img{width:100%;height:100%;object-fit:cover}
+.insfile .meta{min-width:0;display:flex;flex-direction:column;gap:2px;font-size:13px} .insfile .meta b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.linkbtn{background:none;border:0;padding:0;color:var(--warn);cursor:pointer;font:inherit;min-height:0}
+#pdfStage{position:fixed;left:-10000px;top:0}
+.cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));border-left:1px solid var(--line);border-top:1px solid var(--line)}
+.cal .dow{padding:6px 8px;font-size:12px;color:var(--muted);background:var(--surface-2);border-right:1px solid var(--line);border-bottom:1px solid var(--line);font-weight:600}
+.cal .dow.sun,.cal .day.sun .dn{color:var(--seal)} .cal .dow.sat,.cal .day.sat .dn{color:var(--accent)}
+.cal .day{min-height:104px;padding:5px 6px;border-right:1px solid var(--line);border-bottom:1px solid var(--line);background:var(--surface);cursor:pointer;display:flex;flex-direction:column;gap:3px;min-width:0}
+.cal .day:hover{background:var(--accent-soft)}
+.cal .day.out{background:var(--surface-2)} .cal .day.out .dn{opacity:.45}
+.cal .day.today{box-shadow:inset 0 0 0 2px var(--accent)}
+.cal .dn{font-size:12px;font-weight:600;font-variant-numeric:tabular-nums}
+.ev{font-size:11.5px;line-height:1.35;padding:1px 6px;border-radius:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;background:var(--surface-2);color:var(--ink)}
+.ev.pay{background:var(--accent);color:var(--accent-ink);font-weight:600}
+.ev.tax{background:var(--seal-soft);color:var(--seal)}
+.ev.leave{background:var(--ok-soft);color:var(--ok)}
+.ev.hr{background:var(--warn-soft);color:var(--warn)}
+.ev.mine{background:var(--accent-soft);color:var(--accent)}
+.ev.more{background:transparent;color:var(--muted)}
+.legend{display:flex;gap:6px;flex-wrap:wrap}
+.calgrid{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:14px;align-items:start}
+.uplist{display:flex;flex-direction:column}
+.uplist .u{display:grid;grid-template-columns:54px minmax(0,1fr);gap:8px;padding:8px 14px;border-bottom:1px solid var(--line);font-size:13px}
+.uplist .u .d{color:var(--muted);font-variant-numeric:tabular-nums;font-size:12px}
+.uplist .u.today .d{color:var(--accent);font-weight:700}
+@media (max-width:980px){.calgrid{grid-template-columns:minmax(0,1fr)}}
+@media (max-width:640px){.cal .day{min-height:64px;padding:3px}.ev{font-size:10px;padding:0 3px}.cal .dow{padding:4px}}
+@media (prefers-reduced-motion:no-preference){.modal{animation:slide .18s ease-out}@keyframes slide{from{transform:translateX(30px);opacity:.6}to{transform:none;opacity:1}}}
+</style>
+</head><body>
+<header class="top">
+  <div class="wrap">
+    <div class="brand">
+      <h1>급여관리 대장</h1>
+      <span class="co" id="coName"></span>
+      <span class="spacer"></span>
+      <span id="appBtn"></span>
+      <span class="chip" id="saveChip">저장소 연결 중</span>
+    </div>
+    <nav class="tabs" id="tabs">
+      <a href="#calendar" data-tab="calendar">일정</a>
+      <a href="#ledger" data-tab="ledger">급여대장</a>
+      <a href="#slips" data-tab="slips">급여명세서</a>
+      <a href="#expense" data-tab="expense">지출결의서</a>
+      <a href="#insurance" data-tab="insurance">4대보험</a>
+      <a href="#staff" data-tab="staff">직원관리</a>
+      <a href="#leave" data-tab="leave">연차관리</a>
+      <a href="#severance" data-tab="severance">퇴직금</a>
+      <a href="#config" data-tab="config">기본설정</a>
+    </nav>
+  </div>
+</header>
+<main class="wrap" id="main"><div class="empty"><b>급여 자료를 불러오는 중이에요</b>잠시만 기다려 주세요.</div></main>
+<div id="modalRoot"></div>
+<div id="pdfStage" aria-hidden="true"></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script src="taxpdf.js?v=1"></script>
+<script>
+"use strict";
+/* ====================== 기본 설정 ====================== */
+const DEFAULT_SETTINGS = {
+  company:{name:"", ceo:"", bizNo:"", address:"", payDay:25},
+  rates:{np:4.75, hi:3.595, hiTotal:7.19, ltc:0.9448, ei:0.9, eiExtra:0.25, ia:0.7, npMin:410000, npMax:6590000},
+  small5:false, baseHours:209, leaveBasis:"hire",
+  kidCredit:[12500, 29160, 25000],
+  items:[
+    {id:"base", name:"기본급", kind:"base", taxFree:0, ordinary:true},
+    {id:"pos", name:"직책수당", kind:"fixed", taxFree:0, ordinary:true},
+    {id:"meal", name:"식대", kind:"fixed", taxFree:200000, ordinary:false},
+    {id:"car", name:"자가운전보조금", kind:"fixed", taxFree:200000, ordinary:false},
+    {id:"child", name:"보육수당", kind:"fixed", taxFree:200000, ordinary:false},
+    {id:"ot", name:"연장근로수당", kind:"ot", taxFree:0, ordinary:false},
+    {id:"night", name:"야간근로수당", kind:"night", taxFree:0, ordinary:false},
+    {id:"hol", name:"휴일근로수당", kind:"hol", taxFree:0, ordinary:false},
+    {id:"holx", name:"휴일연장수당", kind:"holx", taxFree:0, ordinary:false},
+    {id:"bonus", name:"상여금", kind:"var", taxFree:0, ordinary:false},
+    {id:"leavepay", name:"연차수당", kind:"var", taxFree:0, ordinary:false},
+    {id:"etc", name:"기타수당", kind:"var", taxFree:0, ordinary:false}
+  ],
+  deductItems:[
+    {id:"adv", name:"가불금"}, {id:"etcd", name:"기타공제"},
+    {id:"ytax", name:"연말정산 소득세"}, {id:"ylocal", name:"연말정산 지방소득세"},
+    {id:"hiSettle", name:"건강보험 정산"}, {id:"ltcSettle", name:"장기요양 정산"}, {id:"eiSettle", name:"고용보험 정산"}
+  ]
+};
+const AUTO_KINDS = ["ot","night","hol","holx"];
+const HOUR_LABEL = {ot:"연장", night:"야간", hol:"휴일(8h 이내)", holx:"휴일(8h 초과)"};
+const LEAVE_TYPES = [
+  {t:"연차", d:1, use:true},{t:"반차", d:0.5, use:true},{t:"반반차", d:0.25, use:true},
+  {t:"병가", d:1, use:false},{t:"경조사", d:1, use:false},{t:"공가", d:1, use:false},{t:"기타", d:1, use:false}
+];
+
+/* ====================== 유틸 ====================== */
+const $ = s => document.querySelector(s);
+const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const num = v => { if (v === null || v === undefined || v === "") return 0; const n = Number(String(v).replace(/[^0-9.\-]/g, "")); return isFinite(n) ? n : 0; };
+const won = n => Math.round(num(n)).toLocaleString("ko-KR");
+const wonOrDash = n => num(n) ? won(n) : "";
+const fl10 = n => Math.floor(n / 10) * 10;
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+const clone = o => JSON.parse(JSON.stringify(o));
+const pad = n => String(n).padStart(2, "0");
+const todayStr = () => { const d = new Date(); return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`; };
+const thisMonth = () => todayStr().slice(0, 7);
+function pd(s){ const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s || ""); return m ? {y:+m[1], m:+m[2], d:+m[3]} : null; }
+const dim = (y, m) => new Date(Date.UTC(y, m, 0)).getUTCDate();
+const ds = (y, m, d) => `${y}-${pad(m)}-${pad(d)}`;
+function addMonths(s, k){ const p = pd(s); let y = p.y, m = p.m + k; y += Math.floor((m - 1) / 12); m = ((m - 1) % 12 + 12) % 12 + 1; return ds(y, m, Math.min(p.d, dim(y, m))); }
+const addYears = (s, k) => addMonths(s, 12 * k);
+const utc = s => { const p = pd(s); return Date.UTC(p.y, p.m - 1, p.d); };
+const addDays = (s, k) => { const d = new Date(utc(s) + k * 864e5); return ds(d.getUTCFullYear(), d.getUTCMonth() + 1, d.getUTCDate()); };
+const daysBetween = (a, b) => Math.round((utc(b) - utc(a)) / 864e5);
+function fullMonths(a, b){ if (!pd(a) || !pd(b) || b < a) return 0; let k = 0; while (addMonths(a, k + 1) <= b) k++; return k; }
+const fullYears = (a, b) => Math.floor(fullMonths(a, b) / 12);
+function tenureText(a, b){ const m = fullMonths(a, b); return `${Math.floor(m/12)}년 ${m%12}개월`; }
+const monthLabel = ym => { const [y, m] = ym.split("-"); return `${y}년 ${+m}월`; };
+const monthEnd = ym => { const [y, m] = ym.split("-").map(Number); return ds(y, m, dim(y, m)); };
+
+/* ====================== 상태 ====================== */
+const state = {
+  settings: clone(DEFAULT_SETTINGS), emps: [], payroll: {}, leaves: [], taxTable: null,
+  tab: "calendar", calMonth: thisMonth(), events: [], expenses: {}, expMonth: null, insurance: {}, insMonth: null, month: thisMonth(), slipMonth: null, slipEmp: null, staffFilter: "active", staffQ: "",
+  leaveAsOf: todayStr(), leaveEmp: "", sev: {}, mode: null, loaded: {}, dirty: false, slow: false
+};
+
+/* ====================== 업무관리 서버 연결 ======================
+   업무관리(https://gayall6713-rgb.github.io/work/)와 같은 서버·같은 로그인을 씁니다.
+   급여 자료는 '월드네트웍스 업무관리 DB' 시트의 '급여_문서' 탭에 저장되고, 매일 새벽 6시 자동 백업에 함께 들어갑니다. */
+const API_URL = "https://script.google.com/macros/s/AKfycbzRh7ENM11uZtZtvdEQDvAXGE4GPJROabNNk1UcQ4EpIbPd0RYN0Yt7hb3xTSbj0-MjLg/exec";
+function srvAuth(){ try { return JSON.parse(localStorage.getItem("wnWorkAuth") || "null"); } catch (e) { return null; } }
+async function srvCall(fn, ...args){
+  const a = srvAuth(); if (!a) throw new Error("LOGIN");
+  let r; try { r = await fetch(API_URL, {method: "POST", body: JSON.stringify({password: a.pw, user: a.name, fn, args})}); } catch (e) { throw new Error("NET"); }
+  if (!r.ok) throw new Error("서버 오류 (" + r.status + ")");
+  const j = await r.json();
+  if (!j.ok){ if (j.error === "AUTH" || j.error === "NOPASS") throw new Error("LOGIN"); throw new Error(j.error); }
+  return j.result;
+}
+function applyOp(L, o){
+  const [col, id] = o.path.split("/");
+  if (col === "config"){ L[id] = o.op === "put" ? o.body : null; return; }
+  L[col] = L[col] || {};
+  if (o.op === "put") L[col][id] = o.body; else delete L[col][id];
+}
+function docsToLocal(docs){
+  const L = {settings: null, taxtable: null, employees: {}, payroll: {}, leaves: {}, events: {}, expenses: {}, insurance: {}};
+  Object.entries(docs).forEach(([path, body]) => applyOp(L, {op: "put", path, body}));
+  return L;
+}
+/* 바뀐 문서를 모아서 서버에 올림 (끊기면 이 PC에 남겨 두었다가 다시 올림) */
+const PQ = {
+  KEY: "wn-payroll-pending", busy: false, again: false, timer: null,
+  load(){ try { return JSON.parse(localStorage.getItem(this.KEY) || "[]"); } catch (e) { return []; } },
+  save(q){ try { localStorage.setItem(this.KEY, JSON.stringify(q)); } catch (e) { toast("이 PC 저장 공간이 부족해요. 서버 연결을 확인해 주세요."); } },
+  push(o){ const q = this.load().filter(x => x.path !== o.path); q.push(o); this.save(q); updateChip(); clearTimeout(this.timer); this.timer = setTimeout(() => this.flush(), 500); return Promise.resolve(); },
+  async flush(){
+    if (state.mode !== "srv") return;
+    if (this.busy){ this.again = true; return; }
+    const q = this.load(); if (!q.length){ updateChip(); return; }
+    this.busy = true; const sent = q.slice(0, 25);
+    try {
+      await srvCall("app_pay_batch", sent);
+      const keys = new Set(sent.map(o => o.path + "\u0000" + JSON.stringify(o.body === undefined ? null : o.body)));
+      this.save(this.load().filter(o => !keys.has(o.path + "\u0000" + JSON.stringify(o.body === undefined ? null : o.body))));
+      state.srvErr = false;
+    } catch (e){
+      state.srvErr = true; if (e.message === "LOGIN") toast("업무관리 로그인이 풀렸어요. 업무관리에서 다시 로그인해 주세요. 입력한 내용은 이 PC에 남아 있어요.");
+      setTimeout(() => this.flush(), 8000);
+    }
+    this.busy = false; updateChip();
+    if (!state.srvErr && (this.again || this.load().length)){ this.again = false; setTimeout(() => this.flush(), 200); }
+  }
+};
+window.addEventListener("online", () => PQ.flush());
+const b64utf8 = s => { const u = new TextEncoder().encode(s); let t = ""; for (let i = 0; i < u.length; i += 0x8000) t += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000)); return btoa(t); };
+const fileDataUrl = f => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = rej; r.readAsDataURL(f); });
+function srvErr(e){ const x = new Error(e.message); x.code = e.message === "LOGIN" ? "needs_reauth" : /허용되지/.test(e.message) ? "server_not_connected" : "error"; return x; }
+/* claude.ai 아티팩트에서 쓰던 기능(파일 저장·드라이브·메일·파일 올리기)을 업무관리 서버로 대신함 */
+window.claude = {use: async name => {
+  if (name === "downloads") return {save: async ({filename, data}) => {
+    const blob = data instanceof Blob ? data : new Blob([data], {type: /\.json$/.test(filename) ? "application/json" : "application/octet-stream"});
+    const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = filename; document.body.appendChild(a); a.click();
+    setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000);
+  }};
+  if (name === "mcp") return {callTool: async (server, tool, args) => {
+    try {
+      if (server === "Google Drive"){
+        if (args.contentMimeType === "application/vnd.google-apps.folder") return {payload: {id: "", viewUrl: localStorage.getItem("wn-payroll-folder") || ""}};
+        const dataUrl = `data:${args.contentMimeType || "application/octet-stream"};base64,` + (args.base64Content || b64utf8(args.textContent || ""));
+        const r = await srvCall("app_pay_file", dataUrl, args.title, args.parentId || "", ["급여관리 백업"]);
+        if (r && r.folder) localStorage.setItem("wn-payroll-folder", r.folder);
+        return {payload: r};
+      }
+      if (server === "Gmail") return {payload: await srvCall("app_pay_mail", args, tool === "create_draft")};
+    } catch (e){ throw srvErr(e); }
+    throw Object.assign(new Error("지원하지 않는 기능"), {code: "server_not_connected"});
+  }};
+  if (name === "assets") return {
+    upload: async file => { try { const r = await srvCall("app_pay_file", await fileDataUrl(file), file.name, "", ["급여관리 자료", "4대보험 고지서"]); return {id: r.id, url: r.url, contentType: file.type, sizeBytes: file.size}; } catch (e){ throw srvErr(e); } },
+    delete: async () => {}
+  };
+  throw Object.assign(new Error("없음"), {code: "unavailable"});
+}};
+async function restoreData(d){
+  if (!d || d.app !== "payroll-ledger") throw new Error("형식");
+  if (state.emps.length && !confirm(`지금 화면의 자료 위에 백업(${String(d.exportedAt || "").slice(0, 16).replace("T", " ")})을 덮어쓸까요?`)) return;
+  await Store.put("config/settings", d.settings);
+  if (d.taxtable) await Store.put("config/taxtable", d.taxtable);
+  for (const e of d.employees || []) await Store.put(`employees/${e.id}`, e);
+  for (const [m, doc] of Object.entries(d.payroll || {})) await Store.put(`payroll/${m}`, doc);
+  for (const l of d.leaves || []) await Store.put(`leaves/${l.id}`, l);
+  for (const ev of d.events || []) if (ev && ev.id) await Store.put(`events/${ev.id}`, ev);
+  for (const [m, doc] of Object.entries(d.expenses || {})) await Store.put(`expenses/${m}`, doc);
+  for (const [m, doc] of Object.entries(d.insurance || {})) await Store.put(`insurance/${m}`, doc);
+  state.srvEmpty = false; toast("백업을 불러왔어요"); state.dirty = false; render();
+}
+async function pullDriveBackup(){
+  toast("구글 드라이브에서 최신 백업을 찾는 중이에요…");
+  try {
+    const r = await srvCall("app_pay_lastBackup");
+    if (!r){ toast("드라이브에서 '급여관리_백업_' 파일을 찾지 못했어요"); return; }
+    await restoreData(JSON.parse(r.text));
+    toast(`${r.name} 을(를) 불러왔어요`);
+  } catch (e){ toast(e.message === "LOGIN" ? "업무관리에 먼저 로그인해 주세요" : /허용되지/.test(e.message) ? "업무관리 서버를 새 버전으로 올려야 해요" : "불러오지 못했어요: " + e.message); }
+}
+window.addEventListener("storage", e => { if (e.key === "wnWorkAuth" && e.newValue && state.mode === "local") Store.init(); });   // 업무관리에서 로그인하면 바로 연결
+
+/* ====================== 저장소 ====================== */
+const LS_KEY = "wn-payroll-local-v1";
+const Store = {
+  db: null, queues: {}, local: null,
+  async init(){
+    state.mode = "local"; this.loadLocal(); render();
+    if (!srvAuth()){ state.srvMsg = "login"; updateChip(); render(); return; }
+    try {
+      const r = await srvCall("app_pay_load");
+      this.local = docsToLocal(r.docs || {});
+      PQ.load().forEach(op => applyOp(this.local, op));   // 아직 서버에 못 올린 변경 다시 반영
+      state.mode = "srv"; state.srvEmpty = !Object.keys(r.docs || {}).length;
+      this.persistLocal(); this.applyLocal(); render(); PQ.flush(); autoTasks();
+    } catch (e){
+      state.srvMsg = e.message === "LOGIN" ? "login" : /허용되지/.test(e.message) ? "old" : "net"; updateChip(); render();
+    }
+  },
+  subscribe(){
+    const db = this.db;
+    const timer = setTimeout(() => { state.slow = true; updateChip(); }, 10000);
+    const done = key => { state.loaded[key] = true; if (["settings","emps","payroll","leaves"].every(k => state.loaded[k])){ clearTimeout(timer); state.slow = false; autoTasks(); } };
+    const fail = e => { clearTimeout(timer); state.err = e && e.code; updateChip(); };
+    db.doc("config/settings").onSnapshot(s => { state.settings = mergeSettings(s.exists ? s.data() : null); if (!s.metadata.fromCache) done("settings"); softRender(); }, fail);
+    db.doc("config/taxtable").onSnapshot(s => { state.taxTable = s.exists ? s.data() : null; softRender(); }, fail);
+    db.collection("employees").onSnapshot(q => { state.emps = q.docs.map(d => Object.assign({}, d.data(), {id: d.id})); if (!q.metadata.fromCache) done("emps"); softRender(); }, fail);
+    db.collection("payroll").onSnapshot(q => { const o = {}; q.docs.forEach(d => o[d.id] = d.data()); state.payroll = o; if (!q.metadata.fromCache) done("payroll"); softRender(); }, fail);
+    db.collection("expenses").onSnapshot(q => { const o = {}; q.docs.forEach(d => o[d.id] = d.data()); state.expenses = o; softRender(); }, fail);
+    db.collection("insurance").onSnapshot(q => { const o = {}; q.docs.forEach(d => o[d.id] = d.data()); state.insurance = o; softRender(); }, fail);
+    db.collection("events").onSnapshot(q => { state.events = q.docs.map(d => Object.assign({}, d.data(), {id: d.id})); softRender(); }, fail);
+    db.collection("leaves").onSnapshot(q => { state.leaves = q.docs.map(d => Object.assign({}, d.data(), {id: d.id})); if (!q.metadata.fromCache) done("leaves"); softRender(); }, fail);
+  },
+  loadLocal(){
+    let data = null;
+    try { data = JSON.parse(localStorage.getItem(LS_KEY) || "null"); } catch (e) { data = null; }
+    this.local = data || {settings: null, taxtable: null, employees: {}, payroll: {}, leaves: {}};
+    this.local.events = this.local.events || {}; this.local.expenses = this.local.expenses || {}; this.local.insurance = this.local.insurance || {};
+    this.applyLocal();
+  },
+  applyLocal(){
+    const L = this.local;
+    state.settings = mergeSettings(L.settings);
+    state.taxTable = L.taxtable;
+    state.emps = Object.entries(L.employees).map(([id, v]) => Object.assign({}, v, {id}));
+    state.payroll = clone(L.payroll);
+    state.leaves = Object.entries(L.leaves).map(([id, v]) => Object.assign({}, v, {id}));
+    state.events = Object.entries(L.events || {}).map(([id, v]) => Object.assign({}, v, {id}));
+    state.expenses = clone(L.expenses || {});
+    state.insurance = clone(L.insurance || {});
+  },
+  persistLocal(){ try { localStorage.setItem(LS_KEY, JSON.stringify(this.local)); } catch (e) {} },
+  async put(path, data){
+    const body = clone(data); delete body.id;
+    if (state.mode === "db"){
+      const q = this.queues[path] || Promise.resolve();
+      const p = q.then(() => this.db.doc(path).set(body)).catch(e => { toast(e && e.code === "invalid_argument" ? "저장 권한이 없어요. 편집 권한이 있는 계정으로 열어주세요." : "저장하지 못했어요. 잠시 후 다시 시도해 주세요."); throw e; });
+      this.queues[path] = p.catch(() => {});
+      return p;
+    }
+    applyOp(this.local, {op: "put", path, body});
+    this.persistLocal(); this.applyLocal(); softRender();
+    if (state.mode === "srv") return PQ.push({op: "put", path, body});
+  },
+  async del(path){
+    if (state.mode === "db"){
+      const q = this.queues[path] || Promise.resolve();
+      const p = q.then(() => this.db.doc(path).delete());
+      this.queues[path] = p.catch(() => {});
+      return p;
+    }
+    applyOp(this.local, {op: "del", path});
+    this.persistLocal(); this.applyLocal(); softRender();
+    if (state.mode === "srv") return PQ.push({op: "del", path});
+  }
+};
+function mergeSettings(s){
+  const d = clone(DEFAULT_SETTINGS);
+  if (!s) return d;
+  return Object.assign(d, s, {
+    company: Object.assign(d.company, s.company || {}),
+    rates: Object.assign(d.rates, s.rates || {}),
+    items: Array.isArray(s.items) && s.items.length ? s.items : d.items,
+    deductItems: (Array.isArray(s.deductItems) ? s.deductItems : d.deductItems).concat([{id:"hiSettle", name:"건강보험 정산"}, {id:"ltcSettle", name:"장기요양 정산"}, {id:"eiSettle", name:"고용보험 정산"}].filter(x => !(Array.isArray(s.deductItems) ? s.deductItems : []).some(y => y.id === x.id) && Array.isArray(s.deductItems))),
+    kidCredit: Array.isArray(s.kidCredit) ? s.kidCredit : d.kidCredit
+  });
+}
+
+/* ====================== 세금·보험 계산 ====================== */
+function earnedDed(t){ let d; if (t <= 5e6) d = t*0.7; else if (t <= 15e6) d = 3.5e6+(t-5e6)*0.4; else if (t <= 45e6) d = 7.5e6+(t-15e6)*0.15; else if (t <= 1e8) d = 12e6+(t-45e6)*0.05; else d = 14.75e6+(t-1e8)*0.02; return Math.min(d, 2e7); }
+function specialDed(t, fam){
+  if (t > 1.2e8) return 0;
+  if (fam <= 2){
+    const b = fam <= 1 ? 3.1e6 : 3.6e6, r1 = fam <= 1 ? 0.015 : 0.02, r2 = fam <= 1 ? 0.005 : 0.01;
+    if (t <= 3e7) return b + t*0.04;
+    if (t <= 4.5e7) return b + t*0.04 - (t-3e7)*0.05;
+    if (t <= 7e7) return b + t*r1;
+    return b + t*r2;
+  }
+  let v;
+  if (t <= 3e7) v = 5e6 + t*0.07; else if (t <= 4.5e7) v = 5e6 + t*0.07 - (t-3e7)*0.05; else if (t <= 7e7) v = 5e6 + t*0.05; else v = 5e6 + t*0.03;
+  if (t > 4e7) v += (t-4e7)*0.04;
+  return v;
+}
+function progressive(x){ const B = [[14e6,.06],[5e7,.15],[8.8e7,.24],[1.5e8,.35],[3e8,.38],[5e8,.40],[1e9,.42],[Infinity,.45]]; let tax = 0, prev = 0; for (const [c, r] of B){ if (x > prev) tax += (Math.min(x, c) - prev) * r; prev = c; } return tax; }
+function earnedCredit(calc, t){ const c = calc <= 1.3e6 ? calc*0.55 : 715000 + (calc-1.3e6)*0.3; let lim; if (t <= 3.3e7) lim = 740000; else if (t <= 7e7) lim = Math.max(740000-(t-3.3e7)*0.008, 660000); else if (t <= 1.2e8) lim = Math.max(660000-(t-7e7)*0.5, 500000); else lim = Math.max(500000-(t-1.2e8)*0.5, 200000); return Math.min(c, lim); }
+// 간이세액표 산식 추정 (표를 불러오지 않은 경우)
+function formulaTax(m, fam, R){
+  let mid = m;
+  const step = m < 1.5e6 ? 5000 : m < 3e6 ? 10000 : m < 1e7 ? 20000 : 0;
+  if (step) mid = Math.floor(m/step)*step + step/2;
+  const t = mid * 12;
+  const pension = Math.floor(Math.min(Math.max(mid, R.npMin), R.npMax) * R.np / 100) * 12;
+  const base = Math.max(0, t - earnedDed(t) - 1.5e6*fam - pension - specialDed(t, fam));
+  const calc = progressive(base);
+  return Math.max(0, Math.floor((calc - earnedCredit(calc, t)) / 12 / 10) * 10);
+}
+// 국세청 간이세액표(불러온 표) 조회
+function tableTax(m, fam, tbl){
+  const rows = tbl.rows; const f = Math.min(Math.max(fam,1), 11);
+  const k = m / 1000; // 천원
+  if (k < 10000){
+    for (const r of rows){ if (k >= r[0] && k < r[1]) return r[1 + f] || 0; }
+    return 0;
+  }
+  const top = rows.find(r => r[0] === 10000 && (!r[1] || r[1] === 10000)) || rows[rows.length - 1];
+  const t10 = top[1 + f] || 0;
+  if (m <= 14e6) return Math.floor(t10 + (m-1e7)*0.98*0.35 + 25000);
+  if (m <= 28e6) return Math.floor(t10 + 1397000 + (m-14e6)*0.98*0.38);
+  if (m <= 30e6) return Math.floor(t10 + 6610600 + (m-28e6)*0.98*0.40);
+  if (m <= 45e6) return Math.floor(t10 + 7394600 + (m-30e6)*0.40);
+  if (m <= 87e6) return Math.floor(t10 + 13394600 + (m-45e6)*0.42);
+  return Math.floor(t10 + 31034600 + (m-87e6)*0.45);
+}
+function incomeTax(taxable, e, S){
+  const fam = Math.max(1, num(e.fam) || 1), kids = num(e.kids), pct = num(e.taxPct) || 100;
+  let t = state.taxTable && state.taxTable.rows ? tableTax(taxable, fam, state.taxTable) : formulaTax(taxable, fam, S.rates);
+  const kc = S.kidCredit; const kd = kids <= 0 ? 0 : kids === 1 ? kc[0] : kids === 2 ? kc[1] : kc[1] + (kids-2)*kc[2];
+  t = Math.max(0, t - kd);
+  return fl10(t * pct / 100);
+}
+function ordinaryHourly(e, S){
+  if (e.payType === "hourly") return num(e.hourly);
+  let sum = num(e.base);
+  S.items.forEach(it => { if (it.kind === "fixed" && it.ordinary) sum += num((e.fixed || {})[it.id]); });
+  return sum / (num(S.baseHours) || 209);
+}
+function multipliers(S){ return S.small5 ? {ot:1, night:0, hol:1, holx:1} : {ot:1.5, night:0.5, hol:1.5, holx:2}; }
+
+function computeRow(row, S){
+  if (row.result) return row.result;
+  const e = row.emp || {}; const R = S.rates; const hours = row.hours || {}; const pay = row.pay || {};
+  const ord = ordinaryHourly(e, S); const mult = multipliers(S);
+  const lines = []; let gross = 0, taxFree = 0; const notes = [];
+  for (const it of S.items){
+    let amt;
+    if (it.kind === "base") amt = (e.payType === "hourly" && num(hours.work) > 0) ? Math.floor(num(e.hourly) * num(hours.work)) : num(pay.base);
+    else if (AUTO_KINDS.includes(it.kind)){
+      const h = num(hours[it.kind]); amt = Math.floor(ord * mult[it.kind] * h);
+      if (h) notes.push(`${it.name}: ${h}시간 × 통상시급 ${won(ord)}원 × ${mult[it.kind]} = ${won(amt)}원`);
+    }
+    else amt = num(pay[it.id]);
+    if (it.kind === "base" && e.payType === "hourly" && num(hours.work) > 0) notes.push(`기본급: ${num(hours.work)}시간 × 시급 ${won(e.hourly)}원 = ${won(amt)}원`);
+    if (!amt) continue;
+    const tf = num(it.taxFree) > 0 ? Math.min(amt, num(it.taxFree)) : 0;
+    lines.push({id: it.id, name: it.name, amt, tf});
+    gross += amt; taxFree += tf;
+  }
+  if (row.prorate) notes.push(`일할계산: ${row.prorate.days}일 / ${row.prorate.of}일 (기본급·고정수당)`);
+  const taxable = gross - taxFree;
+  const ins = Object.assign({np:true, hi:true, ei:true}, e.ins || {});
+  const insBase = num(e.insBase) > 0 ? num(e.insBase) : taxable;
+  const npBase = Math.min(Math.max(Math.floor(insBase/1000)*1000, R.npMin), R.npMax);
+  const auto = {
+    np: ins.np && insBase > 0 ? fl10(npBase * R.np / 100) : 0,
+    hi: ins.hi && insBase > 0 ? fl10(insBase * R.hi / 100) : 0,
+    ei: ins.ei ? fl10(taxable * R.ei / 100) : 0,
+    tax: incomeTax(taxable, e, S)
+  };
+  auto.ltc = ins.hi ? fl10(auto.hi * (R.ltc / R.hiTotal)) : 0;
+  auto.local = fl10(auto.tax * 0.1);
+  const ovr = row.ovr || {}; const v = {};
+  for (const k of ["np","hi","ltc","ei","tax","local"]) v[k] = (ovr[k] !== undefined && ovr[k] !== null && ovr[k] !== "") ? num(ovr[k]) : auto[k];
+  if (ovr.tax !== undefined && ovr.tax !== null && ovr.tax !== "" && (ovr.local === undefined || ovr.local === null || ovr.local === "")) v.local = fl10(v.tax * 0.1);
+  const ded = [
+    {id:"np", name:"국민연금", amt:v.np}, {id:"hi", name:"건강보험", amt:v.hi}, {id:"ltc", name:"장기요양보험", amt:v.ltc},
+    {id:"ei", name:"고용보험", amt:v.ei}, {id:"tax", name:"소득세", amt:v.tax}, {id:"local", name:"지방소득세", amt:v.local}
+  ];
+  for (const d of S.deductItems){ const a = num((row.ded || {})[d.id]); if (a) ded.push({id: d.id, name: d.name, amt: a, extra: true}); }
+  const dedTotal = ded.reduce((s, d) => s + d.amt, 0);
+  const insNotes = [];
+  if (v.np) insNotes.push(`국민연금: 기준소득월액 ${won(npBase)}원 × ${R.np}%`);
+  if (v.hi) insNotes.push(`건강보험: 보수월액 ${won(insBase)}원 × ${R.hi}%`);
+  if (v.ltc) insNotes.push(`장기요양: 건강보험료 × (${R.ltc}% ÷ ${R.hiTotal}%)`);
+  if (v.ei) insNotes.push(`고용보험: 과세급여 ${won(taxable)}원 × ${R.ei}%`);
+  insNotes.push(`소득세: 근로소득 간이세액표 · 공제대상가족 ${Math.max(1, num(e.fam)||1)}명 · 8~20세 자녀 ${num(e.kids)}명 · ${num(e.taxPct)||100}% 적용`);
+  const employer = {
+    np: v.np, hi: v.hi, ltc: v.ltc,
+    ei: ins.ei ? fl10(taxable * (R.ei + R.eiExtra) / 100) : 0,
+    ia: fl10(taxable * R.ia / 100)
+  };
+  return {lines, gross, taxFree, taxable, ded, dedTotal, net: gross - dedTotal, ord, notes: notes.concat(insNotes), auto, employer, ovrUsed: Object.keys(ovr).filter(k => ovr[k] !== "" && ovr[k] !== null && ovr[k] !== undefined)};
+}
+
+/* ====================== 직원·월 데이터 ====================== */
+const empById = id => state.emps.find(e => e.id === id);
+const empSort = (a, b) => String(a.empNo || "").localeCompare(String(b.empNo || ""), "ko", {numeric: true}) || String(a.name).localeCompare(String(b.name), "ko");
+const isActiveIn = (e, ym) => { const s = ym + "-01", en = monthEnd(ym); return (!e.hireDate || e.hireDate <= en) && (!e.leaveDate || e.leaveDate >= s); };
+function empSnapshot(e){
+  return {empNo: e.empNo || "", name: e.name || "", birth: e.birth || "", dept: e.dept || "", position: e.position || "",
+    payType: e.payType || "monthly", base: num(e.base), hourly: num(e.hourly), fixed: clone(e.fixed || {}),
+    fam: num(e.fam) || 1, kids: num(e.kids), taxPct: num(e.taxPct) || 100, ins: Object.assign({np:true,hi:true,ei:true}, e.ins || {}), insBase: num(e.insBase),
+    bank: e.bank || "", account: e.account || ""};
+}
+function newRowFor(e, ym, S){
+  const snap = empSnapshot(e); const pay = {}; const row = {emp: snap, pay, hours: {}, ded: {}, ovr: {}};
+  Object.entries(e.insFixed || {}).forEach(([k, v]) => { if (v !== "" && v !== null && v !== undefined) row.ovr[k] = num(v); });
+  const s = ym + "-01", en = monthEnd(ym); const total = pd(en).d;
+  let ratio = 1;
+  const from = e.hireDate && e.hireDate > s ? e.hireDate : s;
+  const to = e.leaveDate && e.leaveDate < en ? e.leaveDate : en;
+  const days = daysBetween(from, to) + 1;
+  if (days < total){ ratio = days / total; row.prorate = {days, of: total}; }
+  if (snap.payType === "monthly") pay.base = Math.floor(snap.base * ratio);
+  S.items.forEach(it => { if (it.kind === "fixed" && num(snap.fixed[it.id])) pay[it.id] = Math.floor(num(snap.fixed[it.id]) * ratio); });
+  return row;
+}
+function payDateFor(ym, S){ const [y, m] = ym.split("-").map(Number); return ds(y, m, Math.min(num(S.company.payDay) || 25, dim(y, m))); }
+
+/* ====================== 렌더 ====================== */
+let toastTimer;
+function toast(msg){ let t = $(".toast"); if (!t){ t = document.createElement("div"); t.className = "toast"; t.setAttribute("role","status"); document.body.appendChild(t); } t.textContent = msg; clearTimeout(toastTimer); toastTimer = setTimeout(() => t.remove(), 2600); }
+function updateChip(){
+  const c = $("#saveChip"); if (!c) return;
+  if (state.mode === "db"){
+    if (state.err){ c.className = "chip warn"; c.textContent = "저장소 연결 오류"; }
+    else if (state.slow){ c.className = "chip warn"; c.textContent = "저장소 응답 지연"; }
+    else { c.className = "chip ok"; c.textContent = "● 자동 저장"; }
+  } else if (state.mode === "srv"){
+    const n = PQ.load().length;
+    if (state.srvErr){ c.className = "chip warn"; c.textContent = "⚠ 저장 실패 · 다시 시도 중"; }
+    else if (n){ c.className = "chip"; c.textContent = "저장 중…"; }
+    else { c.className = "chip ok"; c.textContent = "● 업무관리 DB에 자동 저장"; }
+  } else if (state.mode === "local"){ c.className = "chip warn"; c.textContent = "이 브라우저에만 저장"; }
+  $("#coName").textContent = state.settings.company.name || "";
+}
+function softRender(){ if (state.dirty) { updateChip(); return; } render(); }
+function render(){
+  updateChip();
+  document.querySelectorAll("#tabs a").forEach(a => a.setAttribute("aria-current", a.dataset.tab === state.tab ? "page" : "false"));
+  const main = $("#main");
+  const fn = {calendar: viewCalendar, expense: viewExpense, insurance: viewInsurance, ledger: viewLedger, slips: viewSlips, staff: viewStaff, leave: viewLeave, severance: viewSeverance, config: viewConfig}[state.tab] || viewLedger;
+  main.innerHTML = (state.mode === "local" ? `<div class="banner warn">${state.srvMsg === "login" ? `업무관리에 로그인되어 있지 않아요. <a href="./" target="_top">업무관리</a>에서 로그인한 뒤 이 화면을 새로고침해 주세요.` : state.srvMsg === "old" ? "업무관리 서버를 새 버전으로 올려야 급여 자료가 구글 드라이브 DB에 저장돼요." : state.srvMsg === "net" ? "업무관리 서버에 연결하지 못했어요. 인터넷 연결을 확인하고 새로고침해 주세요." : "업무관리 서버에 연결하는 중이에요…"} 그동안 입력한 내용은 이 PC에만 임시로 저장돼요.</div>` : "")
+    + (state.mode === "srv" && state.srvEmpty && !state.emps.length ? `<div class="banner info">아직 업무관리 DB에 급여 자료가 없어요. 지금까지 쓰던 급여관리 대장의 자료를 옮겨 올까요? <button id="pullDrive" class="primary">구글 드라이브 '급여관리 백업'의 최신 백업 불러오기</button></div>` : "") + fn();
+  bindView();
+}
+function route(){ expFlush(); insFlush(); const h = (location.hash || "#calendar").slice(1); state.tab = ["calendar","ledger","slips","expense","insurance","staff","leave","severance","config"].includes(h) ? h : "calendar"; state.dirty = false; render(); }
+window.addEventListener("hashchange", route);
+
+/* ---------- 급여대장 ---------- */
+function monthRows(ym){
+  const doc = state.payroll[ym]; if (!doc) return [];
+  const S = state.settings;
+  return Object.entries(doc.rows || {}).map(([id, row]) => ({id, row, r: computeRow(row, S)}))
+    .sort((a, b) => empSort(a.row.emp, b.row.emp));
+}
+function viewLedger(){
+  const S = state.settings, ym = state.month, doc = state.payroll[ym];
+  const active = state.emps.filter(e => isActiveIn(e, ym));
+  let h = `<div class="toolbar">
+    <label class="field"><span>귀속 월</span><input type="month" id="ymPick" value="${esc(ym)}"></label>
+    ${doc ? `<label class="field"><span>지급일</span><input type="date" id="payDate" value="${esc(doc.payDate || "")}" ${doc.closed ? "disabled" : ""}></label>` : ""}
+    <span class="grow"></span>
+    <input type="file" id="taxPdfFile" accept="application/pdf,.pdf" multiple hidden><button id="taxPdfBtn" title="세무사 사무실에서 받은 급여대장 PDF를 넣으면 그 달 급여대장이 PDF 금액 그대로 채워져요">📄 세무사 급여대장 PDF 넣기</button>
+    ${doc && doc.taxPdf ? `<a class="chip" href="${esc(doc.taxPdf.url || "#")}" target="_blank" rel="noopener" title="${esc(doc.taxPdf.name)}">세무사 PDF ${esc(String(doc.taxPdf.at || "").slice(0, 10))}</a>` : ""}
+    ${doc ? `${doc.closed ? `<span class="stamp">마감</span><button id="unclose">마감 해제</button>` : `<button id="syncEmp" title="새로 입사한 직원 추가, 직원 정보 변경 반영">직원 정보 다시 반영</button><button class="primary" id="closeMonth">급여 마감</button>`}
+      <button id="xlsx">엑셀로 저장</button>` : ""}
+  </div>`;
+  if (!state.emps.length) return h + `<div class="panel"><div class="empty"><b>먼저 직원을 등록해 주세요</b>직원관리에서 기본급, 고정수당, 부양가족을 입력하면 매달 급여대장이 자동으로 채워져요.<br><br><a href="#staff"><button class="primary" type="button">직원 등록하러 가기</button></a></div></div>`;
+  if (!doc) return h + `<div class="panel"><div class="empty"><b>${monthLabel(ym)} 급여대장이 아직 없어요</b>재직 중인 직원 ${active.length}명의 기본급과 고정수당으로 대장을 만들어요. 입·퇴사자는 일할계산돼요.<br><br><button class="primary" id="makeMonth">${monthLabel(ym)} 급여대장 만들기</button></div></div>`;
+  const rows = monthRows(ym);
+  const usedItems = S.items.filter(it => it.kind === "base" || rows.some(x => x.r.lines.some(l => l.id === it.id)));
+  const extraDed = S.deductItems.filter(d => rows.some(x => x.r.ded.some(l => l.id === d.id)));
+  const dedCols = [["np","국민연금"],["hi","건강보험"],["ltc","장기요양"],["ei","고용보험"],["tax","소득세"],["local","지방소득세"]].concat(extraDed.map(d => [d.id, d.name]));
+  const tot = {gross:0, taxFree:0, ded:0, net:0, items:{}, d:{}, er:{np:0,hi:0,ltc:0,ei:0,ia:0}};
+  const lineAmt = (r, id) => (r.lines.find(l => l.id === id) || {}).amt || 0;
+  const dedAmt = (r, id) => (r.ded.find(l => l.id === id) || {}).amt || 0;
+  let body = "";
+  for (const {id, row, r} of rows){
+    tot.gross += r.gross; tot.taxFree += r.taxFree; tot.ded += r.dedTotal; tot.net += r.net;
+    Object.keys(tot.er).forEach(k => tot.er[k] += r.employer[k]);
+    body += `<tr class="click" data-row="${esc(id)}"><td class="sticky1"><b>${esc(row.emp.name)}</b> <span class="muted small">${esc(row.emp.empNo)}</span>${row.prorate ? ` <span class="chip small">일할</span>` : ""}${r.ovrUsed && r.ovrUsed.length ? ` <span class="chip small" title="직접 수정한 공제 있음">수정</span>` : ""}</td><td>${esc(row.emp.dept)} ${esc(row.emp.position)}</td>`;
+    for (const it of usedItems){ const a = lineAmt(r, it.id); tot.items[it.id] = (tot.items[it.id] || 0) + a; body += `<td class="num">${wonOrDash(a)}</td>`; }
+    body += `<td class="num"><b>${won(r.gross)}</b></td><td class="num muted">${wonOrDash(r.taxFree)}</td>`;
+    for (const [k] of dedCols){ const a = dedAmt(r, k); tot.d[k] = (tot.d[k] || 0) + a; body += `<td class="num">${wonOrDash(a)}</td>`; }
+    body += `<td class="num"><b>${won(r.dedTotal)}</b></td><td class="num net">${won(r.net)}</td></tr>`;
+  }
+  h += `<div class="tiles">
+    <div class="tile"><div class="k">대상 인원</div><div class="v">${rows.length}<small>명</small></div></div>
+    <div class="tile"><div class="k">지급 총액</div><div class="v">${won(tot.gross)}<small>원</small></div></div>
+    <div class="tile"><div class="k">공제 총액</div><div class="v">${won(tot.ded)}<small>원</small></div></div>
+    <div class="tile"><div class="k">실지급 총액</div><div class="v" style="color:var(--accent)">${won(tot.net)}<small>원</small></div></div>
+  </div>`;
+  const missing = active.filter(e => !(doc.rows || {})[e.id]);
+  if (!doc.closed && missing.length) h += `<div class="banner info">대장에 없는 재직자가 ${missing.length}명 있어요 (${missing.map(e => esc(e.name)).join(", ")}). <button id="syncEmp2">대장에 추가</button></div>`;
+  h += `<div class="panel"><div class="ph"><b>${monthLabel(ym)} 급여대장</b><span class="muted small">${doc.closed ? "마감된 달은 수정할 수 없어요. 고치려면 마감을 해제하세요." : "행을 누르면 수당·근무시간·공제를 입력할 수 있어요."}</span></div>
+  <div class="scroll"><table class="grid"><thead><tr><th class="sticky1">성명</th><th>부서·직급</th>
+  ${usedItems.map(it => `<th class="num grp-pay">${esc(it.name)}</th>`).join("")}<th class="num grp-pay">지급합계</th><th class="num grp-pay">비과세</th>
+  ${dedCols.map(([, n]) => `<th class="num grp-ded">${esc(n)}</th>`).join("")}<th class="num grp-ded">공제합계</th><th class="num">실지급액</th></tr></thead>
+  <tbody>${body || `<tr><td colspan="99" class="empty">대장에 직원이 없어요.</td></tr>`}</tbody>
+  <tfoot><tr><td class="sticky1">합계</td><td></td>${usedItems.map(it => `<td class="num">${won(tot.items[it.id] || 0)}</td>`).join("")}<td class="num">${won(tot.gross)}</td><td class="num">${won(tot.taxFree)}</td>
+  ${dedCols.map(([k]) => `<td class="num">${won(tot.d[k] || 0)}</td>`).join("")}<td class="num">${won(tot.ded)}</td><td class="num net">${won(tot.net)}</td></tr></tfoot></table></div></div>`;
+  const er = tot.er; const erSum = er.np + er.hi + er.ltc + er.ei + er.ia;
+  h += `<div class="two" style="margin-top:14px"><div class="panel"><h2>회사 부담 4대보험 (추정)</h2><div class="pb"><dl class="kv">
+    <dt>국민연금 (${S.rates.np}%)</dt><dd>${won(er.np)}원</dd><dt>건강보험 (${S.rates.hi}%)</dt><dd>${won(er.hi)}원</dd><dt>장기요양보험</dt><dd>${won(er.ltc)}원</dd>
+    <dt>고용보험 (${(S.rates.ei + S.rates.eiExtra).toFixed(2)}%)</dt><dd>${won(er.ei)}원</dd><dt>산재보험 (${S.rates.ia}%)</dt><dd>${won(er.ia)}원</dd>
+    <dt><b>합계</b></dt><dd><b>${won(erSum)}원</b></dd><dt><b>총 인건비</b> (지급총액 + 회사부담)</dt><dd><b>${won(tot.gross + erSum)}원</b></dd></dl></div></div>
+    <div class="panel"><h2>원천세 신고용 요약</h2><div class="pb"><dl class="kv">
+    <dt>인원</dt><dd>${rows.length}명</dd><dt>총지급액 (과세 + 비과세)</dt><dd>${won(tot.gross)}원</dd><dt>과세 급여</dt><dd>${won(tot.gross - tot.taxFree)}원</dd>
+    <dt>소득세</dt><dd>${won(tot.d.tax || 0)}원</dd><dt>지방소득세</dt><dd>${won(tot.d.local || 0)}원</dd>
+    <dt>연말정산 소득세 (있을 때)</dt><dd>${won(tot.d.ytax || 0)}원</dd></dl>
+    <p class="muted small" style="margin:10px 0 0">${state.taxTable ? `소득세는 불러온 국세청 간이세액표(${esc(state.taxTable.name || "")})로 계산했어요.` : `소득세는 간이세액표 산식으로 추정한 값이에요. 기본설정에서 국세청 간이세액표 엑셀을 불러오면 표 금액 그대로 계산돼요.`}</p></div></div></div>`;
+  return h;
+}
+
+function makeMonth(ym, onlyMissing){
+  const S = state.settings;
+  const doc = state.payroll[ym] ? clone(state.payroll[ym]) : {month: ym, payDate: payDateFor(ym, S), closed: false, rows: {}};
+  doc.rows = doc.rows || {};
+  state.emps.filter(e => isActiveIn(e, ym)).forEach(e => { if (!doc.rows[e.id]) doc.rows[e.id] = newRowFor(e, ym, S); });
+  return Store.put(`payroll/${ym}`, doc).then(() => toast(onlyMissing ? "직원을 대장에 추가했어요" : `${monthLabel(ym)} 급여대장을 만들었어요`));
+}
+function syncEmployees(ym){
+  const S = state.settings; const doc = clone(state.payroll[ym]);
+  let added = 0, updated = 0;
+  state.emps.filter(e => isActiveIn(e, ym)).forEach(e => {
+    const row = doc.rows[e.id];
+    if (!row){ doc.rows[e.id] = newRowFor(e, ym, S); added++; return; }
+    const fresh = newRowFor(e, ym, S);
+    row.emp = fresh.emp; row.prorate = fresh.prorate;
+    row.ovr = Object.assign({}, row.ovr || {}); ["np","hi","ltc","ei"].forEach(k => { if (fresh.ovr[k] !== undefined) row.ovr[k] = fresh.ovr[k]; });
+    // 고정 항목(기본급·고정수당)은 직원 정보 기준으로 다시 채움, 변동 수당·시간·공제는 유지
+    S.items.forEach(it => { if (it.kind === "base" || it.kind === "fixed"){ if (fresh.pay[it.id]) row.pay[it.id] = fresh.pay[it.id]; else delete row.pay[it.id]; } });
+    updated++;
+  });
+  Store.put(`payroll/${ym}`, doc).then(() => toast(`추가 ${added}명 · 갱신 ${updated}명`));
+}
+function closeMonth(ym, close){
+  const doc = clone(state.payroll[ym]); const S = state.settings;
+  Object.values(doc.rows || {}).forEach(row => { if (close){ delete row.result; row.result = computeRow(row, S); } else delete row.result; });
+  doc.closed = close;
+  Store.put(`payroll/${ym}`, doc).then(() => { toast(close ? "마감했어요. 금액이 고정됐어요." : "마감을 해제했어요"); if (close && state.settings.autoDrive) setTimeout(() => driveBackup(ym, false), 800); });
+}
+
+/* ---------- 급여 행 편집 모달 ---------- */
+function openRowModal(ym, empId){
+  const doc = state.payroll[ym]; const row = clone(doc.rows[empId]); const S = state.settings;
+  if (doc.closed){ state.slipMonth = ym; state.slipEmp = empId; location.hash = "#slips"; return; }
+  row.pay = row.pay || {}; row.hours = row.hours || {}; row.ded = row.ded || {}; row.ovr = row.ovr || {};
+  const e = row.emp; const r0 = computeRow(row, S);
+  const leaveD = (empById(empId) || {}).leaveDate || ""; const isLeaver = leaveD && leaveD.slice(0, 7) === ym;
+  const payItems = S.items.filter(it => !AUTO_KINDS.includes(it.kind));
+  const html = `<div class="modal-bg" id="mbg"><div class="modal" role="dialog" aria-modal="true" aria-labelledby="mt">
+  <div class="mh"><h3 id="mt">${esc(e.name)} · ${monthLabel(ym)}</h3><button class="ghost" data-close>닫기</button></div>
+  <form class="mb" id="rowForm">
+    <div class="muted small">${esc(e.dept)} ${esc(e.position)} · ${e.payType === "hourly" ? `시급제 ${won(e.hourly)}원` : `월급제 기본급 ${won(e.base)}원`} · 통상시급 ${won(r0.ord)}원 ${row.prorate ? `· 일할 ${row.prorate.days}/${row.prorate.of}일` : ""}</div>
+    <fieldset><legend>지급 항목</legend><div class="formgrid">
+      ${payItems.map(it => (it.kind === "base" && e.payType === "hourly") ? "" : `<label class="field"><span>${esc(it.name)}${num(it.taxFree) ? ` <span class="muted">(비과세 ${won(it.taxFree)})</span>` : ""}</span><input class="n" inputmode="numeric" name="pay.${esc(it.id)}" value="${wonOrDash(row.pay[it.id])}"></label>`).join("")}
+    </div></fieldset>
+    <fieldset><legend>근무시간 ${S.small5 ? `<span class="muted small">(5인 미만: 가산 없음)</span>` : ""}</legend><div class="formgrid">
+      ${e.payType === "hourly" ? `<label class="field"><span>월 근무시간 (주휴 포함)</span><input class="n" inputmode="decimal" name="hours.work" value="${esc(row.hours.work || "")}"></label>` : ""}
+      ${S.items.filter(it => AUTO_KINDS.includes(it.kind)).map(it => `<label class="field"><span>${esc(HOUR_LABEL[it.kind])} 시간</span><input class="n" inputmode="decimal" name="hours.${it.kind}" value="${esc(row.hours[it.kind] || "")}"></label>`).join("")}
+    </div></fieldset>
+    ${isLeaver ? `<div class="banner warn" style="margin:0;flex-direction:column;align-items:stretch"><div><b>퇴사 정산</b> · 퇴사일 ${esc(leaveD)}. 올해 받은 보수로 건강·장기요양·고용보험을 다시 계산해 이미 낸 금액과의 차액을 마지막 급여에서 추가로 떼거나(+) 돌려줘요(-).</div>
+      <div><button type="button" id="settleCalc">정산액 자동 계산</button></div><div class="small" id="settleInfo"></div></div>` : ""}
+    <fieldset><legend>기타 공제 <span class="muted small">(환급은 - 로 입력${isLeaver ? " · 퇴사 정산은 공단 고지액이 있으면 그 금액으로" : ""})</span></legend><div class="formgrid">
+      ${S.deductItems.map(d => `<label class="field"><span>${esc(d.name)}</span><input class="n" inputmode="numeric" name="ded.${esc(d.id)}" value="${row.ded[d.id] ? won(row.ded[d.id]) : ""}"></label>`).join("")}
+    </div></fieldset>
+    <fieldset><legend>4대보험·세금 직접 수정 <span class="muted small">(비워두면 자동 계산)</span></legend><div class="formgrid">
+      ${[["np","국민연금"],["hi","건강보험"],["ltc","장기요양"],["ei","고용보험"],["tax","소득세"],["local","지방소득세"]].map(([k, n]) => `<label class="field"><span>${n}</span><input class="n" inputmode="numeric" name="ovr.${k}" data-auto="${k}" placeholder="${won(r0.auto[k])}" value="${row.ovr[k] !== undefined && row.ovr[k] !== "" && row.ovr[k] !== null ? won(row.ovr[k]) : ""}"></label>`).join("")}
+    </div></fieldset>
+    <label class="field"><span>메모 (명세서에 표시)</span><input name="memo" value="${esc(row.memo || "")}"></label>
+    <div class="preview" id="rowPreview"></div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="primary" type="submit">저장</button><button type="button" data-close>취소</button><span style="flex:1"></span><button type="button" class="danger" id="rmRow">대장에서 빼기</button></div>
+  </form></div></div>`;
+  $("#modalRoot").innerHTML = html; state.dirty = true;
+  const form = $("#rowForm");
+  const read = () => {
+    const nr = clone(row); nr.pay = {}; nr.hours = {}; nr.ded = {}; nr.ovr = {};
+    Object.assign(nr.pay, row.pay); // 숨김 항목 보존
+    form.querySelectorAll("input[name]").forEach(inp => {
+      const [g, k] = inp.name.split(".");
+      if (g === "memo"){ nr.memo = inp.value.trim(); return; }
+      if (g === "ovr"){ if (inp.value.trim() !== "") nr.ovr[k] = num(inp.value); return; }
+      const v = num(inp.value); if (v) nr[g][k] = v; else if (g === "pay") delete nr.pay[k];
+    });
+    return nr;
+  };
+  const preview = () => {
+    const r = computeRow(read(), S);
+    form.querySelectorAll("input[data-auto]").forEach(i => i.placeholder = won(r.auto[i.dataset.auto]));
+    $("#rowPreview").innerHTML = `<dl class="kv"><dt>지급합계</dt><dd>${won(r.gross)}원</dd><dt>비과세</dt><dd>${won(r.taxFree)}원</dd><dt>공제합계</dt><dd>${won(r.dedTotal)}원</dd><dt><b>실지급액</b></dt><dd><b style="color:var(--accent)">${won(r.net)}원</b></dd></dl>${r.notes.length ? `<div class="small muted" style="margin-top:8px">${r.notes.map(esc).join("<br>")}</div>` : ""}`;
+  };
+  form.addEventListener("input", preview); preview();
+  const sc = $("#settleCalc");
+  if (sc) sc.addEventListener("click", () => {
+    const tmp = read(); SETTLE.forEach(x => { delete tmp.ded[x.id]; });
+    const est = settleEstimate(empId, ym, tmp);
+    SETTLE.forEach(x => { const inp = form.querySelector(`[name="ded.${x.id}"]`); if (inp) inp.value = est[x.id] ? won(est[x.id]) : ""; });
+    $("#settleInfo").innerHTML = `${est.used.length}개월 보수총액 ${won(est.pay)}원 기준 · 건강 ${won(est.hiDue)} − 낸 금액 ${won(est.hi)} / 장기요양 ${won(est.ltcDue)} − ${won(est.ltc)} / 고용 ${won(est.eiDue)} − ${won(est.ei)}`
+      + (est.missing.length ? `<br><b>급여대장이 없는 달: ${est.missing.map(monthLabel).join(", ")}.</b> 그 달은 빠져서 정확하지 않아요. 공단 퇴직정산 고지액을 직접 넣어 주세요.` : "");
+    preview();
+  });
+  form.addEventListener("submit", ev => { ev.preventDefault(); const d = clone(state.payroll[ym]); d.rows[empId] = read(); Store.put(`payroll/${ym}`, d).then(() => toast("저장했어요")); closeModal(); });
+  armDanger($("#rmRow"), () => { const d = clone(state.payroll[ym]); delete d.rows[empId]; Store.put(`payroll/${ym}`, d); closeModal(); toast("대장에서 뺐어요"); });
+  bindModalClose();
+}
+function closeModal(){ $("#modalRoot").innerHTML = ""; state.dirty = false; render(); }
+function bindModalClose(){
+  document.querySelectorAll("[data-close]").forEach(b => b.addEventListener("click", closeModal));
+  $("#mbg").addEventListener("click", ev => { if (ev.target.id === "mbg") closeModal(); });
+}
+document.addEventListener("keydown", ev => { if (ev.key === "Escape" && $("#mbg")) closeModal(); });
+function armDanger(btn, fn){
+  if (!btn) return; const label = btn.textContent; let armed = false, t;
+  btn.addEventListener("click", () => {
+    if (!armed){ armed = true; btn.classList.add("armed"); btn.textContent = "한 번 더 누르면 삭제"; t = setTimeout(() => { armed = false; btn.classList.remove("armed"); btn.textContent = label; }, 3000); return; }
+    clearTimeout(t); fn();
+  });
+}
+
+/* ---------- 급여명세서 ---------- */
+function slipHTML(ym, row, r){
+  const S = state.settings, doc = state.payroll[ym], e = row.emp, c = S.company;
+  const pays = r.lines, deds = r.ded.filter(d => d.amt || !d.extra);
+  const n = Math.max(pays.length, deds.length);
+  let rows = "";
+  for (let i = 0; i < n; i++){
+    const p = pays[i], d = deds[i];
+    rows += `<tr><th>${p ? esc(p.name) + (p.tf ? ` <span style="color:#5b6573;font-weight:400">(비과세 ${won(p.tf)})</span>` : "") : ""}</th><td class="a">${p ? won(p.amt) : ""}</td><th>${d ? esc(d.name) : ""}</th><td class="a">${d ? won(d.amt) : ""}</td></tr>`;
+  }
+  return `<div class="slip">
+    <h2>급여명세서</h2><div class="sub">${monthLabel(ym)}분 · 지급일 ${esc(doc.payDate || "")}</div>
+    <table><tr><th>성명</th><td>${esc(e.name)}</td><th>사번</th><td>${esc(e.empNo)}</td></tr>
+    <tr><th>생년월일</th><td>${esc(e.birth)}</td><th>부서 / 직급</th><td>${esc(e.dept)} ${esc(e.position)}</td></tr>
+    ${e.account ? `<tr><th>지급 계좌</th><td colspan="3">${esc(e.bank)} ${esc(e.account)}</td></tr>` : ""}</table>
+    <div class="cap">지급 및 공제 내역</div>
+    <table class="cols-t"><thead><tr><th style="width:30%">지급 항목</th><th style="width:20%;text-align:right">금액(원)</th><th style="width:30%">공제 항목</th><th style="width:20%;text-align:right">금액(원)</th></tr></thead>
+    <tbody>${rows}<tr class="tot"><th>지급 합계</th><td class="a">${won(r.gross)}</td><th>공제 합계</th><td class="a">${won(r.dedTotal)}</td></tr></tbody></table>
+    <div class="netbox"><span style="font-weight:700">실지급액</span><b>${won(r.net)}원</b></div>
+    <div class="cap">계산 방법</div>
+    <table class="calc"><tbody>${r.notes.map(t => `<tr><td>${esc(t)}</td></tr>`).join("")}
+    ${r.taxFree ? `<tr><td>비과세: ${r.lines.filter(l => l.tf).map(l => `${esc(l.name)} ${won(l.tf)}원`).join(", ")} (과세급여 ${won(r.taxable)}원)</td></tr>` : ""}
+    ${row.memo ? `<tr><td>비고: ${esc(row.memo)}</td></tr>` : ""}</tbody></table>
+    <div class="foot">이번 달도 수고 많으셨습니다.<div class="co">${esc(c.name || "회사명")}${c.ceo ? ` · 대표 ${esc(c.ceo)}` : ""}</div>${c.address ? `<div>${esc(c.address)}</div>` : ""}${c.bizNo || c.phone ? `<div>${c.bizNo ? `사업자등록번호 ${esc(c.bizNo)}` : ""}${c.bizNo && c.phone ? " · " : ""}${c.phone ? `전화 ${esc(c.phone)}` : ""}</div>` : ""}</div>
+  </div>`;
+}
+function slipSheetHTML(ym){
+  const S = state.settings, c = S.company, doc = state.payroll[ym] || {}, rows = monthRows(ym), n = rows.length;
+  const cols = n <= 4 ? 2 : n <= 9 ? 3 : 4, fs = n <= 4 ? 13 : n <= 9 ? 11.5 : n <= 16 ? 10.5 : 9.5;
+  const tot = k => rows.reduce((a, x) => a + num(x.r[k]), 0);
+  const card = x => { const pays = x.r.lines.filter(l => l.amt), deds = x.r.ded.filter(d => d.amt); const m = Math.max(pays.length, deds.length); let t = "";
+    for (let i = 0; i < m; i++){ const p = pays[i], d = deds[i]; t += `<tr><td class="k">${p ? esc(p.name) : ""}</td><td class="a">${p ? won(p.amt) : ""}</td><td class="k sp">${d ? esc(d.name) : ""}</td><td class="a">${d ? won(d.amt) : ""}</td></tr>`; }
+    const e = x.row.emp;
+    return `<div class="card"><div class="h"><b>${esc(e.name)}</b><span>${esc([e.dept, e.position].filter(Boolean).join(" "))}${e.empNo ? ` · ${esc(e.empNo)}` : ""}</span></div>
+      <table><colgroup><col style="width:27%"><col style="width:23%"><col style="width:27%"><col style="width:23%"></colgroup><tbody>${t}<tr class="t"><td>지급계</td><td class="a">${won(x.r.gross)}</td><td class="sp">공제계</td><td class="a">${won(x.r.dedTotal)}</td></tr></tbody></table>
+      <div class="net"><span>실지급액</span><b>${won(x.r.net)}원</b></div></div>`; };
+  return `<div class="sss" style="font-size:${fs}px">
+    <div class="top"><div><b>급여명세서</b><div class="sub">${monthLabel(ym)}분 · 지급일 ${esc(doc.payDate || "")} · 전 직원 ${n}명</div></div><div class="sub" style="text-align:right">${esc(c.name || "")}</div></div>
+    <div class="sum"><div><span>인원</span><b>${n}명</b></div><div><span>지급 합계</span><b>${won(tot("gross"))}</b></div><div><span>공제 합계</span><b>${won(tot("dedTotal"))}</b></div><div class="net"><span>실지급 합계</span><b>${won(tot("net"))}</b></div></div>
+    <div class="cards" style="grid-template-columns:repeat(${cols},1fr)">${rows.map(card).join("") || `<div class="muted">이 달 급여대장에 직원이 없어요.</div>`}</div>
+    <div class="ft">위와 같이 ${monthLabel(ym)}분 급여를 지급합니다.<b>${esc(c.name || "")}${c.ceo ? ` 대표이사 ${esc(c.ceo)}` : ""}</b></div>
+  </div>`;
+}
+async function canvasToPage(pdf, el, first){
+  const canvas = await window.html2canvas(el, {scale: 2, backgroundColor: "#ffffff"}); const h = canvas.height * 190 / canvas.width;
+  if (!first) pdf.addPage();
+  pdf.addImage(canvas.toDataURL("image/jpeg", 0.92), "JPEG", 10, 10, h > 277 ? 190 * 277 / h : 190, Math.min(h, 277));
+}
+function viewSlips(){
+  const months = Object.keys(state.payroll).sort().reverse();
+  if (!months.length) return `<div class="panel"><div class="empty"><b>급여대장을 먼저 만들어 주세요</b>급여대장에 입력한 내용으로 명세서가 만들어져요.<br><br><a href="#ledger"><button class="primary" type="button">급여대장으로 가기</button></a></div></div>`;
+  if (!state.slipMonth || !state.payroll[state.slipMonth]) state.slipMonth = state.payroll[state.month] ? state.month : months[0];
+  const ym = state.slipMonth; const rows = monthRows(ym);
+  if (!rows.find(x => x.id === state.slipEmp)) state.slipEmp = rows[0] ? rows[0].id : null;
+  const cur = rows.find(x => x.id === state.slipEmp);
+  return `<div class="toolbar">
+    <label class="field"><span>귀속 월</span><select id="slipMonth">${months.map(m => `<option value="${m}" ${m === ym ? "selected" : ""}>${monthLabel(m)}${state.payroll[m].closed ? " (마감)" : ""}</option>`).join("")}</select></label>
+    <label class="field"><span>직원</span><select id="slipEmp">${rows.map(x => `<option value="${esc(x.id)}" ${x.id === state.slipEmp ? "selected" : ""}>${esc(x.row.emp.name)} ${esc(x.row.emp.empNo)}</option>`).join("")}</select></label>
+    <span class="grow"></span>
+    <button id="pdfOne" ${cur ? "" : "disabled"}>이 명세서 PDF로 저장</button>
+    <button id="pdfAll" ${rows.length ? "" : "disabled"}>전체 ${rows.length}명 PDF로 저장</button>
+    <button id="pdfSheet" ${rows.length ? "" : "disabled"}>전 직원 한 장 PDF</button>
+    <button class="primary" id="mailSlips" ${rows.length ? "" : "disabled"}>이메일로 보내기</button>
+  </div>
+  ${state.payroll[ym].closed ? "" : `<div class="banner info">아직 마감 전인 달이에요. 금액이 바뀔 수 있으니 확정되면 급여대장에서 마감해 주세요.</div>`}
+  <div class="slip-wrap">${cur ? slipHTML(ym, cur.row, cur.r) : `<div class="empty">이 달 대장에 직원이 없어요.</div>`}</div>
+  <p class="muted small">임금명세서 필수 기재사항(성명·생년월일·지급일·임금총액·항목별 금액·연장/야간/휴일 시간과 계산방법·공제내역)을 담았어요.</p>`;
+}
+async function saveSheetPdf(ym){
+  if (!window.html2canvas || !window.jspdf){ toast("PDF 도구를 불러오지 못했어요."); return; }
+  const dl = window.claude && window.claude.use ? await window.claude.use("downloads").catch(() => null) : null;
+  if (!dl){ toast("이 화면에서는 파일 저장을 쓸 수 없어요."); return; }
+  const stage = $("#pdfStage"); stage.innerHTML = slipSheetHTML(ym); const pdf = new window.jspdf.jsPDF({unit: "mm", format: "a4"});
+  await canvasToPage(pdf, stage.firstElementChild, true); stage.innerHTML = "";
+  try { await dl.save({filename: `급여명세서_${ym}_한장.pdf`, data: pdf.output("blob")}); toast("저장했어요"); } catch (e) { toast(e && e.code === "declined" ? "저장을 취소했어요" : "파일을 저장하지 못했어요"); }
+}
+async function savePdf(ym, ids){
+  if (!window.html2canvas || !window.jspdf){ toast("PDF 도구를 불러오지 못했어요. 새로고침 후 다시 시도해 주세요."); return; }
+  const dl = window.claude && window.claude.use ? await window.claude.use("downloads").catch(() => null) : null;
+  if (!dl){ toast("이 화면에서는 파일 저장을 쓸 수 없어요."); return; }
+  toast("PDF를 만드는 중이에요…");
+  const stage = $("#pdfStage"); const pdf = new window.jspdf.jsPDF({unit: "mm", format: "a4", orientation: "portrait"});
+  const rows = monthRows(ym).filter(x => ids.includes(x.id));
+  for (let i = 0; i < rows.length; i++){
+    stage.innerHTML = slipHTML(ym, rows[i].row, rows[i].r);
+    const canvas = await window.html2canvas(stage.firstElementChild, {scale: 2, backgroundColor: "#ffffff"});
+    const img = canvas.toDataURL("image/jpeg", 0.92);
+    const h = Math.min(297, canvas.height * 210 / canvas.width);
+    if (i) pdf.addPage();
+    pdf.addImage(img, "JPEG", 0, 0, 210, h);
+  }
+  stage.innerHTML = "";
+  const name = rows.length === 1 ? `급여명세서_${ym}_${rows[0].row.emp.name}.pdf` : `급여명세서_${ym}_전체.pdf`;
+  try { await dl.save({filename: name, data: pdf.output("blob")}); toast("저장했어요"); }
+  catch (e) { toast(e && e.code === "declined" ? "저장을 취소했어요" : "파일을 저장하지 못했어요"); }
+}
+
+/* ---------- 직원관리 ---------- */
+function viewStaff(){
+  const today = todayStr(); const q = state.staffQ.trim();
+  let list = state.emps.slice().sort(empSort);
+  list = list.filter(e => state.staffFilter === "all" ? true : state.staffFilter === "active" ? !(e.leaveDate && e.leaveDate < today) : (e.leaveDate && e.leaveDate < today));
+  if (q) list = list.filter(e => [e.name, e.empNo, e.dept, e.position].join(" ").includes(q));
+  const activeN = state.emps.filter(e => !(e.leaveDate && e.leaveDate < today)).length;
+  return `<div class="toolbar">
+    <label class="field"><span>보기</span><select id="staffFilter"><option value="active" ${state.staffFilter === "active" ? "selected" : ""}>재직자 (${activeN})</option><option value="left" ${state.staffFilter === "left" ? "selected" : ""}>퇴사자</option><option value="all" ${state.staffFilter === "all" ? "selected" : ""}>전체</option></select></label>
+    <label class="field"><span>검색</span><input id="staffQ" value="${esc(q)}" placeholder="이름·사번·부서"></label>
+    <span class="grow"></span><button id="xlsxStaff" ${state.emps.length ? "" : "disabled"}>직원명부 엑셀</button><button class="primary" id="addEmp">직원 등록</button></div>
+  <div class="panel">${list.length ? `<div class="scroll"><table class="grid"><thead><tr><th class="sticky1">성명</th><th>사번</th><th>부서</th><th>직급</th><th>입사일</th><th>근속</th><th>급여형태</th><th class="num">기본급 / 시급</th><th class="num">고정수당</th><th class="num">가족·자녀</th><th>4대보험</th><th>상태</th></tr></thead><tbody>
+  ${list.map(e => { const left = e.leaveDate && e.leaveDate < today; const fx = Object.values(e.fixed || {}).reduce((s, v) => s + num(v), 0); const ins = Object.assign({np:true,hi:true,ei:true}, e.ins || {});
+    return `<tr class="click" data-emp="${esc(e.id)}"><td class="sticky1"><b>${esc(e.name)}</b>${e.example ? ` <span class="chip small">예시</span>` : ""}</td><td>${esc(e.empNo)}</td><td>${esc(e.dept)}</td><td>${esc(e.position)}</td><td>${esc(e.hireDate)}</td><td>${e.hireDate ? tenureText(e.hireDate, left ? e.leaveDate : today) : ""}</td><td>${e.payType === "hourly" ? "시급제" : "월급제"}</td><td class="num">${e.payType === "hourly" ? won(e.hourly) : won(e.base)}</td><td class="num">${wonOrDash(fx)}</td><td class="num">${num(e.fam) || 1} / ${num(e.kids)}</td><td class="small">${[ins.np ? "연금" : "", ins.hi ? "건강" : "", ins.ei ? "고용" : ""].filter(Boolean).join("·")}</td><td>${left ? `<span class="chip">퇴사 ${esc(e.leaveDate)}</span>` : `<span class="chip ok">재직</span>`}</td></tr>`; }).join("")}
+  </tbody></table></div>` : `<div class="empty"><b>${state.emps.length ? "조건에 맞는 직원이 없어요" : "등록된 직원이 없어요"}</b>${state.emps.length ? "" : "직원 등록을 눌러 첫 직원을 추가하세요."}</div>`}</div>`;
+}
+function openEmpModal(id){
+  const S = state.settings; const e = id ? clone(empById(id)) : {payType: "monthly", fam: 1, kids: 0, taxPct: 100, ins: {np:true,hi:true,ei:true}, fixed: {}, hireDate: todayStr()};
+  const ins = Object.assign({np:true,hi:true,ei:true}, e.ins || {});
+  const fixedItems = S.items.filter(it => it.kind === "fixed");
+  const v = k => esc(e[k] ?? "");
+  $("#modalRoot").innerHTML = `<div class="modal-bg" id="mbg"><div class="modal" role="dialog" aria-modal="true" aria-labelledby="mt">
+  <div class="mh"><h3 id="mt">${id ? esc(e.name) + " 정보" : "직원 등록"}</h3><button class="ghost" data-close>닫기</button></div>
+  <form class="mb" id="empForm">
+    <fieldset><legend>인적 사항</legend><div class="formgrid">
+      <label class="field"><span>성명 *</span><input name="name" required value="${v("name")}"></label>
+      <label class="field"><span>사번</span><input name="empNo" value="${v("empNo")}"></label>
+      <label class="field"><span>생년월일</span><input type="date" name="birth" value="${v("birth")}"></label>
+      <label class="field"><span>부서</span><input name="dept" value="${v("dept")}"></label>
+      <label class="field"><span>직급</span><input name="position" value="${v("position")}"></label>
+      <label class="field"><span>입사일 *</span><input type="date" name="hireDate" required value="${v("hireDate")}"></label>
+      <label class="field"><span>퇴사일</span><input type="date" name="leaveDate" value="${v("leaveDate")}"></label>
+      <label class="field"><span>연락처</span><input name="phone" value="${v("phone")}"></label>
+      <label class="field"><span>이메일</span><input name="email" value="${v("email")}"></label>
+      <label class="field"><span>은행</span><input name="bank" value="${v("bank")}"></label>
+      <label class="field"><span>계좌번호</span><input name="account" value="${v("account")}"></label>
+    </div></fieldset>
+    <fieldset><legend>급여</legend><div class="formgrid">
+      <label class="field"><span>급여형태</span><select name="payType"><option value="monthly" ${e.payType !== "hourly" ? "selected" : ""}>월급제</option><option value="hourly" ${e.payType === "hourly" ? "selected" : ""}>시급제</option></select></label>
+      <label class="field"><span>월 기본급</span><input class="n" inputmode="numeric" name="base" value="${wonOrDash(e.base)}"></label>
+      <label class="field"><span>시급 (시급제)</span><input class="n" inputmode="numeric" name="hourly" value="${wonOrDash(e.hourly)}"></label>
+      ${fixedItems.map(it => `<label class="field"><span>${esc(it.name)}${num(it.taxFree) ? ` <span class="muted">(비과세 ${won(it.taxFree)})</span>` : ""}</span><input class="n" inputmode="numeric" name="fixed.${esc(it.id)}" value="${wonOrDash((e.fixed || {})[it.id])}"></label>`).join("")}
+    </div><p class="muted small" style="margin:8px 0 0">고정수당은 매달 급여대장에 자동으로 들어가요. 통상시급 = (기본급 + 통상임금 포함 수당) ÷ ${num(S.baseHours) || 209}시간</p></fieldset>
+    <fieldset><legend>세금·4대보험</legend><div class="formgrid">
+      <label class="field"><span>공제대상가족 수 (본인 포함)</span><input class="n" inputmode="numeric" name="fam" value="${num(e.fam) || 1}"></label>
+      <label class="field"><span>8~20세 자녀 수</span><input class="n" inputmode="numeric" name="kids" value="${num(e.kids)}"></label>
+      <label class="field"><span>소득세 원천징수 비율</span><select name="taxPct">${[80,100,120].map(p => `<option value="${p}" ${num(e.taxPct || 100) === p ? "selected" : ""}>${p}%</option>`).join("")}</select></label>
+      <label class="field"><span>4대보험 보수월액 (비우면 매달 과세급여)</span><input class="n" inputmode="numeric" name="insBase" value="${wonOrDash(e.insBase)}"></label>
+    </div>
+    <div style="display:flex;gap:16px;flex-wrap:wrap;margin-top:10px">
+      <label class="check"><input type="checkbox" name="ins.np" ${ins.np ? "checked" : ""}> 국민연금 (만 60세 이상은 해제)</label>
+      <label class="check"><input type="checkbox" name="ins.hi" ${ins.hi ? "checked" : ""}> 건강·장기요양</label>
+      <label class="check"><input type="checkbox" name="ins.ei" ${ins.ei ? "checked" : ""}> 고용보험</label>
+    </div>
+    <div class="formgrid" style="margin-top:12px">
+      ${[["np","국민연금"],["hi","건강보험"],["ltc","장기요양"],["ei","고용보험"]].map(([k, n]) => `<label class="field"><span>${n} 고지액 (매달 고정)</span><input class="n" inputmode="numeric" name="insFixed.${k}" placeholder="자동 계산" value="${(e.insFixed || {})[k] !== undefined && (e.insFixed || {})[k] !== "" ? won(e.insFixed[k]) : ""}"></label>`).join("")}
+    </div><p class="muted small" style="margin:8px 0 0">공단 고지 금액이 계산과 다르면 여기에 넣으세요. 이후 만드는 달의 급여대장에 그 금액으로 들어가요. 비우면 자동 계산.</p></fieldset>
+    <label class="field"><span>메모</span><textarea name="memo" rows="2">${v("memo")}</textarea></label>
+    <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="primary" type="submit">저장</button><button type="button" data-close>취소</button><span style="flex:1"></span>${id ? `<button type="button" class="danger" id="rmEmp">직원 삭제</button>` : ""}</div>
+    ${id ? `<p class="muted small" style="margin:0">퇴사한 직원은 삭제하지 말고 퇴사일을 입력해 두면 기록이 남아요. 이미 만든 달의 급여대장에는 직원 정보가 따로 저장돼 있어요.</p>` : ""}
+  </form></div></div>`;
+  state.dirty = true;
+  const form = $("#empForm");
+  form.addEventListener("submit", ev => {
+    ev.preventDefault();
+    const o = Object.assign({}, e); o.fixed = {}; o.ins = {}; o.insFixed = {};
+    form.querySelectorAll("[name]").forEach(inp => {
+      const [g, k] = inp.name.split(".");
+      if (g === "fixed"){ const n = num(inp.value); if (n) o.fixed[k] = n; return; }
+      if (g === "ins"){ o.ins[k] = inp.checked; return; }
+      if (g === "insFixed"){ if (inp.value.trim() !== "") o.insFixed[k] = num(inp.value); return; }
+      if (["base","hourly","fam","kids","taxPct","insBase"].includes(g)) o[g] = num(inp.value);
+      else o[g] = inp.value.trim();
+    });
+    if (!o.fam) o.fam = 1;
+    delete o.example;
+    const nid = id || uid();
+    Store.put(`employees/${nid}`, o).then(() => toast("저장했어요"));
+    closeModal();
+  });
+  armDanger($("#rmEmp"), () => { Store.del(`employees/${id}`); closeModal(); toast("삭제했어요"); });
+  bindModalClose();
+}
+
+/* ---------- 연차관리 ---------- */
+function leaveInfo(e, asOf){
+  const S = state.settings; const hire = e.hireDate; if (!pd(hire) || asOf < hire) return null;
+  const used = (a, b) => state.leaves.filter(l => l.empId === e.id && l.date >= a && l.date <= b && (LEAVE_TYPES.find(t => t.t === l.type) || {}).use).reduce((s, l) => s + num(l.days), 0);
+  let start, end, granted, rule;
+  const y = fullYears(hire, asOf);
+  if (S.leaveBasis === "fiscal"){
+    const Y = pd(asOf).y, hy = pd(hire).y; start = `${Y}-01-01`; end = `${Y}-12-31`;
+    if (hy === Y){ granted = Math.min(11, fullMonths(hire, asOf)); rule = "입사 첫해: 1개월 개근마다 1일"; }
+    else if (hy === Y - 1){
+      const dec31 = `${Y-1}-12-31`; const prop = Math.round(15 * (daysBetween(hire, dec31) + 1) / (dim(Y-1, 2) === 29 ? 366 : 365) * 10) / 10;
+      const ann = addYears(hire, 1); const lim = asOf < ann ? asOf : addDays(ann, -1);
+      const monthly = Math.max(0, Math.min(11, fullMonths(hire, lim)) - fullMonths(hire, dec31));
+      granted = prop + monthly; rule = `전년도 근무비례 ${prop}일 + 올해 월 단위 ${monthly}일`;
+    } else { const n = Y - hy - 1; granted = Math.min(25, 15 + Math.floor((n - 1) / 2)); rule = `회계연도 기준 ${n + 1}년차`; }
+  } else {
+    if (y < 1){ start = hire; end = addDays(addYears(hire, 1), -1); granted = Math.min(11, fullMonths(hire, asOf)); rule = "1년 미만: 1개월 개근마다 1일 (최대 11일)"; }
+    else { start = addYears(hire, y); end = addDays(addYears(hire, y + 1), -1); granted = Math.min(25, 15 + Math.floor((y - 1) / 2)); rule = `근속 ${y}년: 15일${y >= 3 ? ` + 가산 ${Math.floor((y - 1) / 2)}일` : ""}`; }
+  }
+  const adj = num((e.leaveAdj || {})[start]);
+  const u = used(start, end);
+  const ord = ordinaryHourly(empSnapshot(e), S);
+  return {start, end, granted, adj, used: u, remain: granted + adj - u, rule, dayPay: Math.floor(ord * 8)};
+}
+function viewLeave(){
+  const asOf = state.leaveAsOf; const S = state.settings;
+  const list = state.emps.filter(e => !(e.leaveDate && e.leaveDate < asOf) && e.hireDate && e.hireDate <= asOf).sort(empSort);
+  const recs = state.leaves.slice().sort((a, b) => b.date.localeCompare(a.date)).filter(l => !state.leaveEmp || l.empId === state.leaveEmp).slice(0, 60);
+  return `<div class="toolbar">
+    <label class="field"><span>기준일</span><input type="date" id="leaveAsOf" value="${esc(asOf)}"></label>
+    <span class="chip">${S.leaveBasis === "fiscal" ? "회계연도(1월 1일) 기준" : "입사일 기준"} · 기본설정에서 변경</span>
+    <span class="grow"></span><button id="xlsxLeave" ${list.length ? "" : "disabled"}>연차현황 엑셀</button></div>
+  <div class="panel"><div class="ph"><b>연차 현황</b><span class="muted small">행을 누르면 사용 내역과 조정을 볼 수 있어요.</span></div>
+  ${list.length ? `<div class="scroll"><table class="grid"><thead><tr><th class="sticky1">성명</th><th>입사일</th><th>근속</th><th>적용 기간</th><th>산정</th><th class="num">발생</th><th class="num">조정</th><th class="num">사용</th><th class="num">잔여</th><th class="num">잔여 연차수당 (추정)</th></tr></thead><tbody>
+  ${list.map(e => { const L = leaveInfo(e, asOf); if (!L) return ""; return `<tr class="click" data-leave="${esc(e.id)}"><td class="sticky1"><b>${esc(e.name)}</b> <span class="muted small">${esc(e.dept)}</span></td><td>${esc(e.hireDate)}</td><td>${tenureText(e.hireDate, asOf)}</td><td class="small">${L.start} ~ ${L.end}</td><td class="small muted">${esc(L.rule)}</td><td class="num">${L.granted}</td><td class="num">${L.adj ? (L.adj > 0 ? "+" : "") + L.adj : ""}</td><td class="num">${L.used}</td><td class="num"><b style="color:${L.remain < 0 ? "var(--seal)" : "var(--accent)"}">${L.remain}</b></td><td class="num">${L.remain > 0 ? won(L.remain * L.dayPay) : ""}</td></tr>`; }).join("")}
+  </tbody></table></div>` : `<div class="empty"><b>재직 중인 직원이 없어요</b>직원관리에서 입사일과 함께 직원을 등록하세요.</div>`}</div>
+  <div class="two" style="margin-top:14px">
+    <div class="panel"><h2>휴가 사용 등록</h2><form class="pb" id="leaveForm" style="display:flex;flex-direction:column;gap:10px">
+      <div class="formgrid">
+        <label class="field"><span>직원</span><select name="empId" required>${state.emps.filter(e => !(e.leaveDate && e.leaveDate < asOf)).sort(empSort).map(e => `<option value="${esc(e.id)}" ${state.leaveEmp === e.id ? "selected" : ""}>${esc(e.name)}</option>`).join("")}</select></label>
+        <label class="field"><span>날짜</span><input type="date" name="date" required value="${todayStr()}"></label>
+        <label class="field"><span>종류</span><select name="type">${LEAVE_TYPES.map(t => `<option value="${t.t}">${t.t}${t.use ? "" : " (연차 차감 없음)"}</option>`).join("")}</select></label>
+        <label class="field"><span>일수</span><input class="n" name="days" inputmode="decimal" value="1"></label>
+      </div>
+      <label class="field"><span>메모</span><input name="memo" placeholder="사유 등"></label>
+      <div><button class="primary" type="submit">등록</button></div>
+      <p class="muted small" style="margin:0">여러 날을 한 번에 쓰면 시작일과 일수를 입력하세요. 반차 0.5일, 반반차 0.25일.</p>
+    </form></div>
+    <div class="panel"><div class="ph"><b>최근 사용 내역</b>
+      <select id="leaveEmpFilter" style="margin-left:auto"><option value="">전체 직원</option>${state.emps.slice().sort(empSort).map(e => `<option value="${esc(e.id)}" ${state.leaveEmp === e.id ? "selected" : ""}>${esc(e.name)}</option>`).join("")}</select></div>
+      ${recs.length ? `<div class="scroll"><table class="grid"><thead><tr><th>날짜</th><th>성명</th><th>종류</th><th class="num">일수</th><th>메모</th><th></th></tr></thead><tbody>
+      ${recs.map(l => `<tr><td>${esc(l.date)}</td><td>${esc((empById(l.empId) || {}).name || "(삭제된 직원)")}</td><td>${esc(l.type)}</td><td class="num">${num(l.days)}</td><td class="small">${esc(l.memo)}</td><td><button class="ghost small" data-rmleave="${esc(l.id)}">삭제</button></td></tr>`).join("")}
+      </tbody></table></div>` : `<div class="empty">등록된 휴가가 없어요.</div>`}</div>
+  </div>`;
+}
+function openLeaveModal(id){
+  const e = empById(id); const L = leaveInfo(e, state.leaveAsOf);
+  const recs = state.leaves.filter(l => l.empId === id && l.date >= L.start && l.date <= L.end).sort((a, b) => a.date.localeCompare(b.date));
+  $("#modalRoot").innerHTML = `<div class="modal-bg" id="mbg"><div class="modal" role="dialog" aria-modal="true" aria-labelledby="mt">
+  <div class="mh"><h3 id="mt">${esc(e.name)} 연차</h3><button class="ghost" data-close>닫기</button></div>
+  <form class="mb" id="adjForm">
+    <dl class="kv"><dt>입사일</dt><dd>${esc(e.hireDate)}</dd><dt>적용 기간</dt><dd>${L.start} ~ ${L.end}</dd><dt>산정 근거</dt><dd>${esc(L.rule)}</dd>
+    <dt>발생</dt><dd>${L.granted}일</dd><dt>사용</dt><dd>${L.used}일</dd><dt><b>잔여</b></dt><dd><b>${L.remain}일</b></dd><dt>1일 통상임금 (통상시급 × 8)</dt><dd>${won(L.dayPay)}원</dd></dl>
+    <label class="field"><span>이 기간 조정 일수 (이월·회사 규정 가산은 +, 차감은 -)</span><input class="n" name="adj" inputmode="decimal" value="${L.adj || ""}"></label>
+    <div><button class="primary" type="submit">조정 저장</button></div>
+    <div><b>이 기간 사용 내역</b>${recs.length ? `<table class="grid" style="margin-top:6px"><tbody>${recs.map(l => `<tr><td>${esc(l.date)}</td><td>${esc(l.type)}</td><td class="num">${num(l.days)}일</td><td class="small">${esc(l.memo)}</td></tr>`).join("")}</tbody></table>` : `<p class="muted">사용 내역이 없어요.</p>`}</div>
+    <p class="muted small" style="margin:0">근로기준법 제60조 기준: 1년 미만은 1개월 개근 시 1일(최대 11일), 1년 이상 80% 이상 출근 시 15일, 3년 이상부터 2년마다 1일 가산(최대 25일). 출근율 미달·연차 사용촉진 등은 조정 일수로 반영하세요.</p>
+  </form></div></div>`;
+  state.dirty = true;
+  $("#adjForm").addEventListener("submit", ev => { ev.preventDefault(); const o = clone(e); o.leaveAdj = Object.assign({}, o.leaveAdj || {}); const v = num(ev.target.adj.value); if (v) o.leaveAdj[L.start] = v; else delete o.leaveAdj[L.start]; Store.put(`employees/${id}`, o).then(() => toast("조정을 저장했어요")); closeModal(); });
+  bindModalClose();
+}
+
+/* ---------- 퇴직금 ---------- */
+function viewSeverance(){
+  const emps = state.emps.slice().sort(empSort);
+  if (!emps.length) return `<div class="panel"><div class="empty"><b>등록된 직원이 없어요</b></div></div>`;
+  if (!state.sev.empId || !empById(state.sev.empId)) state.sev = {empId: emps[0].id};
+  const sv = state.sev;
+  const e = empById(sv.empId); const end = sv.end || e.leaveDate || todayStr();
+  // 퇴직일 이전 3개월 급여 (대장 기준)
+  const months = []; let ym = end.slice(0, 7);
+  const endIsMonthEnd = end === monthEnd(ym);
+  if (!endIsMonthEnd) ym = addMonths(ym + "-01", -1).slice(0, 7);
+  for (let i = 0; i < 3; i++){ months.push(ym); ym = addMonths(ym + "-01", -1).slice(0, 7); }
+  const found = months.map(m => { const d = state.payroll[m]; const row = d && d.rows && d.rows[e.id]; return {m, gross: row ? computeRow(row, state.settings).gross : null}; });
+  const autoWage = found.reduce((s, f) => s + (f.gross || 0), 0);
+  const autoDays = months.reduce((s, m) => { const [y, mm] = m.split("-").map(Number); return s + dim(y, mm); }, 0);
+  const wage = sv.wage !== undefined && sv.wage !== "" ? num(sv.wage) : autoWage;
+  const days = sv.days ? num(sv.days) : autoDays;
+  const bonus = num(sv.bonus), leavePay = num(sv.leavePay);
+  const avgDaily = days ? (wage + bonus * 3 / 12 + leavePay * 3 / 12) / days : 0;
+  const ordDaily = ordinaryHourly(empSnapshot(e), state.settings) * 8;
+  const dayWage = Math.max(avgDaily, ordDaily);
+  const svcDays = e.hireDate ? daysBetween(e.hireDate, end) + 1 : 0;
+  const eligible = svcDays >= 365;
+  const pay = eligible ? Math.floor(dayWage * 30 * svcDays / 365) : 0;
+  return `<div class="two"><div class="panel"><h2>퇴직금 계산</h2><form class="pb" id="sevForm" style="display:flex;flex-direction:column;gap:12px">
+    <div class="formgrid">
+      <label class="field"><span>직원</span><select name="empId">${emps.map(x => `<option value="${esc(x.id)}" ${x.id === e.id ? "selected" : ""}>${esc(x.name)}</option>`).join("")}</select></label>
+      <label class="field"><span>입사일</span><input value="${esc(e.hireDate || "")}" disabled></label>
+      <label class="field"><span>마지막 근무일</span><input type="date" name="end" value="${esc(end)}"></label>
+    </div>
+    <div class="formgrid">
+      <label class="field"><span>최근 3개월 임금총액</span><input class="n" name="wage" inputmode="numeric" placeholder="${won(autoWage)}" value="${sv.wage !== undefined && sv.wage !== "" ? won(sv.wage) : ""}"></label>
+      <label class="field"><span>3개월 총 일수</span><input class="n" name="days" inputmode="numeric" placeholder="${autoDays}" value="${sv.days || ""}"></label>
+      <label class="field"><span>직전 1년 상여금 총액</span><input class="n" name="bonus" inputmode="numeric" value="${wonOrDash(bonus)}"></label>
+      <label class="field"><span>직전 1년 연차수당</span><input class="n" name="leavePay" inputmode="numeric" value="${wonOrDash(leavePay)}"></label>
+    </div>
+    <p class="muted small" style="margin:0">3개월 임금은 급여대장 ${months.slice().reverse().map(monthLabel).join(", ")} 지급합계로 채웠어요 (${found.filter(f => f.gross === null).length ? `<b style="color:var(--warn)">${found.filter(f => f.gross === null).map(f => monthLabel(f.m)).join(", ")} 대장 없음</b>` : "모두 있음"}). 정확히는 퇴직일 이전 3개월 역일 기준이라 다르면 직접 입력하세요.</p>
+  </form></div>
+  <div class="panel"><h2>계산 결과</h2><div class="pb">
+    ${eligible ? "" : `<div class="banner warn">계속근로기간이 1년 미만(${svcDays}일)이라 법정 퇴직금 대상이 아니에요.</div>`}
+    <dl class="kv"><dt>재직일수</dt><dd>${svcDays.toLocaleString()}일 (${e.hireDate ? tenureText(e.hireDate, end) : "-"})</dd>
+    <dt>1일 평균임금</dt><dd>${won(avgDaily)}원</dd><dt>1일 통상임금</dt><dd>${won(ordDaily)}원</dd>
+    <dt>적용 일급 (둘 중 큰 금액)</dt><dd>${won(dayWage)}원</dd>
+    <dt><b>퇴직금 (추정)</b></dt><dd><b style="font-size:20px;color:var(--accent)">${won(pay)}원</b></dd></dl>
+    <p class="muted small" style="margin:12px 0 0">퇴직금 = 1일 평균임금 × 30일 × (재직일수 ÷ 365). 평균임금 = (3개월 임금 + 상여금×3/12 + 연차수당×3/12) ÷ 3개월 일수. 퇴직소득세는 별도로 계산해야 해요.</p>
+  </div></div></div>`;
+}
+
+/* ---------- 기본설정 ---------- */
+function viewConfig(){
+  const S = state.settings, c = S.company, R = S.rates;
+  return `<form id="cfgForm" style="display:flex;flex-direction:column;gap:14px">
+  <div class="toolbar" style="margin:0"><span class="muted">바꾼 내용은 저장을 눌러야 반영돼요. 마감한 달의 금액은 바뀌지 않아요.</span><span class="grow"></span><button class="primary" type="submit">설정 저장</button></div>
+  <div class="two">
+    <fieldset><legend>회사 정보</legend><div class="formgrid">
+      <label class="field"><span>회사명</span><input name="company.name" value="${esc(c.name)}"></label>
+      <label class="field"><span>대표자</span><input name="company.ceo" value="${esc(c.ceo)}"></label>
+      <label class="field"><span>사업자등록번호</span><input name="company.bizNo" value="${esc(c.bizNo)}"></label>
+      <label class="field"><span>법인등록번호</span><input name="company.corpNo" value="${esc(c.corpNo)}"></label>
+      <label class="field"><span>개업일</span><input type="date" name="company.openDate" value="${esc(c.openDate)}"></label>
+      <label class="field"><span>대표전화</span><input name="company.phone" value="${esc(c.phone)}"></label>
+      <label class="field"><span>법인폰</span><input name="company.mobile" value="${esc(c.mobile)}"></label>
+      <label class="field"><span>팩스</span><input name="company.fax" value="${esc(c.fax)}"></label>
+      <label class="field"><span>이메일</span><input name="company.email" value="${esc(c.email)}"></label>
+      <label class="field"><span>급여 지급일 (매월)</span><input class="n" name="company.payDay" inputmode="numeric" value="${esc(c.payDay)}"></label>
+    </div><label class="field" style="margin-top:10px"><span>주소</span><input name="company.address" value="${esc(c.address)}"></label>
+    <label class="field" style="margin-top:10px"><span>업태</span><input name="company.bizType" value="${esc(c.bizType)}"></label>
+    <label class="field" style="margin-top:10px"><span>종목</span><input name="company.bizItem" value="${esc(c.bizItem)}"></label></fieldset>
+    <fieldset><legend>근로 조건</legend><div class="formgrid">
+      <label class="field"><span>통상시급 기준시간 (월)</span><input class="n" name="baseHours" value="${esc(S.baseHours)}"></label>
+      <label class="field"><span>연차 산정 기준</span><select name="leaveBasis"><option value="hire" ${S.leaveBasis !== "fiscal" ? "selected" : ""}>입사일 기준</option><option value="fiscal" ${S.leaveBasis === "fiscal" ? "selected" : ""}>회계연도 기준</option></select></label>
+    </div><label class="check" style="margin-top:10px"><input type="checkbox" name="small5" ${S.small5 ? "checked" : ""}> 상시 5인 미만 사업장 (연장·야간·휴일 가산수당 미적용)</label></fieldset>
+  </div>
+  <fieldset><legend>4대보험 요율 (근로자 부담, 2026년 기준)</legend><div class="formgrid">
+    <label class="field"><span>국민연금 %</span><input class="n" name="rates.np" value="${R.np}"></label>
+    <label class="field"><span>건강보험 %</span><input class="n" name="rates.hi" value="${R.hi}"></label>
+    <label class="field"><span>건강보험 전체 %</span><input class="n" name="rates.hiTotal" value="${R.hiTotal}"></label>
+    <label class="field"><span>장기요양 (소득 대비 전체) %</span><input class="n" name="rates.ltc" value="${R.ltc}"></label>
+    <label class="field"><span>고용보험 %</span><input class="n" name="rates.ei" value="${R.ei}"></label>
+    <label class="field"><span>고용안정·직능 (회사) %</span><input class="n" name="rates.eiExtra" value="${R.eiExtra}"></label>
+    <label class="field"><span>산재보험 (회사) %</span><input class="n" name="rates.ia" value="${R.ia}"></label>
+    <label class="field"><span>국민연금 하한 (원)</span><input class="n" name="rates.npMin" value="${won(R.npMin)}"></label>
+    <label class="field"><span>국민연금 상한 (원)</span><input class="n" name="rates.npMax" value="${won(R.npMax)}"></label>
+  </div><p class="muted small" style="margin:8px 0 0">국민연금 9.5%(근로자 4.75%), 건강보험 7.19%(3.595%), 장기요양 0.9448%, 고용보험 0.9%. 국민연금 기준소득월액 41만~659만원(2026.7~2027.6). 산재보험은 업종별 요율로 바꿔 주세요. 매년 1월·7월에 확인하세요.</p></fieldset>
+  <fieldset><legend>지급 항목</legend>
+    <div class="scroll"><table class="grid"><thead><tr><th>항목명</th><th>구분</th><th class="num">비과세 한도 (월)</th><th>통상임금 포함</th><th></th></tr></thead><tbody id="itemRows">
+    ${S.items.map((it, i) => `<tr data-i="${i}"><td><input name="it.name" value="${esc(it.name)}"></td><td>${it.kind === "base" ? "기본급" : AUTO_KINDS.includes(it.kind) ? "시간 입력 시 자동" : `<select name="it.kind"><option value="fixed" ${it.kind === "fixed" ? "selected" : ""}>고정 (매달 자동)</option><option value="var" ${it.kind === "var" ? "selected" : ""}>변동 (매달 입력)</option></select>`}</td>
+      <td><input class="n" name="it.taxFree" value="${wonOrDash(it.taxFree)}" style="width:110px"></td><td>${it.kind === "fixed" || it.kind === "base" ? `<input type="checkbox" name="it.ordinary" ${it.ordinary ? "checked" : ""} ${it.kind === "base" ? "disabled" : ""}>` : ""}</td>
+      <td>${it.kind === "base" || AUTO_KINDS.includes(it.kind) ? "" : `<button type="button" class="ghost" data-rmitem="${i}">삭제</button>`}</td></tr>`).join("")}
+    </tbody></table></div>
+    <button type="button" id="addItem" style="margin-top:8px">지급 항목 추가</button>
+    <p class="muted small" style="margin:8px 0 0">비과세 한도: 식대 20만원, 자가운전보조금 20만원, 6세 이하 보육수당 20만원(1인 기준), 연구활동비 20만원 등.</p>
+  </fieldset>
+  <fieldset><legend>기타 공제 항목</legend><div class="formgrid" id="dedRows">
+    ${S.deductItems.map((d, i) => `<div style="display:flex;gap:4px"><input name="dd.name" data-i="${i}" value="${esc(d.name)}" style="flex:1"><button type="button" class="ghost" data-rmded="${i}">삭제</button></div>`).join("")}
+  </div><button type="button" id="addDed" style="margin-top:8px">공제 항목 추가</button></fieldset>
+  <fieldset><legend>소득세 간이세액표</legend>
+    <p style="margin:0 0 8px">${state.taxTable ? `<span class="chip ok">불러옴</span> ${esc(state.taxTable.name || "")} · ${state.taxTable.rows.length}개 구간` : `<span class="chip warn">산식 추정 사용 중</span> 국세청 간이세액표 엑셀을 불러오면 표 금액과 똑같이 계산돼요.`}</p>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><input type="file" id="taxFile" accept=".xlsx,.xls,.csv">${state.taxTable ? `<button type="button" class="danger" id="rmTax">표 지우기</button>` : ""}</div>
+    <p class="muted small" style="margin:8px 0 0">국세청 홈페이지(국세정보 › 근로소득 간이세액표)에서 엑셀 파일을 내려받아 그대로 올리세요. 자녀 세액공제: 1명 ${won(S.kidCredit[0])}원, 2명 ${won(S.kidCredit[1])}원, 3명부터 1명당 ${won(S.kidCredit[2])}원 추가.</p>
+  </fieldset>
+  <fieldset><legend>구글드라이브 자동 백업</legend>
+    <label class="check"><input type="checkbox" name="autoDrive" ${S.autoDrive ? "checked" : ""}> 급여를 마감할 때마다, 그리고 일주일에 한 번 자동으로 드라이브에 백업</label>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:10px"><button type="button" id="driveNow">지금 드라이브에 백업</button>
+    ${S.driveFolderUrl ? `<a href="${esc(S.driveFolderUrl)}" target="_blank" rel="noopener">백업 폴더 열기</a>` : ""}
+    <span class="muted small" id="driveStatus">${S.lastDriveBackup ? `마지막 백업 ${esc(S.lastDriveBackup.replace("T", " ").slice(0, 16))}` : "아직 백업하지 않았어요"}</span></div>
+    <p class="muted small" style="margin:8px 0 0">드라이브 '월드네트웍스 업무관리 자료 › 급여관리 백업' 폴더에 전체 자료(JSON)와 이번 달 급여대장 엑셀이 날짜별 파일로 올라가요. 급여 자료는 업무관리 DB에도 저장되어 매일 새벽 6시 자동 백업에 함께 들어가요.</p>
+  </fieldset>
+  <fieldset><legend>백업</legend><div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+    <button type="button" id="backup">전체 자료 백업 (JSON)</button><label class="field"><span>백업 파일 불러오기</span><input type="file" id="restoreFile" accept=".json"></label>
+    <button type="button" id="pullDrive2">구글 드라이브의 최신 백업 불러오기</button>
+    ${state.emps.some(e => e.example) ? `<button type="button" class="danger" id="rmExamples">예시 데이터 지우기</button>` : ""}
+  </div></fieldset>
+  </form>`;
+}
+function readConfigForm(form){
+  const S = clone(state.settings);
+  form.querySelectorAll("[name]").forEach(inp => {
+    const [g, k] = inp.name.split(".");
+    if (g === "company") S.company[k] = k === "payDay" ? num(inp.value) : inp.value.trim();
+    else if (g === "rates") S.rates[k] = num(inp.value);
+    else if (g === "baseHours") S.baseHours = num(inp.value) || 209;
+    else if (g === "leaveBasis") S.leaveBasis = inp.value;
+    else if (g === "small5") S.small5 = inp.checked;
+    else if (g === "autoDrive") S.autoDrive = inp.checked;
+    else if (g === "it"){ const i = +inp.closest("tr").dataset.i; const it = S.items[i]; if (k === "name") it.name = inp.value.trim() || it.name; if (k === "kind") it.kind = inp.value; if (k === "taxFree") it.taxFree = num(inp.value); if (k === "ordinary") it.ordinary = inp.checked; }
+    else if (g === "dd"){ const i = +inp.dataset.i; S.deductItems[i].name = inp.value.trim() || S.deductItems[i].name; }
+  });
+  S.items.forEach(it => { if (it.kind !== "fixed" && it.kind !== "base") it.ordinary = false; if (it.kind === "base") it.ordinary = true; });
+  return S;
+}
+function parseTaxTable(rows){
+  const out = [];
+  for (const r of rows){
+    const nums = r.map(c => typeof c === "number" ? c : num(String(c).replace(/,/g, "")) || (String(c).trim() === "-" ? 0 : NaN)).filter(v => !isNaN(v));
+    if (nums.length < 3) continue;
+    const lo = nums[0], hi = nums[1];
+    if (lo >= 700 && lo <= 10000 && hi > lo && [5,10,20].includes(hi - lo)) out.push([lo, hi].concat(nums.slice(2, 13)));
+    else if (lo === 10000 && nums.length >= 12) out.push([10000, 10000].concat(nums.slice(1, 12)));
+  }
+  return out;
+}
+
+/* ---------- 엑셀 ---------- */
+async function saveFile(filename, data){
+  const dl = window.claude && window.claude.use ? await window.claude.use("downloads").catch(() => null) : null;
+  if (!dl){ toast("이 화면에서는 파일 저장을 쓸 수 없어요."); return; }
+  try { await dl.save({filename, data}); toast("저장했어요"); } catch (e) { toast(e && e.code === "declined" ? "저장을 취소했어요" : "파일을 저장하지 못했어요"); }
+}
+function xlsxBlob(sheets){
+  const wb = window.XLSX.utils.book_new();
+  sheets.forEach(([name, aoa, widths]) => { const ws = window.XLSX.utils.aoa_to_sheet(aoa); if (widths) ws["!cols"] = widths.map(w => ({wch: w})); window.XLSX.utils.book_append_sheet(wb, ws, name); });
+  const buf = window.XLSX.write(wb, {bookType: "xlsx", type: "array"});
+  return new Blob([buf]);
+}
+function staffAoa(){
+  return [["사번","성명","생년월일","부서","직급","입사일","퇴사일","급여형태","기본급","시급","고정수당 합계","공제대상가족","8~20세 자녀","원천징수비율","은행","계좌","연락처","이메일"]].concat(
+    state.emps.slice().sort(empSort).map(e => [e.empNo || "", e.name, e.birth || "", e.dept || "", e.position || "", e.hireDate || "", e.leaveDate || "", e.payType === "hourly" ? "시급제" : "월급제", num(e.base), num(e.hourly), Object.values(e.fixed || {}).reduce((s, v) => s + num(v), 0), num(e.fam) || 1, num(e.kids), (num(e.taxPct) || 100) + "%", e.bank || "", e.account || "", e.phone || "", e.email || ""]));
+}
+function exportLedger(ym){ const b = ledgerBlob(ym); if (b) saveFile(`급여대장_${ym}.xlsx`, b); }
+function ledgerBlob(ym){
+  if (!window.XLSX){ toast("엑셀 도구를 불러오지 못했어요."); return null; }
+  const S = state.settings; const rows = monthRows(ym);
+  const items = S.items.filter(it => it.kind === "base" || rows.some(x => x.r.lines.some(l => l.id === it.id)));
+  const dedCols = [["np","국민연금"],["hi","건강보험"],["ltc","장기요양"],["ei","고용보험"],["tax","소득세"],["local","지방소득세"]].concat(S.deductItems.filter(d => rows.some(x => x.r.ded.some(l => l.id === d.id))).map(d => [d.id, d.name]));
+  const head = ["사번","성명","부서","직급"].concat(items.map(i => i.name), ["지급합계","비과세","과세급여"], dedCols.map(d => d[1]), ["공제합계","실지급액","은행","계좌"]);
+  const aoa = [[`${S.company.name || ""} ${monthLabel(ym)} 급여대장`], [`지급일 ${state.payroll[ym].payDate || ""}`], [], head];
+  const tot = new Array(head.length).fill(0);
+  rows.forEach(({row, r}) => {
+    const line = [row.emp.empNo, row.emp.name, row.emp.dept, row.emp.position].concat(items.map(i => (r.lines.find(l => l.id === i.id) || {}).amt || 0), [r.gross, r.taxFree, r.taxable], dedCols.map(([k]) => (r.ded.find(d => d.id === k) || {}).amt || 0), [r.dedTotal, r.net, row.emp.bank || "", row.emp.account || ""]);
+    line.forEach((v, i) => { if (i >= 4 && typeof v === "number") tot[i] += v; });
+    aoa.push(line);
+  });
+  aoa.push(["합계","","",""].concat(tot.slice(4, head.length - 2), ["",""]));
+  return xlsxBlob([["급여대장", aoa, [8,10,10,8].concat(new Array(head.length).fill(12))], ["직원명부", staffAoa(), null]]);
+}
+function exportLeave(){
+  if (!window.XLSX){ toast("엑셀 도구를 불러오지 못했어요."); return; }
+  const asOf = state.leaveAsOf;
+  const a = [[`연차현황 (기준일 ${asOf})`], [], ["성명","부서","입사일","적용 기간","발생","조정","사용","잔여","잔여 연차수당(추정)"]];
+  state.emps.filter(e => !(e.leaveDate && e.leaveDate < asOf) && e.hireDate && e.hireDate <= asOf).sort(empSort).forEach(e => { const L = leaveInfo(e, asOf); if (L) a.push([e.name, e.dept || "", e.hireDate, `${L.start}~${L.end}`, L.granted, L.adj, L.used, L.remain, L.remain > 0 ? L.remain * L.dayPay : 0]); });
+  const recs = [["날짜","성명","종류","일수","메모"]].concat(state.leaves.slice().sort((x, y) => x.date.localeCompare(y.date)).map(l => [l.date, (empById(l.empId) || {}).name || "", l.type, num(l.days), l.memo || ""]));
+  saveFile(`연차현황_${asOf}.xlsx`, xlsxBlob([["연차현황", a, [10,10,12,24,6,6,6,6,16]], ["사용내역", recs, [12,10,8,6,30]]]));
+}
+
+/* ---------- 일정 (달력) ---------- */
+const DOW = ["일","월","화","수","목","금","토"];
+const dowOf = s => new Date(utc(s)).getUTCDay();
+function nextBizDay(s){ let d = s; while ([0, 6].includes(dowOf(d))) d = addDays(d, 1); return d; }
+function calEvents(from, to){
+  const S = state.settings, map = {};
+  const add = (date, ev) => { if (date < from || date > to) return; (map[date] = map[date] || []).push(ev); };
+  const p0 = pd(from), p1 = pd(to);
+  for (let y = p0.y, m = p0.m; y < p1.y || (y === p1.y && m <= p1.m); m === 12 ? (y++, m = 1) : m++){
+    const ym = `${y}-${pad(m)}`;
+    add(payDateFor(ym, S), {cls: "pay", t: `급여 지급일${state.payroll[ym] && state.payroll[ym].closed ? " (마감)" : ""}`, sort: 0});
+    const d10 = nextBizDay(ds(y, m, 10));
+    add(d10, {cls: "tax", t: "원천세 신고·납부", sort: 1, memo: "전월 지급분 소득세·지방소득세 (홈택스·위택스)"});
+    { const pm = prevYm(ym), is = insStatus(pm); add(d10, {cls: "tax", t: `4대보험료 납부${is && is.all ? " (완료)" : ""}`, sort: 1, memo: `${monthLabel(pm)}분 보험료 납부 기한${is && is.billed ? ` · 고지 ${won(is.total)}원, 납부 ${is.paid}/${is.billed}건` : ""}`}); }
+    if (m === 2) add(ds(y, 2, dim(y, 2)), {cls: "tax", t: "연말정산 반영 (2월 급여)", sort: 2});
+    if (m === 3){ add(nextBizDay(ds(y, 3, 10)), {cls: "tax", t: "근로소득 지급명세서 제출", sort: 2}); add(nextBizDay(ds(y, 3, 10)), {cls: "tax", t: "건강보험 보수총액 신고", sort: 2}); add(nextBizDay(ds(y, 3, 15)), {cls: "tax", t: "고용·산재 보수총액 신고", sort: 2}); }
+    if (m === 1) add(ds(y, 1, 2), {cls: "hr", t: "새해 4대보험 요율 확인", sort: 3});
+    if (m === 7) add(ds(y, 7, 1), {cls: "hr", t: "국민연금 기준소득월액 변경", sort: 3});
+  }
+  for (const e of state.emps){
+    if (e.hireDate){
+      add(e.hireDate, {cls: "hr", t: `${e.name} 입사`, sort: 4});
+      const h = pd(e.hireDate);
+      for (let y = p0.y; y <= p1.y; y++){ const n = y - h.y; if (n >= 1 && !(e.leaveDate && e.leaveDate < `${y}-01-01`)){ const dt = addYears(e.hireDate, n); add(dt, {cls: "hr", t: `${e.name} 입사 ${n}주년`, sort: 4, memo: S.leaveBasis === "fiscal" ? "" : `연차 ${Math.min(25, 15 + Math.floor((n - 1) / 2))}일 새로 발생`}); } }
+    }
+    if (e.leaveDate) add(e.leaveDate, {cls: "hr", t: `${e.name} 퇴사`, sort: 4, memo: "퇴직금·4대보험 상실신고(다음 달 15일까지)"});
+    if (e.birth && !(e.leaveDate && e.leaveDate < todayStr())){ const b = pd(e.birth); if (b) for (let y = p0.y; y <= p1.y; y++) add(ds(y, b.m, Math.min(b.d, dim(y, b.m))), {cls: "hr", t: `${e.name} 생일`, sort: 5}); }
+  }
+  for (const l of state.leaves){ const e = empById(l.empId); add(l.date, {cls: "leave", t: `${e ? e.name : "?"} ${l.type}${num(l.days) > 1 ? ` ${num(l.days)}일` : ""}`, sort: 6, memo: l.memo, leaveId: l.id}); }
+  for (const ev of state.events){
+    if (!pd(ev.date)) continue;
+    const base = {cls: "mine", t: ev.title, sort: 7, memo: ev.memo, eventId: ev.id};
+    if (ev.repeat === "monthly"){ for (let k = 0; k < 400; k++){ const dt = addMonths(ev.date, k); if (dt > to) break; add(dt, base); } }
+    else if (ev.repeat === "yearly"){ for (let k = 0; k < 100; k++){ const dt = addYears(ev.date, k); if (dt > to) break; add(dt, base); } }
+    else add(ev.date, base);
+  }
+  Object.values(map).forEach(a => a.sort((x, y) => x.sort - y.sort));
+  return map;
+}
+function viewCalendar(){
+  const ym = state.calMonth, [y, m] = ym.split("-").map(Number), today = todayStr();
+  const first = `${ym}-01`, start = addDays(first, -dowOf(first));
+  const last = monthEnd(ym), end = addDays(last, 6 - dowOf(last));
+  const upTo = addDays(today, 30);
+  const map = calEvents(start < today ? start : today, end > upTo ? end : upTo);
+  let cells = DOW.map((d, i) => `<div class="dow ${i === 0 ? "sun" : i === 6 ? "sat" : ""}">${d}</div>`).join("");
+  for (let d = start; d <= end; d = addDays(d, 1)){
+    const evs = map[d] || [], w = dowOf(d), show = evs.slice(0, 3);
+    cells += `<div class="day ${d.slice(0, 7) !== ym ? "out" : ""} ${d === today ? "today" : ""} ${w === 0 ? "sun" : w === 6 ? "sat" : ""}" data-day="${d}" tabindex="0" role="button" aria-label="${d} 일정 ${evs.length}개"><span class="dn">${pd(d).d}</span>
+      ${show.map(e => `<span class="ev ${e.cls}" title="${esc(e.t)}">${esc(e.t)}</span>`).join("")}${evs.length > 3 ? `<span class="ev more">+${evs.length - 3}개</span>` : ""}</div>`;
+  }
+  let up = "";
+  for (let d = today; d <= upTo; d = addDays(d, 1)) for (const e of (map[d] || [])) if (e.cls !== "hr" || !/생일/.test(e.t) || d === today) up += `<div class="u ${d === today ? "today" : ""}"><span class="d">${d === today ? "오늘" : `${pd(d).m}/${pd(d).d} ${DOW[dowOf(d)]}`}</span><span><span class="ev ${e.cls}" style="display:inline-block;max-width:100%">${esc(e.t)}</span>${e.memo ? `<br><span class="muted small">${esc(e.memo)}</span>` : ""}</span></div>`;
+  const D = state.desktop, notif = D && D.notification;
+  return `<div class="toolbar">
+    <button id="calPrev" aria-label="이전 달">‹</button><b style="font-size:18px;padding:0 6px;align-self:center">${y}년 ${m}월</b><button id="calNext" aria-label="다음 달">›</button><button id="calToday">오늘</button>
+    <span class="grow"></span>
+    <span class="legend"><span class="ev pay">급여</span><span class="ev tax">신고·납부</span><span class="ev leave">휴가</span><span class="ev hr">인사</span><span class="ev mine">내 일정</span></span>
+    ${notif && state.notifState !== "granted" ? `<button id="notifOn">PC 알림 켜기</button>` : ""}
+    <button class="primary" id="calAdd">일정 추가</button></div>
+  <div class="calgrid"><div class="panel scroll"><div class="cal">${cells}</div></div>
+  <div class="panel"><h2>다가오는 일정 <span class="muted small" style="font-weight:400">30일</span></h2><div class="uplist">${up || `<div class="empty">30일 안에 일정이 없어요.</div>`}</div></div></div>
+  <p class="muted small">신고·납부일은 주말이면 다음 평일로 옮겨 표시해요. 공휴일은 반영하지 않으니 연휴 때는 홈택스 공지를 확인하세요.</p>`;
+}
+function openDayModal(date){
+  const evs = calEvents(date, date)[date] || [];
+  const activeEmps = state.emps.filter(e => !(e.leaveDate && e.leaveDate < date)).sort(empSort);
+  $("#modalRoot").innerHTML = `<div class="modal-bg" id="mbg"><div class="modal" role="dialog" aria-modal="true" aria-labelledby="mt">
+  <div class="mh"><h3 id="mt">${pd(date).y}년 ${pd(date).m}월 ${pd(date).d}일 (${DOW[dowOf(date)]})</h3><button class="ghost" data-close>닫기</button></div>
+  <div class="mb">
+    <div>${evs.length ? evs.map(e => `<div style="display:flex;gap:8px;align-items:center;padding:6px 0;border-bottom:1px solid var(--line)"><span class="ev ${e.cls}">${esc(e.t)}</span><span class="muted small" style="flex:1">${esc(e.memo || "")}</span>${e.eventId ? `<button class="ghost small" data-rmev="${esc(e.eventId)}">삭제</button>` : ""}${e.leaveId ? `<button class="ghost small" data-rmlv="${esc(e.leaveId)}">삭제</button>` : ""}</div>`).join("") : `<p class="muted" style="margin:0">이 날 일정이 없어요.</p>`}</div>
+    <form id="evForm" class="panel" style="padding:12px;display:flex;flex-direction:column;gap:10px"><b>내 일정 추가</b>
+      <div class="formgrid"><label class="field" style="grid-column:1/-1"><span>제목</span><input name="title" required placeholder="예: 법인세 중간예납, 거래처 결제"></label>
+      <label class="field"><span>날짜</span><input type="date" name="date" value="${date}" required></label>
+      <label class="field"><span>반복</span><select name="repeat"><option value="none">반복 없음</option><option value="monthly">매월</option><option value="yearly">매년</option></select></label></div>
+      <label class="field"><span>메모</span><input name="memo"></label><div><button class="primary" type="submit">일정 저장</button></div></form>
+    ${activeEmps.length ? `<form id="lvForm" class="panel" style="padding:12px;display:flex;flex-direction:column;gap:10px"><b>휴가 등록</b>
+      <div class="formgrid"><label class="field"><span>직원</span><select name="empId">${activeEmps.map(e => `<option value="${esc(e.id)}">${esc(e.name)}</option>`).join("")}</select></label>
+      <label class="field"><span>종류</span><select name="type">${LEAVE_TYPES.map(t => `<option value="${t.t}">${t.t}</option>`).join("")}</select></label>
+      <label class="field"><span>일수</span><input class="n" name="days" inputmode="decimal" value="1"></label></div>
+      <label class="field"><span>메모</span><input name="memo"></label><div><button class="primary" type="submit">휴가 저장</button></div></form>` : ""}
+  </div></div></div>`;
+  state.dirty = true;
+  $("#evForm").addEventListener("submit", ev => { ev.preventDefault(); const f = ev.target; Store.put(`events/${uid()}`, {title: f.title.value.trim(), date: f.date.value, repeat: f.repeat.value, memo: f.memo.value.trim()}).then(() => toast("일정을 저장했어요")); closeModal(); });
+  const lf = $("#lvForm");
+  if (lf){ lf.type.addEventListener("change", () => { lf.days.value = LEAVE_TYPES.find(x => x.t === lf.type.value).d; });
+    lf.addEventListener("submit", ev => { ev.preventDefault(); Store.put(`leaves/${uid()}`, {empId: lf.empId.value, date, type: lf.type.value, days: num(lf.days.value) || 1, memo: lf.memo.value.trim()}).then(() => toast("휴가를 등록했어요")); closeModal(); }); }
+  document.querySelectorAll("[data-rmev]").forEach(b => armDanger(b, () => { Store.del(`events/${b.dataset.rmev}`); closeModal(); toast("일정을 지웠어요"); }));
+  document.querySelectorAll("[data-rmlv]").forEach(b => armDanger(b, () => { Store.del(`leaves/${b.dataset.rmlv}`); closeModal(); toast("휴가를 지웠어요"); }));
+  bindModalClose();
+}
+
+/* ---------- 구글드라이브 백업 ---------- */
+const DRIVE = "Google Drive";
+function b64(buf){ const u = new Uint8Array(buf); let s = ""; for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000)); return btoa(s); }
+function driveMsg(e){
+  const c = e && e.code;
+  if (c === "server_not_connected") return "구글드라이브 커넥터가 연결돼 있지 않아요. claude.ai 설정 › 커넥터에서 Google Drive를 추가해 주세요.";
+  if (c === "needs_reauth") return "구글드라이브 로그인이 만료됐어요. claude.ai 설정 › 커넥터에서 다시 연결해 주세요.";
+  if (c === "not_in_manifest" || c === "approval_required" || c === "consent_required") return "이 프로그램에서 구글드라이브 사용을 허용하지 않았어요. 다시 누르고 허용해 주세요.";
+  return "드라이브에 백업하지 못했어요. 잠시 후 다시 시도해 주세요.";
+}
+let driveBusy = false;
+async function driveBackup(ym, manual){
+  if (driveBusy) return; driveBusy = true;
+  const st = () => $("#driveStatus");
+  try {
+    const mcp = window.claude && window.claude.use ? await window.claude.use("mcp") : null;
+    if (!mcp){ if (manual) toast("이 화면에서는 드라이브 백업을 쓸 수 없어요."); return; }
+    if (st()) st().textContent = "드라이브에 올리는 중…";
+    const S = state.settings; let folder = S.driveFolderId, folderUrl = S.driveFolderUrl;
+    const mkFolder = async () => { const r = await mcp.callTool(DRIVE, "create_file", {title: "급여관리 백업", contentMimeType: "application/vnd.google-apps.folder"}); const p = r.payload || {}; folder = p.id; folderUrl = p.viewUrl || ""; };
+    if (!folder) await mkFolder();
+    const stamp = new Date(); const tag = `${todayStr()}_${pad(stamp.getHours())}${pad(stamp.getMinutes())}`;
+    const data = {app: "payroll-ledger", version: 1, exportedAt: stamp.toISOString(), settings: S, taxtable: state.taxTable, employees: state.emps, payroll: state.payroll, leaves: state.leaves, events: state.events, expenses: state.expenses, insurance: state.insurance};
+    const files = [{title: `급여관리_백업_${tag}.json`, textContent: JSON.stringify(data), contentMimeType: "application/json", disableConversionToGoogleType: true}];
+    if (state.payroll[ym]){ const blob = ledgerBlob(ym); if (blob) files.push({title: `급여대장_${ym}_${tag}.xlsx`, base64Content: b64(await blob.arrayBuffer()), contentMimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", disableConversionToGoogleType: true}); }
+    for (const f of files){
+      try { await mcp.callTool(DRIVE, "create_file", Object.assign({parentId: folder}, f)); }
+      catch (e){ if (e && e.code === "tool_error"){ await mkFolder(); await mcp.callTool(DRIVE, "create_file", Object.assign({parentId: folder}, f)); } else throw e; }
+    }
+    const S2 = clone(state.settings); S2.driveFolderId = folder; S2.driveFolderUrl = folderUrl; S2.lastDriveBackup = `${todayStr()}T${pad(stamp.getHours())}:${pad(stamp.getMinutes())}`;
+    state.settings = S2; await Store.put("config/settings", S2);
+    if (st()) st().textContent = `마지막 백업 ${S2.lastDriveBackup.replace("T", " ")}`;
+    toast(`구글드라이브에 ${files.length}개 파일을 백업했어요`);
+  } catch (e){ if (st()) st().textContent = driveMsg(e); if (manual || e.code !== "approval_required") toast(driveMsg(e)); }
+  finally { driveBusy = false; }
+}
+async function driveFile(title, base64Content, mime){
+  try {
+    const mcp = window.claude && window.claude.use ? await window.claude.use("mcp") : null; const folder = state.settings.driveFolderId;
+    if (!mcp || !folder) return;
+    const stamp = new Date(), tag = `${todayStr()}_${pad(stamp.getHours())}${pad(stamp.getMinutes())}`;
+    await mcp.callTool(DRIVE, "create_file", {parentId: folder, title: title.replace(/\.pdf$/, `_${tag}.pdf`), base64Content, contentMimeType: mime, disableConversionToGoogleType: true});
+    toast("구글드라이브 백업 폴더에도 올렸어요");
+  } catch (e){ /* 드라이브 실패는 PDF 저장을 막지 않음 */ }
+}
+let autoRan = false;
+function autoTasks(){
+  if (autoRan || !["db","srv"].includes(state.mode)) return; autoRan = true;
+  const S = state.settings;
+  if (S.autoDrive && S.lastDriveBackup && daysBetween(S.lastDriveBackup.slice(0, 10), todayStr()) >= 7) setTimeout(() => driveBackup(thisMonth(), false), 3000);
+  setTimeout(notifyToday, 2500);
+}
+
+/* ---------- PC 앱 (데스크톱) ---------- */
+function drawIcon(){
+  const c = document.createElement("canvas"); c.width = c.height = 256; const g = c.getContext("2d");
+  g.fillStyle = "#1f4e8c"; g.beginPath(); g.roundRect(8, 8, 240, 240, 52); g.fill();
+  g.fillStyle = "#ffffff"; g.fillRect(56, 64, 144, 128); g.fillStyle = "#1f4e8c"; g.fillRect(56, 64, 144, 30);
+  g.fillStyle = "#b93a2b"; g.beginPath(); g.arc(160, 160, 26, 0, Math.PI * 2); g.fill();
+  g.fillStyle = "#c9d3e3"; for (let i = 0; i < 3; i++) g.fillRect(72, 108 + i * 24, 64, 10);
+  g.fillStyle = "#ffffff"; g.font = "bold 30px sans-serif"; g.textAlign = "center"; g.textBaseline = "middle"; g.fillText("₩", 160, 162);
+  return c.toDataURL("image/png");
+}
+async function setupDesktop(){
+  let d = null; try { d = window.claude && window.claude.use ? await window.claude.use("desktop") : null; } catch (e) { d = null; }
+  state.desktop = d; const slot = $("#appBtn"); if (!d || !slot) return;
+  if (d.window){
+    d.app.dock.setIcon(drawIcon()).catch(() => {});
+    try { state.notifState = await d.permissions.state("notifications"); } catch (e) {}
+    if (state.tab === "calendar" && !state.dirty) render();
+    return;
+  }
+  const offer = st => {
+    if (st === "opened" || st === "cancelled") return;
+    const open = st === "installed" && d.install.open;
+    if (!open && st !== "available"){ slot.innerHTML = ""; return; }
+    slot.innerHTML = `<button id="appInstall">${open ? "PC 앱 열기" : "PC 앱으로 설치"}</button>`;
+    $("#appInstall").addEventListener("click", () => d.install[open ? "open" : "request"]().then(offer, () => toast("앱을 설치하지 못했어요")));
+  };
+  try { offer(await d.install.state()); } catch (e) {}
+}
+function todaySummary(){
+  const t = todayStr(), tm = addDays(t, 1), map = calEvents(t, tm);
+  const fmt = a => (a || []).filter(e => !/생일/.test(e.t) || true).map(e => e.t).join(", ");
+  const a = fmt(map[t]), b = fmt(map[tm]);
+  if (!a && !b) return "";
+  return [a ? `오늘: ${a}` : "", b ? `내일: ${b}` : ""].filter(Boolean).join("\n").slice(0, 300);
+}
+async function notifyToday(){
+  const d = state.desktop; if (!d || !d.notification || state.notifState !== "granted") return;
+  const key = "payroll-notified"; let last = null; try { last = localStorage.getItem(key); } catch (e) {}
+  if (last === todayStr()) return;
+  const body = todaySummary(); if (!body) return;
+  try { await d.notification.show({body}); localStorage.setItem(key, todayStr()); } catch (e) {}
+}
+async function enableNotify(){
+  const d = state.desktop; if (!d || !d.permissions) return;
+  try { const r = await d.permissions.request(["notifications"]); state.notifState = r.notifications; }
+  catch (e) { toast("알림 권한을 요청하지 못했어요"); return; }
+  if (state.notifState === "granted"){ toast("PC 알림을 켰어요. 앱을 열면 그날 일정을 알려드려요."); const body = todaySummary(); if (body) d.notification.show({body}).catch(() => {}); }
+  else if (state.notifState === "denied"){ toast("알림이 꺼져 있어요. 앱 메뉴의 권한에서 켤 수 있어요."); }
+  render();
+}
+
+
+/* ---------- 급여명세서 이메일 발송 ---------- */
+const GMAIL = "Gmail";
+const validEmail = s => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(s || "").trim());
+const birthPw = b => { const p = pd(b); return p ? String(p.y).slice(2) + pad(p.m) + pad(p.d) : ""; };
+async function slipPdfB64(ym, row, r, password){
+  const stage = $("#pdfStage");
+  stage.innerHTML = slipHTML(ym, row, r);
+  const canvas = await window.html2canvas(stage.firstElementChild, {scale: 2, backgroundColor: "#ffffff"});
+  stage.innerHTML = "";
+  const opts = {unit: "mm", format: "a4", orientation: "portrait"};
+  if (password) opts.encryption = {userPassword: password, ownerPassword: password + "-admin", userPermissions: ["print"]};
+  const pdf = new window.jspdf.jsPDF(opts);
+  pdf.addImage(canvas.toDataURL("image/jpeg", 0.92), "JPEG", 0, 0, 210, Math.min(297, canvas.height * 210 / canvas.width));
+  return b64(await pdf.output("blob").arrayBuffer());
+}
+function mailMsg(e){
+  const c = e && e.code;
+  if (c === "server_not_connected") return "Gmail 커넥터가 연결돼 있지 않아요. claude.ai 설정 › 커넥터에서 Gmail을 추가해 주세요.";
+  if (c === "needs_reauth") return "Gmail 로그인이 만료됐어요. 커넥터를 다시 연결해 주세요.";
+  if (c === "not_in_manifest" || c === "approval_required" || c === "consent_required") return "Gmail 사용을 허용하지 않아 보내지 못했어요.";
+  return "보내지 못했어요";
+}
+function openMailModal(ym){
+  const S = state.settings, doc = state.payroll[ym], rows = monthRows(ym), mailed = doc.mailed || {};
+  const co = S.company.name || "회사";
+  const list = rows.map(x => { const e = empById(x.id) || {}; return {id: x.id, row: x.row, r: x.r, email: (e.email || "").trim(), birth: x.row.emp.birth || e.birth || "", name: x.row.emp.name}; });
+  const defBody = `안녕하세요, {이름}님.\n\n${monthLabel(ym)}분 급여명세서를 첨부해 드립니다.\n지급일: ${doc.payDate || ""}\n실지급액: {실지급액}원\n\n첨부 파일은 생년월일 6자리(예: 900101)로 열 수 있습니다.\n문의 사항은 관리부로 연락 주세요.\n\n${co}${S.company.phone ? `\n${S.company.phone}` : ""}`;
+  $("#modalRoot").innerHTML = `<div class="modal-bg" id="mbg"><div class="modal" role="dialog" aria-modal="true" aria-labelledby="mt">
+  <div class="mh"><h3 id="mt">${monthLabel(ym)} 급여명세서 이메일 발송</h3><button class="ghost" data-close>닫기</button></div>
+  <form class="mb" id="mailForm">
+    ${doc.closed ? "" : `<div class="banner warn" style="margin:0">아직 마감 전인 달이에요. 금액을 확정한 뒤 보내는 걸 권해요.</div>`}
+    <div class="panel"><div class="scroll"><table class="grid"><thead><tr><th><input type="checkbox" id="mailAll" aria-label="모두 선택"></th><th>성명</th><th>이메일</th><th class="num">실지급액</th><th>상태</th></tr></thead><tbody>
+    ${list.map(x => `<tr><td><input type="checkbox" name="to" value="${esc(x.id)}" ${validEmail(x.email) && !mailed[x.id] ? "checked" : ""} ${validEmail(x.email) ? "" : "disabled"}></td><td>${esc(x.name)}</td><td class="small">${validEmail(x.email) ? esc(x.email) : `<span style="color:var(--warn)">이메일 없음 · 직원관리에서 입력</span>`}</td><td class="num">${won(x.r.net)}</td><td class="small" id="ms-${esc(x.id)}">${mailed[x.id] ? `<span class="chip ok">보냄 ${esc(String(mailed[x.id]).slice(5, 16).replace("T", " "))}</span>` : ""}</td></tr>`).join("")}
+    </tbody></table></div></div>
+    <label class="field"><span>제목</span><input name="subject" value="${esc(`[${co}] ${monthLabel(ym)} 급여명세서`)}"></label>
+    <label class="field"><span>본문 <span class="muted">({이름}, {실지급액}은 사람마다 바뀌어요)</span></span><textarea name="body" rows="9">${esc(defBody)}</textarea></label>
+    <label class="check"><input type="checkbox" name="pw" checked> PDF에 비밀번호 걸기 (직원 생년월일 6자리)</label>
+    <p class="muted small" style="margin:0">생년월일이 없는 직원은 비밀번호 없이 첨부돼요. 보낸 메일은 내 Gmail 보낸편지함에 남아요.</p>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><button class="primary" type="button" id="mailSend">선택한 직원에게 보내기</button><button type="button" id="mailDraft">Gmail 임시보관함에 저장</button><span class="muted small" id="mailProg"></span></div>
+  </form></div></div>`;
+  state.dirty = true; bindModalClose();
+  const form = $("#mailForm"), prog = $("#mailProg");
+  $("#mailAll").addEventListener("change", ev => form.querySelectorAll("input[name=to]:not(:disabled)").forEach(c => c.checked = ev.target.checked));
+  const picked = () => [...form.querySelectorAll("input[name=to]:checked")].map(c => list.find(x => x.id === c.value));
+  let armed = false, t;
+  $("#mailSend").addEventListener("click", () => {
+    const sel = picked(); const b = $("#mailSend");
+    if (!sel.length){ toast("받을 직원을 골라 주세요"); return; }
+    if (!armed){ armed = true; b.classList.add("danger", "armed"); b.textContent = `정말 ${sel.length}명에게 보낼까요? 한 번 더 누르면 발송`; t = setTimeout(() => { armed = false; b.classList.remove("danger", "armed"); b.textContent = "선택한 직원에게 보내기"; }, 5000); return; }
+    clearTimeout(t); armed = false; b.classList.remove("danger", "armed"); b.textContent = "선택한 직원에게 보내기";
+    runMail(ym, sel, form, prog, "send_message");
+  });
+  $("#mailDraft").addEventListener("click", () => { const sel = picked(); if (!sel.length){ toast("직원을 골라 주세요"); return; } runMail(ym, sel, form, prog, "create_draft"); });
+}
+let mailBusy = false;
+async function runMail(ym, sel, form, prog, tool){
+  if (mailBusy) return;
+  if (!window.html2canvas || !window.jspdf){ toast("PDF 도구를 불러오지 못했어요. 새로고침 후 다시 시도해 주세요."); return; }
+  const mcp = window.claude && window.claude.use ? await window.claude.use("mcp") : null;
+  if (!mcp){ toast("이 화면에서는 메일을 보낼 수 없어요."); return; }
+  mailBusy = true; form.querySelectorAll("button").forEach(b => b.disabled = true);
+  const subject = form.subject.value.trim(), tpl = form.body.value, usePw = form.pw.checked;
+  const done = {}; let ok = 0, fail = 0, lastErr = null;
+  for (let i = 0; i < sel.length; i++){
+    const x = sel[i], cell = $("#ms-" + x.id);
+    prog.textContent = `${i + 1}/${sel.length} ${x.name} ${tool === "send_message" ? "보내는 중" : "저장 중"}…`;
+    try {
+      const pw = usePw ? birthPw(x.birth) : "";
+      const content = await slipPdfB64(ym, x.row, x.r, pw);
+      const body = tpl.split("{이름}").join(x.name).split("{실지급액}").join(won(x.r.net));
+      await mcp.callTool(GMAIL, tool, {to: [x.email], subject, body, attachments: [{content, filename: `급여명세서_${ym}_${x.name}.pdf`, mimeType: "application/pdf"}]});
+      ok++; if (tool === "send_message") done[x.id] = new Date().toISOString();
+      if (cell) cell.innerHTML = `<span class="chip ok">${tool === "send_message" ? "보냄" : "임시저장"}${pw ? "" : " · 암호 없음"}</span>`;
+    } catch (e){
+      fail++; lastErr = e; if (cell) cell.innerHTML = `<span class="chip seal">실패</span>`;
+      if (e && ["server_not_connected","needs_reauth","not_in_manifest","consent_required","not_granted"].includes(e.code)) break;
+    }
+  }
+  if (Object.keys(done).length){ const d = clone(state.payroll[ym]); d.mailed = Object.assign({}, d.mailed || {}, done); await Store.put(`payroll/${ym}`, d).catch(() => {}); }
+  prog.textContent = `${tool === "send_message" ? "보냄" : "임시보관함 저장"} ${ok}명${fail ? ` · 실패 ${fail}명 (${mailMsg(lastErr)})` : ""}`;
+  toast(prog.textContent);
+  mailBusy = false; form.querySelectorAll("button").forEach(b => b.disabled = false);
+}
+
+/* ---------- 퇴사 정산 (건강·장기요양·고용보험) ---------- */
+const SETTLE = [{id:"hiSettle", name:"건강보험 정산"}, {id:"ltcSettle", name:"장기요양 정산"}, {id:"eiSettle", name:"고용보험 정산"}];
+function settleEstimate(empId, ym, curRow){
+  const S = state.settings, R = S.rates, y = ym.slice(0, 4);
+  let pay = 0, hi = 0, ltc = 0, ei = 0; const used = [], missing = [];
+  const emp = empById(empId) || {}; const startM = emp.hireDate && emp.hireDate.slice(0, 4) === y ? emp.hireDate.slice(0, 7) : `${y}-01`;
+  for (let m = startM; m <= ym; m = addMonths(m + "-01", 1).slice(0, 7)){
+    const row = m === ym ? curRow : (state.payroll[m] && state.payroll[m].rows || {})[empId];
+    if (!row){ missing.push(m); continue; }
+    const r = computeRow(row, S); const g = id => (r.ded.find(d => d.id === id) || {}).amt || 0;
+    pay += r.taxable; hi += g("hi"); ltc += g("ltc"); ei += g("ei"); used.push(m);
+  }
+  const hiDue = fl10(pay * R.hi / 100), ltcDue = fl10(hiDue * R.ltc / R.hiTotal), eiDue = fl10(pay * R.ei / 100);
+  return {pay, used, missing, hiSettle: hiDue - hi, ltcSettle: ltcDue - ltc, eiSettle: eiDue - ei, hiDue, ltcDue, eiDue, hi, ltc, ei};
+}
+
+/* ---------- 지출결의서 ---------- */
+/* 업무관리 안에서 열렸을 때: 전표·장부 > 외주인력 3.3% 지급을 지출 항목으로 가져오기 */
+function wkHostDb(){ try { const d = window.parent !== window && window.parent.wnHostDb && window.parent.wnHostDb(); return d && Array.isArray(d.workerPays) ? d : null; } catch (e) { return null; } }
+function expWkItems(ym, have){
+  const H = wkHostDb(); if (!H) return [];
+  const key = i => `${i.date}|${(i.desc || "").trim()}|${num(i.amount)}`, seen = new Set((have || []).map(key));
+  return H.workerPays.filter(p => String(p.date || "").startsWith(ym)).sort((a, b) => String(a.date).localeCompare(String(b.date))).map(p => {
+    const w = (H.workers || []).find(x => x.id === p.worker) || {}, mat = num(p.mat);
+    return {date: p.date, desc: `${p.wname || w.name || ""} 외주 인건비 (3.3% 공제)${mat ? " · 자재값 포함" : ""}`, amount: num(p.net) + mat, note: [w.bank || "", p.site || ""].filter(Boolean).join(" / ") || "외주인력", done: false};
+  }).filter(i => !seen.has(key(i)));
+}
+function hangulWon(n){
+  n = Math.round(Math.abs(n)); if (!n) return "영";
+  const d = ["","일","이","삼","사","오","육","칠","팔","구"], s = ["","십","백","천"], b = ["","만","억","조"];
+  let out = "", gi = 0;
+  while (n > 0){ const g = n % 10000; if (g){ let t = ""; String(g).padStart(4, "0").split("").forEach((c, i) => { const v = +c; if (v) t += d[v] + s[3 - i]; }); out = t + b[gi] + out; } n = Math.floor(n / 10000); gi++; }
+  return out;
+}
+const prevYm = ym => addMonths(ym + "-01", -1).slice(0, 7);
+const nextYm = ym => addMonths(ym + "-01", 1).slice(0, 7);
+const ATTACH = ["세금계산서","계산서","법인카드","영수증","기타"];
+const krDate = s => { const p = pd(s); return p ? `${p.y} 년 ${p.m} 월 ${p.d} 일` : "년 월 일"; };
+const mdDate = s => { const p = pd(s); return p ? `${p.m}월 ${p.d}일` : "/"; };
+function expAutoRows(ym, prevBasis, opts){
+  const S = state.settings, cur = monthRows(ym), base = prevBasis ? prevYm(ym) : ym;
+  const br = monthRows(base), due = nextBizDay(`${prevBasis ? ym : nextYm(ym)}-10`);
+  const pdate = (state.payroll[ym] || {}).payDate || payDateFor(ym, S), M = +ym.slice(5);
+  const sum = (rows, f) => rows.reduce((a, x) => a + f(x.r), 0);
+  const dd = (r, id) => (r.ded.find(d => d.id === id) || {}).amt || 0;
+  const rows = [];
+  cur.forEach(x => { const e = empById(x.id) || {}; const bank = e.bank || x.row.emp.bank || "", acc = e.account || x.row.emp.account || "";
+    rows.push({key: "pay-" + x.id, date: pdate, desc: `${x.row.emp.name} ${M}월 급여`, amount: x.r.net, note: [bank, acc].filter(Boolean).join(" ") || "계좌 미등록", group: "pay"}); });
+  if (opts.withIns && br.length){
+    const bm = +base.slice(5);
+    const IL = (state.insurance[base] || {}).lines || {};
+    const ins = (key, name, ee, er, ks) => { const billed = ks.some(k => insHas((IL[k] || {}).billed)), calc = Math.round(ee + er);
+      const IC = billed ? insCalc(base) : null, amt = billed ? ks.reduce((a, k) => a + (insHas((IL[k] || {}).billed) ? num(IL[k].billed) : IC[k].total), 0) : calc;
+      const paid = ks.every(k => !insHas((IL[k] || {}).billed) || IL[k].paid) && billed, pd = ks.map(k => (IL[k] || {}).paidDate || "").sort().pop();
+      if (amt) rows.push({key, date: due, desc: `${bm}월분 ${name}`, amount: amt, note: billed ? `고지액 (계산 ${won(calc)})` : key === "ia" ? "회사 부담" : `근로자 ${won(ee)} / 회사 ${won(er)}`, group: "ins", paid, paidDate: paid ? pd : ""}); };
+    ins("np", "국민연금", sum(br, r => dd(r, "np")), sum(br, r => r.employer.np), ["np"]);
+    ins("hi", "건강·장기요양보험", sum(br, r => dd(r, "hi") + dd(r, "ltc")), sum(br, r => r.employer.hi + r.employer.ltc), ["hi", "ltc"]);
+    ins("ei", "고용보험", sum(br, r => dd(r, "ei")), sum(br, r => r.employer.ei), ["ei"]);
+    ins("ia", "산재보험", 0, sum(br, r => r.employer.ia), ["ia"]);
+    const tax = sum(br, r => dd(r, "tax") + dd(r, "ytax")), local = sum(br, r => dd(r, "local") + dd(r, "ylocal"));
+    if (tax) rows.push({key: "tax", date: due, desc: `${bm}월 지급분 근로소득세`, amount: tax, note: "홈택스 납부", group: "ins"});
+    if (local) rows.push({key: "local", date: due, desc: `${bm}월 지급분 지방소득세`, amount: local, note: "위택스 납부", group: "ins"});
+  }
+  return {rows, base, hasBase: br.length > 0, pdate};
+}
+function expDoc(ym){
+  const S = state.settings, c = S.company, saved = state.expenses[ym] || {};
+  const prevBasis = saved.prevBasis !== false, withIns = saved.withIns !== false;
+  const auto = expAutoRows(ym, prevBasis, {withIns}); const ov = saved.auto || {};
+  const autoRows = auto.rows.map(r => { const o = ov[r.key] || {}; const has = v => v !== undefined && v !== null && v !== "";
+    return Object.assign({}, r, {off: !!o.off, autoAmt: r.amount, autoNote: r.note, amount: has(o.amount) ? num(o.amount) : r.amount, note: has(o.note) ? o.note : r.note, done: !!o.done || !!r.paid, doneDate: o.doneDate || r.paidDate || ""}); });
+  const ents = S.expEntities || [c.name || "월드네트웍스 주식회사", "월드윈 서비스"];
+  const old = Array.isArray(saved.approvers) && saved.approvers.join() === "담당,팀장,이사,대표이사";
+  return {ym, prevBasis, withIns, autoRows, base: auto.base, hasBase: auto.hasBase, items: saved.items || [],
+    date: saved.date || todayStr(), resolveDate: saved.resolveDate || saved.date || todayStr(), payDate: saved.payDate || auto.pdate,
+    writer: saved.writer || "", dept: saved.dept || "관리부", title: saved.title || `${+ym.slice(5)}월 급여 지급`,
+    attach: saved.attach || [], entities: ents, entity: saved.entity || ents[0],
+    style: saved.style || "mono", withSlips: !!state.payroll[ym] && saved.withSlips !== false, approvers: (!old && saved.approvers) || S.expApprovers || ["담당","검토","승인","지급확인"]};
+}
+function expLines(D){ return D.autoRows.filter(r => !r.off).concat(D.items.filter(i => num(i.amount) || (i.desc || "").trim())); }
+function expPaperHTML(D){
+  const lines = expLines(D), total = lines.reduce((a, l) => a + num(l.amount), 0), ap = D.approvers.filter(Boolean);
+  const blank = Math.max(0, 12 - lines.length);
+  return `<div class="exf">
+    <table class="hd"><tr><td class="tt" rowspan="2"><b>지출결의서</b><span>${esc(D.entity)} · ${monthLabel(D.ym)}</span></td>${ap.map(a => `<th>${esc(a)}</th>`).join("")}</tr><tr>${ap.map(() => `<td class="sg"></td>`).join("")}</tr></table>
+    <table class="bd">
+      <colgroup><col style="width:10.5%"><col style="width:10%"><col style="width:9.9%"><col style="width:9.9%"><col style="width:9.9%"><col style="width:9.9%"><col style="width:9.9%"><col style="width:9.9%"><col style="width:9.9%"><col style="width:10.2%"></colgroup>
+      <tr><td colspan="2" class="lb">발의일자</td><td colspan="3" class="c">${krDate(D.date)}</td><td colspan="2" class="lb">작성자(부서명)</td><td colspan="3" class="c">${esc(D.writer)}${D.dept ? ` (${esc(D.dept)})` : ""}</td></tr>
+      <tr><td colspan="2" class="lb">결의일자</td><td colspan="3" class="c">${krDate(D.resolveDate)}</td><td colspan="2" class="lb">지출예정일</td><td colspan="3" class="c">${krDate(D.payDate)}</td></tr>
+      <tr><td colspan="2" class="lb">제목</td><td colspan="8" class="c">${esc(D.title)}</td></tr>
+      <tr><td colspan="2" class="lb">금액</td><td colspan="5" class="c big amt">일금 ${hangulWon(total)} 원정</td><td colspan="3" class="c big amt">( ₩ ${won(total)} )</td></tr>
+      <tr><td colspan="10" class="c sec">지 출 내 역</td></tr>
+      <tr class="colh"><td class="c">월/일</td><td colspan="3" class="c">적요</td><td colspan="2" class="c">금액</td><td colspan="3" class="c">비고</td><td class="c">처리</td></tr>
+      ${lines.map(l => `<tr><td class="c">${mdDate(l.date)}</td><td colspan="3">${esc(l.desc)}</td><td colspan="2" class="a">${won(l.amount)}</td><td colspan="3" class="note">${esc(l.note || "")}</td><td class="c dn">${l.done ? `완료${l.doneDate ? `<br>${mdDate(l.doneDate)}` : ""}` : ""}</td></tr>`).join("")}
+      ${`<tr><td class="c">/</td><td colspan="3"></td><td colspan="2"></td><td colspan="3"></td><td></td></tr>`.repeat(blank)}
+      <tr class="tot"><td colspan="4" class="c b">합 계</td><td colspan="2" class="a big">${won(total)}</td><td colspan="4" class="c note">${lines.length ? `처리 ${lines.filter(l => l.done).length} / ${lines.length}건` : ""}</td></tr>
+      <tr><td colspan="10" class="c b">첨부사항 : ${ATTACH.map(a => `${a}( ${D.attach.includes(a) ? `<span class="o">○</span>` : "&nbsp;&nbsp;"} )`).join("&nbsp;&nbsp;")}</td></tr>
+      <tr><td colspan="10" class="foot2"><div class="req">위 금액을 청구하오니 결재 바랍니다.</div><div class="ent">${D.entities.map(e => `<span class="${e === D.entity ? "on" : ""}">${esc(e)}</span>( ${e === D.entity ? `<span class="o">○</span>` : "&nbsp;&nbsp;&nbsp;"} )`).join(" &nbsp;/&nbsp; ")}</div></td></tr>
+    </table></div>`;
+}
+function viewExpense(){
+  const ym = state.expMonth || state.month; state.expMonth = ym;
+  const D = expDoc(ym);
+  const inp = (n, v, extra = "") => `<input name="${n}" value="${esc(v ?? "")}" ${extra}>`;
+  return `<div class="toolbar">
+    <label class="field"><span>지출 월</span><input type="month" id="expMonth" value="${esc(ym)}"></label>
+    <label class="check" style="align-self:center"><input type="checkbox" id="expIns" ${D.withIns ? "checked" : ""}> 4대보험·원천세 포함</label>
+    <label class="check" style="align-self:center"><input type="checkbox" id="expPrev" ${D.prevBasis ? "checked" : ""} ${D.withIns ? "" : "disabled"}> 전월 급여분 (이번 달 10일 납부)</label>
+    <label class="check" style="align-self:center"><input type="checkbox" id="expSlips" ${D.withSlips ? "checked" : ""} ${state.payroll[ym] ? "" : "disabled"}> 급여명세서 한 장 첨부</label>
+    <span class="grow"></span><span class="muted small" id="expSaved" aria-live="polite">${state.expenses[ym] && state.expenses[ym].updatedAt ? `자동 저장됨 · ${stampText(state.expenses[ym].updatedAt)}` : "입력하면 자동으로 저장돼요"}</span><button class="primary" id="expPdf">PDF로 저장</button></div>
+  ${D.withIns && !D.hasBase ? `<div class="banner warn">${monthLabel(D.base)} 급여대장이 없어 4대보험·원천세 줄이 빠졌어요.</div>` : ""}
+  <form id="expForm" class="panel" style="margin-bottom:14px"><div class="pb" style="display:flex;flex-direction:column;gap:12px">
+    <div class="formgrid">
+      <label class="field"><span>발의일자</span>${inp("date", D.date, 'type="date"')}</label><label class="field"><span>결의일자</span>${inp("resolveDate", D.resolveDate, 'type="date"')}</label>
+      <label class="field"><span>지출예정일</span>${inp("payDate", D.payDate, 'type="date"')}</label>
+      <label class="field"><span>작성자</span>${inp("writer", D.writer)}</label><label class="field"><span>부서명</span>${inp("dept", D.dept)}</label>
+      <label class="field" style="grid-column:span 2"><span>제목</span>${inp("title", D.title)}</label>
+      <label class="field" style="grid-column:span 2"><span>결재란 (쉼표로 구분)</span>${inp("approvers", D.approvers.join(", "))}</label>
+      <label class="field"><span>회사</span><select name="entity">${D.entities.map(e => `<option ${e === D.entity ? "selected" : ""}>${esc(e)}</option>`).join("")}</select></label>
+    </div>
+    <div style="display:flex;gap:14px;flex-wrap:wrap;align-items:center"><span class="muted small">첨부사항</span>${ATTACH.map(a => `<label class="check"><input type="checkbox" name="attach" value="${a}" ${D.attach.includes(a) ? "checked" : ""}> ${a}</label>`).join("")}</div>
+    <div class="scroll"><table class="grid"><thead><tr><th>포함</th><th>월/일</th><th>적요</th><th class="num">금액</th><th>비고 (계좌번호 등)</th><th>처리</th><th>처리일</th><th></th></tr></thead><tbody>
+    ${D.autoRows.map(r => `<tr data-auto="${r.key}"><td><input type="checkbox" name="on" ${r.off ? "" : "checked"}></td><td>${mdDate(r.date)}</td><td>${esc(r.desc)}</td>
+      <td><input class="n" name="amount" inputmode="numeric" placeholder="${won(r.autoAmt)}" value="${r.amount !== r.autoAmt ? won(r.amount) : ""}" style="width:120px"></td>
+      <td><input name="note" placeholder="${esc(r.autoNote)}" value="${r.note !== r.autoNote ? esc(r.note) : ""}" style="width:230px"></td><td><input type="checkbox" name="done" ${r.done ? "checked" : ""} aria-label="처리 완료"></td><td><input type="date" name="doneDate" value="${esc(r.doneDate)}"></td><td class="small muted">자동</td></tr>`).join("")}
+    ${D.items.map((it, i) => `<tr data-item="${i}"><td></td><td>${inp("date", it.date, 'type="date"')}</td><td>${inp("desc", it.desc, 'style="min-width:200px;width:100%"')}</td><td>${inp("amount", it.amount ? won(it.amount) : "", 'class="n" inputmode="numeric" style="width:120px"')}</td><td>${inp("note", it.note, 'style="width:230px"')}</td><td><input type="checkbox" name="done" ${it.done ? "checked" : ""} aria-label="처리 완료"></td><td>${inp("doneDate", it.doneDate, 'type="date"')}</td><td><button type="button" class="ghost" data-rmitem="${i}">삭제</button></td></tr>`).join("")}
+    </tbody></table></div>
+    <div><button type="button" id="expAdd">지출 항목 추가</button>${wkHostDb() ? ` <button type="button" id="expWk">📥 업무관리 외주인력 지급 가져오기</button>` : ""} <span class="muted small">직원별 급여 줄의 비고에는 직원관리의 은행·계좌번호가 자동으로 들어가요. 다르면 직접 고치세요.</span></div>
+  </div></form>
+  <div class="slip-wrap" id="expPreview">${expPaperHTML(D)}</div>
+  ${D.withSlips ? `<p class="muted small" style="margin:14px 0 6px">첨부 2쪽 · PDF로 저장하면 지출결의서 뒤에 붙어요</p><div class="slip-wrap">${slipSheetHTML(ym)}</div>` : ""}
+  <div class="panel" style="margin-top:14px" id="expHist">${expHistHTML()}</div>`;
+}
+function stampText(iso){ const d = new Date(iso); return isNaN(d) ? "" : `${d.getFullYear()}.${pad(d.getMonth() + 1)}.${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`; }
+function expHistHTML(){
+  const q = (state.expQ || "").trim().toLowerCase();
+  const list = Object.keys(state.expenses).sort().reverse().map(m => {
+    const D = expDoc(m), lines = expLines(D), total = lines.reduce((a, l) => a + num(l.amount), 0), done = lines.filter(l => l.done).length, o = state.expenses[m];
+    const hay = [D.title, D.entity, D.writer, ...lines.map(l => `${l.desc} ${l.note}`)].join(" ").toLowerCase();
+    return {m, D, lines, total, done, o, hay};
+  }).filter(r => !q || r.hay.includes(q) || r.m.includes(q));
+  return `<div class="ph" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><b>지난 지출결의서</b><span class="muted small">${Object.keys(state.expenses).length}건 보관 중 · 누르면 그 달 결의서가 열려요</span><span class="grow"></span>
+    <input id="expQ" type="search" placeholder="제목·적요·비고·월 검색" value="${esc(state.expQ || "")}" style="width:220px"></div>
+    <div class="scroll"><table class="grid"><thead><tr><th>지출 월</th><th>제목</th><th class="num">합계</th><th>처리</th><th>지출예정일</th><th>마지막 저장</th></tr></thead><tbody>
+    ${list.length ? list.map(r => `<tr class="click${r.m === state.expMonth ? " sel" : ""}" data-expgo="${r.m}" tabindex="0" style="cursor:pointer${r.m === state.expMonth ? ";background:var(--accent-soft,rgba(31,78,140,.08))" : ""}"><td>${monthLabel(r.m)}</td><td>${esc(r.D.title)}</td><td class="num">${won(r.total)}</td><td>${r.lines.length ? `${r.done} / ${r.lines.length}건${r.done === r.lines.length ? " 완료" : ""}` : "-"}</td><td>${esc(r.D.payDate || "")}</td><td class="small muted">${r.o.updatedAt ? stampText(r.o.updatedAt) : "-"}</td></tr>`).join("")
+      : `<tr><td colspan="6" class="muted">${q ? "검색 결과가 없어요" : "아직 저장된 지출결의서가 없어요"}</td></tr>`}
+    </tbody></table></div>`;
+}
+let expTimer = null, expPending = null;
+function expSaveNow(){
+  clearTimeout(expTimer); expTimer = null; const p = expPending; expPending = null; if (!p) return Promise.resolve();
+  const o = Object.assign(p.o, {updatedAt: new Date().toISOString()}); state.expenses[p.ym] = o;
+  const st = $("#expSaved"); if (st && state.expMonth === p.ym) st.textContent = "저장 중…";
+  return Store.put(`expenses/${p.ym}`, o).then(() => {
+    const st2 = $("#expSaved"); if (st2 && state.expMonth === p.ym) st2.textContent = `자동 저장됨 · ${stampText(o.updatedAt)}`;
+    const h = $("#expHist"); if (h && state.tab === "expense") { h.innerHTML = expHistHTML(); bindExpHist(); }
+  }).catch(() => { const st3 = $("#expSaved"); if (st3) st3.textContent = "저장하지 못했어요. 연결을 확인해 주세요."; });
+}
+function expQueue(ym, o){ expPending = {ym, o}; clearTimeout(expTimer); expTimer = setTimeout(expSaveNow, 1200); const st = $("#expSaved"); if (st) st.textContent = "입력 중…"; }
+function expFlush(){ if (expPending && $("#expForm") && state.expMonth === expPending.ym) expPending.o = readExpForm(expPending.ym); return expSaveNow(); }
+function bindExpHist(){
+  const q = $("#expQ"); if (q) q.addEventListener("input", () => { state.expQ = q.value; const pos = q.selectionStart; $("#expHist").innerHTML = expHistHTML(); bindExpHist(); const q2 = $("#expQ"); q2.focus(); q2.setSelectionRange(pos, pos); });
+  document.querySelectorAll("[data-expgo]").forEach(tr => { const go = () => { expFlush(); state.expMonth = tr.dataset.expgo; state.dirty = false; render(); window.scrollTo(0, 0); }; tr.addEventListener("click", go); tr.addEventListener("keydown", e => { if (e.key === "Enter") go(); }); });
+}
+function readExpForm(ym){
+  const f = $("#expForm"), saved = clone(state.expenses[ym] || {}), g = n => f.querySelector(`:scope > .pb > .formgrid [name=${n}]`).value;
+  const o = {month: ym, withIns: $("#expIns").checked, prevBasis: $("#expPrev").checked, withSlips: $("#expSlips").checked || !state.payroll[ym], date: g("date"), resolveDate: g("resolveDate"), payDate: g("payDate"), writer: g("writer").trim(), dept: g("dept").trim(), title: g("title").trim(),
+    entity: g("entity"), approvers: g("approvers").split(",").map(s => s.trim()).filter(Boolean), attach: [...f.querySelectorAll("[name=attach]:checked")].map(x => x.value),
+    auto: Object.assign({}, saved.auto || {}), items: []};
+  f.querySelectorAll("tr[data-auto]").forEach(tr => { const k = tr.dataset.auto, a = tr.querySelector("[name=amount]").value.trim(), nt = tr.querySelector("[name=note]").value; o.auto[k] = {off: !tr.querySelector("[name=on]").checked, amount: a === "" ? "" : num(a), note: nt, done: tr.querySelector("[name=done]").checked, doneDate: tr.querySelector("[name=doneDate]").value}; });
+  f.querySelectorAll("tr[data-item]").forEach(tr => { const q = n => tr.querySelector(`[name=${n}]`).value; o.items.push({date: q("date"), desc: q("desc").trim(), amount: num(q("amount")), note: q("note").trim(), done: tr.querySelector("[name=done]").checked, doneDate: q("doneDate")}); });
+  return o;
+}
+function bindExpense(){
+  const f = $("#expForm"); if (!f) return; const ym = state.expMonth;
+  const rerender = o => { o.updatedAt = (state.expenses[ym] || {}).updatedAt; state.expenses[ym] = o; state.dirty = true; $("#main").innerHTML = viewExpense(); bindView(); expQueue(ym, o); };
+  bindExpHist();
+  const preview = () => { const o = readExpForm(ym); const keep = state.expenses[ym]; state.expenses[ym] = o; $("#expPreview").innerHTML = expPaperHTML(expDoc(ym)); state.expenses[ym] = keep; state.dirty = true; expQueue(ym, o); };
+  f.addEventListener("change", ev => { const t = ev.target; if (t.name === "done"){ const d = t.closest("tr").querySelector("[name=doneDate]"); if (t.checked && !d.value) d.value = todayStr(); if (!t.checked) d.value = ""; } });
+  f.addEventListener("input", preview); f.addEventListener("change", preview);
+  $("#expPrev").addEventListener("change", () => { const o = readExpForm(ym); rerender(o); });
+  $("#expIns").addEventListener("change", () => { const o = readExpForm(ym); rerender(o); });
+  $("#expSlips").addEventListener("change", () => { const o = readExpForm(ym); rerender(o); });
+  $("#expMonth").addEventListener("change", ev => { if (ev.target.value){ expFlush(); state.expMonth = ev.target.value; state.dirty = false; render(); } });
+  const wkb = $("#expWk"); if (wkb) wkb.addEventListener("click", () => { const o = readExpForm(ym), r = expWkItems(ym, o.items); if (!r.length){ toast(`${monthLabel(ym)}에 새로 가져올 외주인력 지급이 없어요`); return; } o.items.push(...r); rerender(o); toast(`외주인력 지급 ${r.length}건을 넣었어요`); });
+  $("#expAdd").addEventListener("click", () => { const o = readExpForm(ym); o.items.push({date: todayStr(), desc: "", amount: 0, note: ""}); rerender(o); });
+  f.querySelectorAll("[data-rmitem]").forEach(b => b.addEventListener("click", () => { const o = readExpForm(ym); o.items.splice(+b.dataset.rmitem, 1); rerender(o); }));
+  $("#expPdf").addEventListener("click", async () => {
+    expPending = {ym, o: readExpForm(ym)}; await expSaveNow(); state.dirty = false;
+    if (!window.html2canvas || !window.jspdf){ toast("PDF 도구를 불러오지 못했어요."); return; }
+    const dl = window.claude && window.claude.use ? await window.claude.use("downloads").catch(() => null) : null;
+    if (!dl){ toast("이 화면에서는 파일 저장을 쓸 수 없어요."); return; }
+    const stage = $("#pdfStage"), D = expDoc(ym); stage.innerHTML = expPaperHTML(D);
+    const pdf = new window.jspdf.jsPDF({unit: "mm", format: "a4"}); await canvasToPage(pdf, stage.firstElementChild, true);
+    if (D.withSlips){ stage.innerHTML = slipSheetHTML(ym); await canvasToPage(pdf, stage.firstElementChild, false); }
+    stage.innerHTML = "";
+    if (state.settings.autoDrive) driveFile(`지출결의서_${ym}.pdf`, b64(await pdf.output("blob").arrayBuffer()), "application/pdf");
+    try { await dl.save({filename: `지출결의서_${ym}.pdf`, data: pdf.output("blob")}); toast("저장했어요"); } catch (e) { toast(e && e.code === "declined" ? "저장을 취소했어요" : "파일을 저장하지 못했어요"); }
+  });
+}
+
+/* ---------- 4대보험 납부 ---------- */
+const INS_LINES = [["np", "국민연금", "국민연금공단"], ["hi", "건강보험", "국민건강보험공단"], ["ltc", "장기요양보험", "국민건강보험공단"], ["ei", "고용보험", "근로복지공단"], ["ia", "산재보험", "근로복지공단"]];
+const insDue = ym => nextBizDay(`${nextYm(ym)}-10`);
+const insHas = v => v !== undefined && v !== null && v !== "";
+function insCalc(ym){
+  const rows = monthRows(ym), o = {};
+  const dd = (r, id) => (r.ded.find(d => d.id === id) || {}).amt || 0;
+  INS_LINES.forEach(([k]) => { o[k] = {ee: 0, er: 0}; });
+  rows.forEach(x => { INS_LINES.forEach(([k]) => { o[k].ee += k === "ia" ? 0 : dd(x.r, k); o[k].er += num((x.r.employer || {})[k]); }); });
+  INS_LINES.forEach(([k]) => { o[k].ee = Math.round(o[k].ee); o[k].er = Math.round(o[k].er); o[k].total = o[k].ee + o[k].er; });
+  o.has = rows.length > 0; return o;
+}
+function insStatus(ym){
+  const d = state.insurance[ym]; if (!d) return null; const L = d.lines || {};
+  const billed = INS_LINES.filter(([k]) => insHas((L[k] || {}).billed) && num(L[k].billed));
+  const paid = billed.filter(([k]) => L[k].paid);
+  return {billed: billed.length, paid: paid.length, total: billed.reduce((a, [k]) => a + num(L[k].billed), 0), all: billed.length > 0 && paid.length === billed.length};
+}
+function insDefaultMonth(){ const t = todayStr(); return +t.slice(8, 10) >= 15 ? thisMonth() : prevYm(thisMonth()); }
+function viewInsurance(){
+  const ym = state.insMonth || insDefaultMonth(); state.insMonth = ym;
+  const doc = state.insurance[ym] || {}, L = doc.lines || {}, C = insCalc(ym), due = insDue(ym), st = insStatus(ym) || {billed: 0, paid: 0, total: 0};
+  const dleft = daysBetween(todayStr(), due);
+  const files = doc.files || [];
+  let tb = 0, tc = 0, tp = 0;
+  const rows = INS_LINES.map(([k, name, org]) => {
+    const l = L[k] || {}, c = C[k], b = insHas(l.billed) ? num(l.billed) : null, diff = b === null ? null : b - c.total;
+    tc += c.total; tb += b === null ? 0 : b; if (l.paid) tp += insHas(l.paidAmt) ? num(l.paidAmt) : (b || 0);
+    return `<tr data-ins="${k}"><td><b>${name}</b><div class="small muted">${org}</div></td>
+      <td class="num">${k === "ia" ? "-" : won(c.ee)}</td><td class="num">${won(c.er)}</td><td class="num">${won(c.total)}</td>
+      <td><input class="n" name="billed" inputmode="numeric" value="${b === null ? "" : won(b)}" placeholder="고지서 금액" style="width:120px"></td>
+      <td class="num small" data-diff>${diff === null ? "" : diff === 0 ? `<span class="muted">일치</span>` : `<span style="color:var(--warn);font-weight:600">${diff > 0 ? "+" : ""}${won(diff)}</span>`}</td>
+      <td style="text-align:center"><input type="checkbox" name="paid" ${l.paid ? "checked" : ""} aria-label="${name} 납부 완료"></td>
+      <td><input type="date" name="paidDate" value="${esc(l.paidDate || "")}"></td>
+      <td><input class="n" name="paidAmt" inputmode="numeric" value="${insHas(l.paidAmt) ? won(l.paidAmt) : ""}" placeholder="고지액과 같음" style="width:110px"></td>
+      <td><input name="note" value="${esc(l.note || "")}" placeholder="자동이체, 가상계좌 등" style="width:150px"></td></tr>`;
+  }).join("");
+  const tagOpts = [["", "공통"], ...INS_LINES.map(([k, n]) => [k, n])];
+  const fileCard = (f, i) => { const tag = (tagOpts.find(t => t[0] === f.tag) || ["", "공통"])[1]; const img = /^image\//.test(f.type || "");
+    const href = /^(https:|\/_blob\/)/.test(f.url || "") ? f.url : `/_blob/${f.id}`; const thumb = /drive\.google\.com/.test(href) ? `https://drive.google.com/thumbnail?id=${encodeURIComponent(f.id)}&sz=w200` : href;
+    return `<div class="insfile"><a href="${esc(href)}" target="_blank" rel="noopener" class="thumb">${img ? `<img src="${esc(thumb)}" alt="">` : `<span>${esc((f.name.split(".").pop() || "파일").toUpperCase())}</span>`}</a>
+      <div class="meta"><b title="${esc(f.name)}">${esc(f.name)}</b><span class="small muted">${esc(f.kind || "고지서")} · ${esc(tag)} · ${stampText(f.at)}</span>
+      <div><a href="${esc(href)}" target="_blank" rel="noopener">열기</a> · <button type="button" class="linkbtn" data-insdel="${i}">삭제</button></div></div></div>`; };
+  return `<div class="toolbar">
+    <label class="field"><span>보험료 귀속 월</span><input type="month" id="insMonth" value="${esc(ym)}"></label>
+    <div style="align-self:center"><span class="chip">납부기한 ${esc(due)} (${dleft > 0 ? `D-${dleft}` : dleft === 0 ? "오늘" : `${-dleft}일 지남`})</span>
+      ${st.billed ? `<span class="chip" style="${st.all ? "" : "color:var(--warn)"}">납부 ${st.paid} / ${st.billed}건${st.all ? " 완료" : ""}</span>` : `<span class="chip">고지액 미입력</span>`}</div>
+    <span class="grow"></span><span class="muted small" id="insSaved" aria-live="polite">${doc.updatedAt ? `자동 저장됨 · ${stampText(doc.updatedAt)}` : "입력하면 자동으로 저장돼요"}</span></div>
+  ${C.has ? "" : `<div class="banner warn">${monthLabel(ym)} 급여대장이 없어 계산액은 0으로 나와요. 고지액과 납부 기록은 그대로 남길 수 있어요.</div>`}
+  <div class="panel" style="margin-bottom:14px"><div class="ph" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><b>고지서·영수증 파일</b><span class="muted small">PDF나 사진(스캔)을 올려 두면 이 달 기록에 붙어요</span><span class="grow"></span>
+      <select id="insKind"><option>고지서</option><option>납부 영수증</option></select>
+      <select id="insTag">${tagOpts.map(([v, n]) => `<option value="${v}">${n}</option>`).join("")}</select>
+      <input type="file" id="insFile" multiple accept="application/pdf,image/*" hidden><button type="button" class="primary" id="insUp">파일 올리기</button></div>
+    <div class="pb"><div class="insfiles" id="insFiles">${files.length ? files.map(fileCard).join("") : `<div class="muted small">아직 올린 파일이 없어요.</div>`}</div></div></div>
+  <form id="insForm" class="panel" style="margin-bottom:14px"><div class="ph"><b>${monthLabel(ym)}분 고지액과 납부</b> <span class="muted small">계산액은 급여대장 기준(근로자 공제 + 회사 부담)이에요. 고지액을 넣으면 차이가 바로 보여요.</span></div>
+    <div class="scroll"><table class="grid"><thead><tr><th>보험</th><th class="num">근로자</th><th class="num">회사</th><th class="num">계산 합계</th><th>고지액</th><th class="num">차이</th><th>납부</th><th>납부일</th><th>납부액</th><th>메모</th></tr></thead>
+    <tbody>${rows}<tr class="tot"><td><b>합계</b></td><td></td><td></td><td class="num"><b>${won(tc)}</b></td><td class="num"><b data-tb>${won(tb)}</b></td><td></td><td></td><td></td><td class="num"><b data-tp>${won(tp)}</b></td><td></td></tr></tbody></table></div>
+    <div class="pb"><label class="field"><span>이 달 메모 (정산·소급분 등)</span><input name="memo" value="${esc(doc.memo || "")}"></label></div></form>
+  <div class="panel" id="insHist">${insHistHTML()}</div>`;
+}
+function insHistHTML(){
+  const ms = Object.keys(state.insurance).sort().reverse();
+  return `<div class="ph"><b>지난 납부 기록</b> <span class="muted small">${ms.length}개월 · 누르면 그 달이 열려요</span></div><div class="scroll"><table class="grid"><thead><tr><th>귀속 월</th><th>납부기한</th><th class="num">고지 합계</th><th>납부</th><th>파일</th><th>마지막 저장</th></tr></thead><tbody>
+  ${ms.length ? ms.map(m => { const s = insStatus(m) || {billed: 0, paid: 0, total: 0}, d = state.insurance[m];
+    return `<tr data-insgo="${m}" tabindex="0" style="cursor:pointer${m === state.insMonth ? ";background:var(--accent-soft)" : ""}"><td>${monthLabel(m)}</td><td>${insDue(m)}</td><td class="num">${s.billed ? won(s.total) : "-"}</td><td>${s.billed ? `${s.paid} / ${s.billed}건${s.all ? " 완료" : ""}` : "-"}</td><td>${(d.files || []).length || "-"}</td><td class="small muted">${d.updatedAt ? stampText(d.updatedAt) : "-"}</td></tr>`; }).join("")
+    : `<tr><td colspan="6" class="muted">아직 기록이 없어요</td></tr>`}</tbody></table></div>`;
+}
+function readInsForm(ym){
+  const f = $("#insForm"), saved = clone(state.insurance[ym] || {}), lines = {};
+  f.querySelectorAll("tr[data-ins]").forEach(tr => { const q = n => tr.querySelector(`[name=${n}]`); const b = q("billed").value.trim(), pa = q("paidAmt").value.trim();
+    lines[tr.dataset.ins] = {billed: b === "" ? "" : num(b), paid: q("paid").checked, paidDate: q("paidDate").value, paidAmt: pa === "" ? "" : num(pa), note: q("note").value.trim()}; });
+  return Object.assign(saved, {month: ym, lines, memo: f.querySelector("[name=memo]").value.trim(), files: saved.files || []});
+}
+let insTimer = null, insPending = null;
+function insSaveNow(){
+  clearTimeout(insTimer); insTimer = null; const p = insPending; insPending = null; if (!p) return Promise.resolve();
+  const o = Object.assign(p.o, {updatedAt: new Date().toISOString()}); state.insurance[p.ym] = o;
+  const st = $("#insSaved"); if (st) st.textContent = "저장 중…";
+  return Store.put(`insurance/${p.ym}`, o).then(() => { const s2 = $("#insSaved"); if (s2) s2.textContent = `자동 저장됨 · ${stampText(o.updatedAt)}`; })
+    .catch(() => { const s3 = $("#insSaved"); if (s3) s3.textContent = "저장하지 못했어요. 연결을 확인해 주세요."; });
+}
+function insFlush(){ if (insPending && $("#insForm") && state.insMonth === insPending.ym) insPending.o = readInsForm(insPending.ym); return insSaveNow(); }
+function bindInsurance(){
+  const f = $("#insForm"); if (!f) return; const ym = state.insMonth;
+  const refresh = () => { state.dirty = false; render(); };
+  const live = () => {
+    const o = readInsForm(ym), C = insCalc(ym); let tb = 0, tp = 0;
+    f.querySelectorAll("tr[data-ins]").forEach(tr => { const l = o.lines[tr.dataset.ins], c = C[tr.dataset.ins], cell = tr.querySelector("[data-diff]");
+      if (insHas(l.billed)){ tb += num(l.billed); const d = num(l.billed) - c.total; cell.innerHTML = d === 0 ? `<span class="muted">일치</span>` : `<span style="color:var(--warn);font-weight:600">${d > 0 ? "+" : ""}${won(d)}</span>`; } else cell.innerHTML = "";
+      if (l.paid) tp += insHas(l.paidAmt) ? num(l.paidAmt) : num(l.billed); });
+    f.querySelector("[data-tb]").textContent = won(tb); f.querySelector("[data-tp]").textContent = won(tp);
+    state.dirty = true; insPending = {ym, o}; clearTimeout(insTimer); insTimer = setTimeout(() => { insSaveNow().then(() => { state.dirty = false; }); }, 1200);
+    const st = $("#insSaved"); if (st) st.textContent = "입력 중…";
+  };
+  f.addEventListener("change", ev => { const t = ev.target; if (t.name === "paid"){ const d = t.closest("tr").querySelector("[name=paidDate]"); if (t.checked && !d.value) d.value = todayStr(); if (!t.checked) d.value = ""; } });
+  f.addEventListener("input", live); f.addEventListener("change", live);
+  $("#insMonth").addEventListener("change", ev => { if (ev.target.value){ insFlush(); state.insMonth = ev.target.value; refresh(); } });
+  document.querySelectorAll("[data-insgo]").forEach(tr => { const go = () => { insFlush(); state.insMonth = tr.dataset.insgo; refresh(); window.scrollTo(0, 0); }; tr.addEventListener("click", go); tr.addEventListener("keydown", e => { if (e.key === "Enter") go(); }); });
+  $("#insUp").addEventListener("click", () => $("#insFile").click());
+  $("#insFile").addEventListener("change", async ev => {
+    const list = [...ev.target.files]; ev.target.value = ""; if (!list.length) return;
+    const assets = window.claude && window.claude.use ? await window.claude.use("assets").catch(() => null) : null;
+    if (!assets){ toast("이 화면에서는 파일을 올릴 수 없어요. 편집 권한이 있는 계정으로 claude.ai에서 열어 주세요."); return; }
+    const kind = $("#insKind").value, tag = $("#insTag").value, added = [];
+    toast("파일을 올리는 중이에요…");
+    for (const file of list){
+      if (file.size > 20 * 1024 * 1024){ toast(`${file.name}: 20MB가 넘어 올릴 수 없어요`); continue; }
+      try { const r = await assets.upload(file); added.push({id: r.id, url: r.url, name: file.name, type: r.contentType || file.type, size: r.sizeBytes, at: new Date().toISOString(), kind, tag}); }
+      catch (e){ toast(e && e.code === "unsupported_type" ? `${file.name}: PDF나 사진 파일만 올릴 수 있어요` : e && e.code === "too_large" ? `${file.name}: 파일이 너무 커요` : `${file.name}을 올리지 못했어요`); }
+    }
+    if (!added.length) return;
+    const o = readInsForm(ym); o.files = (o.files || []).concat(added); insPending = {ym, o}; await insSaveNow();
+    toast(`${added.length}개 파일을 올렸어요`); refresh();
+  });
+  document.querySelectorAll("[data-insdel]").forEach(b => b.addEventListener("click", async () => {
+    if (!b.dataset.armed){ b.dataset.armed = "1"; b.textContent = "한 번 더 누르면 삭제"; setTimeout(() => { if (b.isConnected){ delete b.dataset.armed; b.textContent = "삭제"; } }, 4000); return; }
+    const o = readInsForm(ym), i = +b.dataset.insdel, file = o.files[i]; if (!file) return;
+    const assets = window.claude && window.claude.use ? await window.claude.use("assets").catch(() => null) : null;
+    if (assets) { try { await assets.delete(file.id); } catch (e) { /* 이미 지워졌으면 기록만 정리 */ } }
+    o.files.splice(i, 1); insPending = {ym, o}; await insSaveNow(); toast("파일을 지웠어요"); refresh();
+  }));
+}
+
+/* ---------- 이벤트 연결 ---------- */
+function bindView(){
+  const on = (sel, ev, fn) => { const el = $(sel); if (el) el.addEventListener(ev, fn); };
+  const main = $("#main");
+  bindExpense(); bindInsurance();
+  // 일정
+  on("#calPrev", "click", () => { state.calMonth = addMonths(state.calMonth + "-01", -1).slice(0, 7); render(); });
+  on("#calNext", "click", () => { state.calMonth = addMonths(state.calMonth + "-01", 1).slice(0, 7); render(); });
+  on("#calToday", "click", () => { state.calMonth = thisMonth(); render(); });
+  on("#calAdd", "click", () => openDayModal(todayStr()));
+  on("#notifOn", "click", enableNotify);
+  main.querySelectorAll("[data-day]").forEach(d => d.addEventListener("click", () => openDayModal(d.dataset.day)));
+  main.querySelectorAll("[data-day]").forEach(d => d.addEventListener("keydown", ev => { if (ev.key === "Enter") openDayModal(d.dataset.day); }));
+  // 급여대장
+  on("#ymPick", "change", ev => { if (ev.target.value){ state.month = ev.target.value; render(); } });
+  on("#payDate", "change", ev => { const d = clone(state.payroll[state.month]); d.payDate = ev.target.value; Store.put(`payroll/${state.month}`, d); });
+  on("#makeMonth", "click", () => makeMonth(state.month));
+  on("#syncEmp", "click", () => syncEmployees(state.month));
+  on("#syncEmp2", "click", () => makeMonth(state.month, true));
+  on("#closeMonth", "click", () => closeMonth(state.month, true));
+  on("#unclose", "click", () => closeMonth(state.month, false));
+  on("#xlsx", "click", () => exportLedger(state.month));
+  on("#taxPdfBtn", "click", () => $("#taxPdfFile").click());
+  on("#taxPdfFile", "change", ev => { const fs = [...ev.target.files]; ev.target.value = ""; if (fs.length) importTaxPdfs(fs); });
+  on("#pullDrive", "click", pullDriveBackup);
+  main.querySelectorAll("tr[data-row]").forEach(tr => tr.addEventListener("click", () => openRowModal(state.month, tr.dataset.row)));
+  // 명세서
+  on("#slipMonth", "change", ev => { state.slipMonth = ev.target.value; state.slipEmp = null; render(); });
+  on("#slipEmp", "change", ev => { state.slipEmp = ev.target.value; render(); });
+  on("#mailSlips", "click", () => openMailModal(state.slipMonth));
+  on("#pdfOne", "click", () => savePdf(state.slipMonth, [state.slipEmp]));
+  on("#pdfAll", "click", () => savePdf(state.slipMonth, monthRows(state.slipMonth).map(x => x.id)));
+  on("#pdfSheet", "click", () => saveSheetPdf(state.slipMonth));
+  // 직원
+  on("#addEmp", "click", () => openEmpModal(null));
+  on("#staffFilter", "change", ev => { state.staffFilter = ev.target.value; render(); });
+  on("#staffQ", "change", ev => { state.staffQ = ev.target.value; render(); });
+  on("#xlsxStaff", "click", () => { if (window.XLSX) saveFile(`직원명부_${todayStr()}.xlsx`, xlsxBlob([["직원명부", staffAoa(), null]])); });
+  main.querySelectorAll("tr[data-emp]").forEach(tr => tr.addEventListener("click", () => openEmpModal(tr.dataset.emp)));
+  // 연차
+  on("#leaveAsOf", "change", ev => { if (ev.target.value){ state.leaveAsOf = ev.target.value; render(); } });
+  on("#leaveEmpFilter", "change", ev => { state.leaveEmp = ev.target.value; render(); });
+  on("#xlsxLeave", "click", exportLeave);
+  main.querySelectorAll("tr[data-leave]").forEach(tr => tr.addEventListener("click", () => openLeaveModal(tr.dataset.leave)));
+  on("#leaveForm", "submit", ev => {
+    ev.preventDefault(); const f = ev.target; const days = num(f.days.value);
+    if (!f.empId.value || !days){ toast("직원과 일수를 확인해 주세요"); return; }
+    state.leaveEmp = f.empId.value;
+    Store.put(`leaves/${uid()}`, {empId: f.empId.value, date: f.date.value, type: f.type.value, days, memo: f.memo.value.trim()}).then(() => toast("휴가를 등록했어요"));
+  });
+  on("#leaveForm", "change", ev => { if (ev.target.name === "type"){ const t = LEAVE_TYPES.find(x => x.t === ev.target.value); ev.target.form.days.value = t.d; } });
+  main.querySelectorAll("[data-rmleave]").forEach(b => armDanger(b, () => { Store.del(`leaves/${b.dataset.rmleave}`); toast("삭제했어요"); }));
+  // 퇴직금
+  on("#sevForm", "change", ev => {
+    const f = ev.currentTarget; const prev = state.sev.empId;
+    state.sev = {empId: f.empId.value};
+    if (prev === f.empId.value){ state.sev.end = f.end.value; state.sev.wage = f.wage.value.trim() === "" ? "" : num(f.wage.value); state.sev.days = num(f.days.value) || ""; state.sev.bonus = num(f.bonus.value); state.sev.leavePay = num(f.leavePay.value); }
+    render();
+  });
+  // 설정
+  const cfg = $("#cfgForm");
+  if (cfg){
+    cfg.addEventListener("input", () => { state.dirty = true; });
+    cfg.addEventListener("submit", ev => { ev.preventDefault(); const S = readConfigForm(cfg); state.dirty = false; state.settings = S; Store.put("config/settings", S).then(() => toast("설정을 저장했어요")); render(); });
+    on("#addItem", "click", () => { const S = readConfigForm(cfg); S.items.push({id: "i" + uid(), name: "새 수당", kind: "var", taxFree: 0, ordinary: false}); state.settings = S; state.dirty = true; $("#main").innerHTML = viewConfig(); bindView(); });
+    cfg.querySelectorAll("[data-rmitem]").forEach(b => b.addEventListener("click", () => { const S = readConfigForm(cfg); S.items.splice(+b.dataset.rmitem, 1); state.settings = S; state.dirty = true; $("#main").innerHTML = viewConfig(); bindView(); }));
+    on("#addDed", "click", () => { const S = readConfigForm(cfg); S.deductItems.push({id: "d" + uid(), name: "새 공제"}); state.settings = S; state.dirty = true; $("#main").innerHTML = viewConfig(); bindView(); });
+    cfg.querySelectorAll("[data-rmded]").forEach(b => b.addEventListener("click", () => { const S = readConfigForm(cfg); S.deductItems.splice(+b.dataset.rmded, 1); state.settings = S; state.dirty = true; $("#main").innerHTML = viewConfig(); bindView(); }));
+    on("#taxFile", "change", async ev => {
+      const file = ev.target.files[0]; if (!file) return;
+      if (!window.XLSX){ toast("엑셀 도구를 불러오지 못했어요."); return; }
+      try {
+        const wb = window.XLSX.read(await file.arrayBuffer(), {type: "array"});
+        let rows = [];
+        wb.SheetNames.forEach(n => { rows = rows.concat(parseTaxTable(window.XLSX.utils.sheet_to_json(wb.Sheets[n], {header: 1, raw: true, defval: ""}))); });
+        if (rows.length < 100){ toast(`간이세액표 형식을 찾지 못했어요 (${rows.length}개 구간). 국세청 원본 엑셀인지 확인해 주세요.`); return; }
+        Store.put("config/taxtable", {name: file.name, loadedAt: todayStr(), rows}).then(() => toast(`간이세액표 ${rows.length}개 구간을 불러왔어요`));
+      } catch (e) { toast("파일을 읽지 못했어요"); }
+    });
+    on("#rmTax", "click", () => Store.del("config/taxtable"));
+    on("#backup", "click", () => {
+      const data = {app: "payroll-ledger", version: 1, exportedAt: new Date().toISOString(), settings: state.settings, taxtable: state.taxTable, employees: state.emps, payroll: state.payroll, leaves: state.leaves, events: state.events, expenses: state.expenses, insurance: state.insurance};
+      saveFile(`급여관리_백업_${todayStr()}.json`, JSON.stringify(data));
+    });
+    on("#restoreFile", "change", async ev => {
+      const file = ev.target.files[0]; if (!file) return;
+      try { await restoreData(JSON.parse(await file.text())); } catch (e) { toast("이 앱의 백업 파일이 아니에요"); }
+    });
+    on("#pullDrive2", "click", pullDriveBackup);
+    on("#driveNow", "click", () => driveBackup(state.month, true));
+    on("#rmExamples", "click", async () => {
+      const ex = state.emps.filter(e => e.example).map(e => e.id);
+      for (const id of ex) await Store.del(`employees/${id}`);
+      for (const l of state.leaves.filter(l => ex.includes(l.empId))) await Store.del(`leaves/${l.id}`);
+      for (const [m, doc] of Object.entries(state.payroll)){ const d = clone(doc); let ch = false; ex.forEach(id => { if (d.rows && d.rows[id]){ delete d.rows[id]; ch = true; } }); if (ch){ if (Object.keys(d.rows).length) await Store.put(`payroll/${m}`, d); else await Store.del(`payroll/${m}`); } }
+      toast("예시 데이터를 지웠어요");
+    });
+  }
+}
+
+/* ---------- 세무사 사무실 급여대장 PDF 넣기 ----------
+   PDF의 항목·금액을 그 달 급여대장에 그대로 넣습니다. 4대보험·소득세는 PDF 금액으로 고정(직접 수정 칸)되어
+   자동 계산과 달라도 세무사 금액이 그대로 남고, 명세서·지출결의서·4대보험 화면에 같은 숫자가 나옵니다. */
+const nmKey = s => String(s || "").replace(/\s/g, "");
+const TP_PAY_ALIAS = {"상여": "bonus", "상여금": "bonus", "월차수당": "leavepay", "연차수당": "leavepay", "기본급": "base", "식대": "meal", "자가운전보조금": "car", "직책수당": "pos", "보육수당": "child", "기타수당": "etc"};
+const TP_DED = {"국민연금": "np", "건강보험": "hi", "장기요양보험료": "ltc", "장기요양보험": "ltc", "장기요양": "ltc", "고용보험": "ei", "소득세": "tax", "지방소득세": "local"};
+const TP_DED_ALIAS = {"건강보험정산": "hiSettle", "고용보험정산": "eiSettle", "장기요양정산": "ltcSettle", "장기요양보험정산": "ltcSettle", "연말정산소득세": "ytax", "연말정산지방소득세": "ylocal", "가불금": "adv", "기타공제": "etcd"};
+function tpPlan(P){
+  const S = clone(state.settings), newItems = [], newDeds = [], newEmps = [], fills = [];
+  const payId = name => {
+    const k = nmKey(name);
+    let it = S.items.find(i => nmKey(i.name) === k) || S.items.find(i => i.id === TP_PAY_ALIAS[k]);
+    if (it && AUTO_KINDS.includes(it.kind)) it = null;
+    if (!it){ it = {id: "i" + uid(), name, kind: "var", taxFree: 0, ordinary: false}; S.items.push(it); newItems.push(name); }
+    return it.id;
+  };
+  const dedId = name => {
+    const k = nmKey(name);
+    let d = S.deductItems.find(x => nmKey(x.name) === k) || S.deductItems.find(x => x.id === TP_DED_ALIAS[k]);
+    if (!d){ d = {id: "d" + uid(), name}; S.deductItems.push(d); newDeds.push(name); }
+    return d.id;
+  };
+  const emps = state.emps.map(e => clone(e));
+  const rows = P.rows.map(p => {
+    let e = emps.find(x => nmKey(x.name) === nmKey(p.name));
+    const fixed = {}; const pay = {};
+    Object.entries(p.pays).forEach(([n, v]) => { const id = payId(n); pay[id] = (pay[id] || 0) + v; const it = S.items.find(i => i.id === id); if (it && it.kind === "fixed") fixed[id] = v; });
+    if (!e){
+      e = {id: uid(), name: p.name, empNo: p.empNo || "", hireDate: p.hireDate || "", leaveDate: p.leaveDate || "", position: p.position || "", dept: p.dept || "",
+        payType: "monthly", base: pay.base || 0, fixed, fam: 1, kids: 0, taxPct: 100, ins: {np: true, hi: true, ei: true}, memo: `세무사 급여대장(${P.ym})에서 자동 등록 · 부양가족·계좌·이메일을 확인해 주세요`};
+      emps.push(e); newEmps.push(e);
+    } else {
+      const ch = {};
+      if (!e.empNo && p.empNo) ch.empNo = p.empNo;
+      if (!e.hireDate && p.hireDate) ch.hireDate = p.hireDate;
+      if (p.leaveDate && e.leaveDate !== p.leaveDate) ch.leaveDate = p.leaveDate;
+      if (Object.keys(ch).length){ Object.assign(e, ch); fills.push(e); }
+    }
+    const row = {emp: empSnapshot(e), pay, hours: {}, ded: {}, ovr: {np: 0, hi: 0, ltc: 0, ei: 0, tax: 0, local: 0}, memo: ""};
+    if (row.emp.payType === "hourly") row.emp.payType = "monthly";   // 세무사 금액 그대로 (시간 계산 안 함)
+    Object.entries(p.deds).forEach(([n, v]) => { const k = TP_DED[nmKey(n)]; if (k) row.ovr[k] = (row.ovr[k] || 0) + v; else { const id = dedId(n); row.ded[id] = (row.ded[id] || 0) + v; } });
+    const r = computeRow(row, S);
+    const ok = r.gross === p.gross && r.dedTotal === p.dedTotal && r.net === p.net;
+    return {p, e, row, r, ok};
+  });
+  return {P, S, rows, newItems, newDeds, newEmps, fills, emps};
+}
+async function importTaxPdfs(files){
+  if (!window.TaxPdf){ toast("PDF 읽기 도구를 불러오지 못했어요. 새로고침해 주세요."); return; }
+  for (const f of files){
+    let P;
+    try { toast(`${f.name} 읽는 중…`); P = await window.TaxPdf.read(f); }
+    catch (e){ toast(e.message || "PDF를 읽지 못했어요"); continue; }
+    if (P.kind !== "급여대장"){ toast("사업소득지급대장은 업무관리 › 전표·장부 › 외주인력 3.3%에서 넣어 주세요."); continue; }
+    if (!P.ym || !P.rows.length){ toast(`${f.name}: 급여대장 표를 찾지 못했어요`); continue; }
+    const go = await tpPreview(f, tpPlan(P));
+    if (!go) break;
+  }
+}
+function tpPreview(file, plan){
+  return new Promise(resolve => {
+    const {P, rows} = plan, ym = P.ym, doc = state.payroll[ym], closed = doc && doc.closed;
+    const others = doc ? Object.entries(doc.rows || {}).filter(([id]) => !rows.some(x => x.e.id === id)) : [];
+    const T = P.total || {}; const sum = k => rows.reduce((a, x) => a + x.p[k], 0);
+    const totOk = !P.total || (T.gross === sum("gross") && T.dedTotal === sum("dedTotal") && T.net === sum("net"));
+    const bad = rows.filter(x => !x.ok);
+    const payNames = [...new Set(rows.flatMap(x => Object.keys(x.p.pays)))], dedNames = [...new Set(rows.flatMap(x => Object.keys(x.p.deds)))];
+    $("#modalRoot").innerHTML = `<div class="modal-bg" id="mbg"><div class="modal" role="dialog" aria-modal="true" aria-labelledby="mt" style="width:min(1100px,100%)">
+    <div class="mh"><h3 id="mt">세무사 급여대장 · ${monthLabel(ym)}분</h3><button class="ghost" data-close>닫기</button></div>
+    <div class="mb">
+      <div class="muted small">${esc(file.name)} · 귀속 ${monthLabel(ym)} · 지급일 ${esc(P.payDate || "-")} · ${rows.length}명</div>
+      ${closed ? `<div class="banner warn" style="margin:0">${monthLabel(ym)} 급여대장은 이미 마감되어 있어요. 넣으면 PDF에 있는 직원 줄을 세무사 금액으로 바꾸고 다시 마감해 둬요.</div>` : ""}
+      ${doc ? `<div class="banner info" style="margin:0">이미 만든 ${monthLabel(ym)} 급여대장이 있어요. PDF에 있는 직원 ${rows.filter(x => (doc.rows || {})[x.e.id]).length}명의 줄을 PDF 금액으로 바꿔요.</div>` : ""}
+      <div class="panel"><div class="scroll"><table class="grid"><thead><tr><th class="sticky1">성명</th>${payNames.map(n => `<th class="num grp-pay">${esc(n)}</th>`).join("")}<th class="num grp-pay">지급합계</th>${dedNames.map(n => `<th class="num grp-ded">${esc(n)}</th>`).join("")}<th class="num grp-ded">공제합계</th><th class="num">차인지급액</th><th>확인</th></tr></thead>
+      <tbody>${rows.map(x => `<tr><td class="sticky1"><b>${esc(x.p.name)}</b> <span class="muted small">${esc(x.p.empNo)}</span>${plan.newEmps.includes(x.e) ? ` <span class="chip warn small">새 직원</span>` : ""}</td>
+        ${payNames.map(n => `<td class="num">${wonOrDash(x.p.pays[n])}</td>`).join("")}<td class="num"><b>${won(x.p.gross)}</b></td>
+        ${dedNames.map(n => `<td class="num">${wonOrDash(x.p.deds[n])}</td>`).join("")}<td class="num"><b>${won(x.p.dedTotal)}</b></td><td class="num net">${won(x.p.net)}</td>
+        <td>${x.ok ? `<span class="chip ok">맞음</span>` : `<span class="chip seal" title="대장 계산 ${won(x.r.gross)} / ${won(x.r.dedTotal)} / ${won(x.r.net)}">합계 다름</span>`}</td></tr>`).join("")}</tbody>
+      ${P.total ? `<tfoot><tr><td class="sticky1">PDF 합계${P.total.n ? ` (${P.total.n}명)` : ""}</td>${payNames.map(n => `<td class="num">${wonOrDash((T.pays || {})[n])}</td>`).join("")}<td class="num">${won(T.gross)}</td>${dedNames.map(n => `<td class="num">${wonOrDash((T.deds || {})[n])}</td>`).join("")}<td class="num">${won(T.dedTotal)}</td><td class="num net">${won(T.net)}</td><td>${totOk ? `<span class="chip ok">맞음</span>` : `<span class="chip seal">다름</span>`}</td></tr></tfoot>` : ""}
+      </table></div></div>
+      ${bad.length ? `<div class="banner warn" style="margin:0">${bad.map(x => esc(x.p.name)).join(", ")}: 항목을 더한 값이 PDF 합계와 달라요. PDF 글자가 잘못 읽혔을 수 있으니 넣은 뒤 급여대장에서 확인해 주세요.</div>` : ""}
+      ${plan.newEmps.length ? `<div class="small">직원관리에 없는 ${plan.newEmps.map(e => esc(e.name)).join(", ")} 님은 새 직원으로 등록돼요 (부양가족·계좌·이메일은 나중에 채워 주세요).</div>` : ""}
+      ${plan.newItems.length || plan.newDeds.length ? `<div class="small">기본설정에 없는 항목을 추가해요: ${plan.newItems.concat(plan.newDeds).map(esc).join(", ")}</div>` : ""}
+      ${others.length ? `<label class="check"><input type="checkbox" id="tpDrop" checked> PDF에 없는 ${others.map(([, r]) => esc(r.emp.name)).join(", ")} 님은 이 달 대장에서 빼기</label>` : ""}
+      <label class="check"><input type="checkbox" id="tpKeep" checked> PDF 원본을 구글 드라이브(업무관리 자료 › 급여관리 자료 › 세무사 급여대장)에 보관</label>
+      <p class="muted small" style="margin:0">4대보험·소득세는 PDF 금액으로 고정돼요(급여대장 줄을 누르면 '직접 수정' 칸에 보여요). 비과세는 기본설정의 한도(식대·자가운전보조금 20만원 등)로 나눠요.</p>
+      <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="primary" id="tpGo">${closed ? "세무사 금액으로 바꾸고 다시 마감" : "급여대장에 넣기"}</button><button type="button" data-close>취소</button></div>
+    </div></div></div>`;
+    state.dirty = true;
+    const done = v => { closeModal(); resolve(v); };
+    document.querySelectorAll("[data-close]").forEach(b => b.addEventListener("click", () => done(true)));
+    $("#mbg").addEventListener("click", ev => { if (ev.target.id === "mbg") done(true); });
+    $("#tpGo").addEventListener("click", async () => {
+      const drop = $("#tpDrop") && $("#tpDrop").checked, keep = $("#tpKeep").checked;
+      $("#tpGo").disabled = true;
+      if (plan.newItems.length || plan.newDeds.length) await Store.put("config/settings", plan.S);
+      for (const e of plan.newEmps.concat(plan.fills)) await Store.put(`employees/${e.id}`, e);
+      const d = doc ? clone(doc) : {month: ym, payDate: P.payDate || payDateFor(ym, plan.S), closed: false, rows: {}};
+      d.rows = d.rows || {};
+      if (drop) others.forEach(([id]) => delete d.rows[id]);
+      rows.forEach(x => { d.rows[x.e.id] = Object.assign(x.row, {memo: (d.rows[x.e.id] || {}).memo || ""}); });
+      if (P.payDate) d.payDate = P.payDate;
+      if (d.closed) Object.values(d.rows).forEach(row => { delete row.result; row.result = computeRow(row, plan.S); });
+      d.taxPdf = {name: file.name, at: new Date().toISOString(), n: rows.length, gross: sum("gross"), net: sum("net")};
+      if (keep){
+        try { const r = await srvCall("app_pay_file", await fileDataUrl(file), `${ym}_세무사급여대장_${file.name}`, "", ["급여관리 자료", "세무사 급여대장"]); d.taxPdf.url = r.url; d.taxPdf.id = r.id; }
+        catch (e){ toast("PDF 원본은 드라이브에 올리지 못했어요 (급여대장은 저장해요)"); }
+      }
+      await Store.put(`payroll/${ym}`, d);
+      state.month = ym; toast(`${monthLabel(ym)} 급여대장에 ${rows.length}명을 넣었어요`);
+      if (location.hash !== "#ledger") location.hash = "#ledger";
+      done(true);
+    });
+  });
+}
+
+route();
+Store.init();
+setupDesktop();
+</script>
+
+</body></html>
