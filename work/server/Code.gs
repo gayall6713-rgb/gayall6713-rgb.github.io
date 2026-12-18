@@ -60,7 +60,7 @@ const ERP_TABS = {
   orders: '업무_발주', invoices: '업무_세금계산서', receipts: '업무_현금영수증', vouchers: '업무_전표',
   statements: '업무_거래명세표', rules: '업무_자동분류', accounts: '업무_계정과목', wallets: '업무_통장카드', company: '업무_회사정보',
   cardRules: '업무_카드분류규칙', deductions: '업무_공제여부', freight: '업무_운송료', cardSales: '업무_카드매출',
-  ceoDocs: '업무_대표자료', issues: '업무_이슈기록'
+  ceoDocs: '업무_대표자료', issues: '업무_이슈기록', workers: '업무_외주인력', workerPays: '업무_외주지급'
 };
 const ERP_LOG = '업무_수정이력';
 

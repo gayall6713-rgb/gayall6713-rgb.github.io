@@ -239,7 +239,7 @@ tr.lgh td{background:#dce6f2 !important;border-top:2px solid #1e3a6e}tr.lgs td{b
 <script>
 /* ===== 저장 ===== */
 const KEY = 'worldnetworks_erp_v1';
-const emptyDB = () => ({clients:[],sites:[],billings:[],items:[],moves:[],orders:[],invoices:[],receipts:[],vouchers:[],statements:[],rules:[],accounts:[],wallets:[],company:{},cardRules:[],deductions:[],freight:[],cardSales:[],ceoDocs:[],issues:[]});
+const emptyDB = () => ({clients:[],sites:[],billings:[],items:[],moves:[],orders:[],invoices:[],receipts:[],vouchers:[],statements:[],rules:[],accounts:[],wallets:[],company:{},cardRules:[],deductions:[],freight:[],cardSales:[],ceoDocs:[],issues:[],workers:[],workerPays:[]});
 const dbEmpty = () => ['clients','sites','invoices','items','vouchers'].every(k => !(db[k]||[]).length);
 let db = load();
 function load(){
@@ -327,6 +327,10 @@ async function syncPush(all){
   syncBusy = false; syncUI();
   if(syncAgain || syncState==='dirty'){ syncAgain = false; clearTimeout(syncTimer); syncTimer = setTimeout(syncPush, 800); }
 }
+/* 서버가 아직 모르는 묶음(서버 코드를 새로 붙여 넣기 전)은 이 PC 자료를 그대로 둠 */
+let srvMiss = [];
+function srvDb(d){ const keep = {}; srvMiss = []; SYNC_KEYS.forEach(k => { if(d[k]===undefined && db[k]!==undefined){ keep[k] = db[k]; srvMiss.push(k); } }); return Object.assign(emptyDB(), d, keep); }
+function srvKept(){ if(!srvMiss.length || !syncSnap) return; srvMiss.forEach(k => delete syncSnap[k]); try{ localStorage.setItem(SNAP_KEY, JSON.stringify(syncSnap)); }catch(e){} }   // 다음 저장 때 다시 올림 (서버 코드를 붙여 넣은 뒤 자동으로 DB에 들어감)
 async function syncStart(){
   if(!auth()){ syncState='login'; syncUI(); showLogin(); return; }
   syncState='start'; syncUI();
@@ -345,11 +349,11 @@ async function syncStart(){
     if(localHas && confirm('구글 드라이브 업무관리 DB가 비어 있어요.\n이 PC에 있는 자료를 DB로 올릴까요?')){ syncState='dirty'; await syncPush(true); }
     else { syncState = 'ok'; syncMark(); }
   } else if(localDirty && !confirm('이 PC에 아직 DB로 못 올린 자료가 있어요.\n[확인] 이 PC 자료를 DB에 올리기\n[취소] DB 자료로 바꾸기')){
-    db = Object.assign(emptyDB(), r.db); ensureDefaults(); csReload(); localStorage.setItem(KEY, JSON.stringify(db)); syncMark(); syncState='ok'; render();
+    db = srvDb(r.db); ensureDefaults(); csReload(); localStorage.setItem(KEY, JSON.stringify(db)); syncMark(); srvKept(); syncState='ok'; render();
   } else if(localDirty){
     syncState='dirty'; await syncPush();
   } else {
-    db = Object.assign(emptyDB(), r.db); ensureDefaults(); csReload(); localStorage.setItem(KEY, JSON.stringify(db)); syncMark(); syncState='ok'; render();
+    db = srvDb(r.db); ensureDefaults(); csReload(); localStorage.setItem(KEY, JSON.stringify(db)); syncMark(); srvKept(); syncState='ok'; render();
   }
   syncUI();
   call('app_backup_info').catch(() => {});   // 매일 새벽 6시 자동 백업 예약 확인
@@ -1949,7 +1953,7 @@ const DEF_ACCOUNTS = [
   ['출금','임차료'],['출금','보험료'],['출금','소모품비'],['출금','지급수수료'],['출금','운반비'],['출금','수선비'],
   ['출금','이자비용'],['출금','차입금 상환'],['출금','카드대금 결제'],['출금','기타출금']];
 function ensureDefaults(){
-  ['vouchers','statements','rules','accounts','wallets'].forEach(k => { if(!Array.isArray(db[k])) db[k] = []; });
+  ['vouchers','statements','rules','accounts','wallets','workers','workerPays'].forEach(k => { if(!Array.isArray(db[k])) db[k] = []; });
   if(!db.accounts.length) db.accounts = DEF_ACCOUNTS.map(([type,name]) => ({type,name}));
   if(!db.wallets.length) db.wallets = [{name:'현금',kind:'현금',open:0}];
   if(!db.company || typeof db.company!=='object') db.company = {};
@@ -2089,8 +2093,8 @@ function bankFixSame(v){
 
 /* ===== 전표·장부 화면 ===== */
 function vBook(){
-  const t = tabs('book', [['vouchers','✍️ 전표 입력'],['import','🏦 통장·카드 불러오기'],['cashbook','💵 현금출납장'],['ledger','📒 계정별 원장'],['daily','📊 일계표·월계표'],['ceo','🧾 대표 자료'],['issues','📌 이슈 기록'],['setup','⚙️ 계정·통장 설정']]);
-  const body = ({vouchers:bVouchers, import:bImport, cashbook:bCashbook, ledger:bLedger, daily:bDaily, ceo:bCeo, issues:bIssues, setup:bSetup})[sub.book]();
+  const t = tabs('book', [['vouchers','✍️ 전표 입력'],['import','🏦 통장·카드 불러오기'],['cashbook','💵 현금출납장'],['ledger','📒 계정별 원장'],['daily','📊 일계표·월계표'],['ceo','🧾 대표 자료'],['issues','📌 이슈 기록'],['workers','👷 외주인력 3.3%'],['setup','⚙️ 계정·통장 설정']]);
+  const body = ({vouchers:bVouchers, import:bImport, cashbook:bCashbook, ledger:bLedger, daily:bDaily, ceo:bCeo, issues:bIssues, workers:bWorkers, setup:bSetup})[sub.book]();
   return `<h2 class="title">전표·장부</h2>${t}${body}`;
 }
 
@@ -2158,6 +2162,230 @@ function quickAdd(){
   db.vouchers.push(v); learnRule(v.desc, v.type, v.account, v.client); payHook(v, true);
   save(); render(); toast('전표를 추가했어요');
   setTimeout(() => { const e = $('#qv_desc'); if(e) e.focus(); }, 0);
+}
+
+/* ----- 외주인력 (회사에 등재되지 않고 3.3% 떼고 받는 분) -----
+   · 인력 명단: 실제 일하는 분 + 3.3% 신고 명의(본인이 아니면 따로 적음)
+   · 지급 내역: 세전 지급총액 ↔ 실지급액 자동 계산 (소득세 3% · 지방소득세 0.3%), 자재값이 섞여 있으면 나눠 적음
+   · 원천세 신고: 월별 합계(다음 달 10일 신고·납부), 신고 명의별 연간 합계(간이지급명세서) */
+const WQ = {tab:'pays', year:String(new Date().getFullYear()), month:'', w:'', q:''};
+const wkLaborAcct = () => { const o = db.accounts.filter(a => a.type==='출금'); return ((o.find(a => a.name==='외주비') || o.find(a => /외주/.test(a.name)) || {name:'외주비'}).name); };
+const wkMask = s => { s = String(s||''); const m = s.match(/^(\d{6})-?(\d)/); return m ? m[1]+'-'+m[2]+'******' : s; };
+const wkReport = p => (p.rname||'').trim() || p.wname || '';
+const wkDiff = p => !!(p.rname||'').trim() && normNm(p.rname) !== normNm(p.wname);
+function wkFromGross(g){
+  g = Math.max(0, Math.round(N(g)));
+  let tax = Math.floor(g*0.03/10)*10; if(tax < 1000) tax = 0;   // 소득세 1,000원 미만은 떼지 않음 (소액부징수)
+  const local = Math.floor(tax*0.1/10)*10;
+  return {gross:g, tax, local, net:g-tax-local};
+}
+function wkFromNet(n){
+  n = Math.max(0, Math.round(N(n)));
+  const g0 = Math.round(n/0.967); let best = null;
+  for(let g = g0-40; g <= g0+40; g++){ const r = wkFromGross(g); if(r.net===n){ best = r; break; } }
+  if(!best){ const r = wkFromGross(n); if(r.tax===0) best = r; }
+  if(!best){ best = wkFromGross(g0); best.off = n - best.net; }   // 딱 맞는 세전 금액이 없으면 차이를 표시
+  return best;
+}
+function wkCalc(mode, amt){ return mode==='net' ? wkFromNet(amt) : wkFromGross(amt); }
+const wkWorker = id => (db.workers||[]).find(w => w.id===id);
+function wkYearPays(){ return (db.workerPays||[]).filter(p => String(p.date||'').startsWith(WQ.year)); }
+
+function bWorkers(){
+  if(!Array.isArray(db.workers)) db.workers = []; if(!Array.isArray(db.workerPays)) db.workerPays = [];
+  const t = [['pays','💸 지급 내역'],['people','👷 인력 명단'],['tax','🧾 원천세 신고 자료']];
+  const years = [...new Set([String(new Date().getFullYear()), ...db.workerPays.map(p => String(p.date||'').slice(0,4)).filter(Boolean)])].sort().reverse();
+  const diffN = wkYearPays().filter(wkDiff).length;
+  return `<div class="bar">${t.map(([k,l]) => `<button class="btn${WQ.tab===k?' pri':''}" onclick="WQ.tab='${k}';render()">${l}</button>`).join('')}
+    <select onchange="WQ.year=this.value;WQ.month='';render()" style="font-weight:700">${years.map(y => `<option${y===WQ.year?' selected':''}>${y}</option>`).join('')}</select>
+    <span class="grow"></span><button class="btn pri" onclick="wkPayEdit()">➕ 지급 등록</button><button class="btn" onclick="wkEdit()">➕ 인력 등록</button><button class="btn" onclick="wkXlsx()">📥 엑셀 (${WQ.year}년)</button></div>
+  <p class="hint">회사에 직원으로 등재되지 않고 일하고, 사업소득 3.3%를 떼고 받는 분들을 관리해요. 보낸 돈에 자재값이 섞여 있으면 자재값은 따로 적어 주세요. 자재값은 3.3%를 떼지 않고, 회사 이름으로 받은 증빙(세금계산서 등)으로 처리해요.</p>
+  ${diffN ? `<div style="background:#fff;border-left:4px solid #c62828;padding:8px 12px;margin:6px 0 10px;color:#c62828;font-weight:700">⚠ ${WQ.year}년에 실제로 일한 분과 3.3% 신고 명의가 다른 지급이 ${diffN}건 있어요. 다른 사람 이름으로 신고하면 명의대여로 보아 인건비가 비용으로 인정되지 않거나 가산세가 붙을 수 있어요. 이 건들은 세무사 사무실과 꼭 상의해 주세요.</div>` : ''}
+  ${({pays:wkPays, people:wkPeople, tax:wkTax})[WQ.tab]()}`;
+}
+function wkPays(){
+  const qn = WQ.q.replace(/[,\s원]/g,'');
+  const rows = wkYearPays().filter(p => (!WQ.month || String(p.date).startsWith(WQ.month)) && (!WQ.w || p.worker===WQ.w)
+    && (matchQ(WQ.q, p.wname, p.rname, p.job, sNm(p), p.matClient, p.memo) || (/^\d+$/.test(qn) && [p.gross,p.net,p.mat].some(x => String(N(x)).includes(qn))))).sort((a,b) => byDateAsc(b,a));
+  const sent = p => N(p.net) + N(p.mat);
+  return `<div class="bar">
+    <input type="month" value="${esc(WQ.month)}" min="${WQ.year}-01" max="${WQ.year}-12" onchange="WQ.month=this.value;render()"><button class="btn sm${!WQ.month?' pri':''}" onclick="WQ.month='';render()">${WQ.year}년 전체</button>
+    <select onchange="WQ.w=this.value;render()"><option value="">모든 분</option>${db.workers.slice().sort(byName).map(w => `<option value="${w.id}"${WQ.w===w.id?' selected':''}>${esc(w.name)}</option>`).join('')}</select>
+    <input class="search" id="wq_q" placeholder="이름·현장·내용·금액" value="${esc(WQ.q)}" onkeydown="if(event.key==='Enter'){WQ.q=this.value;render()}">
+    ${WQ.q ? `<button class="btn" onclick="WQ.q='';render()">✕ 검색 지우기</button>` : ''}</div>
+  <div class="cards">${card('지급총액 (세전)', won(sumBy(rows,'gross')))}${card('소득세 3%', won(sumBy(rows,'tax')),'orange')}${card('지방소득세 0.3%', won(sumBy(rows,'local')),'orange')}${card('본인 실지급', won(sumBy(rows,'net')),'green')}${card('함께 보낸 자재값', won(sumBy(rows,'mat')))}${card('통장으로 보낸 돈', won(sumBy(rows,sent)))}</div>
+  ${tbl([
+    {l:'지급일',f:p => esc(p.date)},{l:'실제 일한 분',f:p => `<b>${esc(p.wname)}</b>`},
+    {l:'3.3% 신고 명의',f:p => wkDiff(p) ? `<span class="tag t-red" title="실제 일한 분과 신고 명의가 달라요">명의 다름</span> ${esc(p.rname)}${p.rrel?` (${esc(p.rrel)})`:''}` : esc(wkReport(p))},
+    {l:'현장',f:p => esc(sNm(p))},{l:'일한 내용',f:p => esc(p.job||'')},
+    {l:'지급총액',n:1,f:p => won(p.gross)},{l:'소득세',n:1,f:p => won(p.tax)},{l:'지방세',n:1,f:p => won(p.local)},{l:'실지급',n:1,f:p => `<b>${won(p.net)}</b>`},
+    {l:'자재값 (구입처)',n:1,f:p => N(p.mat) ? `${won(p.mat)}<br><small>${esc(p.matClient||'')}${p.matEvid?' · '+esc(p.matEvid):''}</small>` : ''},
+    {l:'통장 전표',f:p => { const v = p.vid && find('vouchers', p.vid); return v ? `<span class="tag t-green" title="${esc(v.date+' '+v.wallet+' '+won(v.amount))}">연결됨</span>` : '<span class="tag t-gray">없음</span>'; }},
+    {l:'신고',f:p => p.filed ? '<span class="tag t-green">신고함</span>' : ''},
+    {l:'',a:1,f:p => `<button class="btn sm" onclick="wkPayEdit('${p.id}')">수정</button><button class="btn sm red" onclick="wkPayDel('${p.id}')">삭제</button>`}
+  ], rows, '지급 내역이 없어요. [➕ 지급 등록]으로 넣어 주세요.', rows.length ? ['합계','','','','',won(sumBy(rows,'gross')),won(sumBy(rows,'tax')),won(sumBy(rows,'local')),won(sumBy(rows,'net')),won(sumBy(rows,'mat')),'','',''] : null)}`;
+}
+function wkPeople(){
+  const P = wkYearPays();
+  const rows = db.workers.slice().sort(byName).map(w => { const ps = P.filter(p => p.worker===w.id); return {w, n:ps.length, gross:sumBy(ps,'gross'), net:sumBy(ps,'net')}; });
+  return tbl([
+    {l:'이름',f:r => `<b>${esc(r.w.name)}</b>`},{l:'하는 일',f:r => esc(r.w.job||'')},{l:'연락처',f:r => esc(r.w.tel||'')},{l:'입금 계좌',f:r => esc(r.w.bank||'')},
+    {l:'3.3% 신고 명의',f:r => r.w.rname && normNm(r.w.rname)!==normNm(r.w.name) ? `<span class="tag t-red">명의 다름</span> ${esc(r.w.rname)}${r.w.rrel?` (${esc(r.w.rrel)})`:''}` : '본인'},
+    {l:'신고 주민번호',f:r => esc(wkMask(r.w.rrn))},
+    {l:`${WQ.year}년 지급`,n:1,f:r => r.n ? `${r.n}건` : ''},{l:'지급총액',n:1,f:r => r.n ? won(r.gross) : ''},{l:'실지급',n:1,f:r => r.n ? won(r.net) : ''},
+    {l:'메모',f:r => esc(r.w.memo||'')},
+    {l:'',a:1,f:r => `<button class="btn sm" onclick="wkEdit('${r.w.id}')">수정</button><button class="btn sm red" onclick="wkDel('${r.w.id}')">삭제</button>`}
+  ], rows, '등록된 분이 없어요. [➕ 인력 등록]이나 [➕ 지급 등록]에서 이름을 새로 적으면 여기에 생겨요.');
+}
+function wkTax(){
+  const P = wkYearPays();
+  const ms = [...new Set(P.map(p => String(p.date).slice(0,7)))].sort();
+  const due = (m, last) => { let [y,mm] = m.split('-').map(Number); mm++; if(mm>12){ mm=1; y++; } const d = last ? new Date(y, mm, 0).getDate() : 10; return `${y}-${String(mm).padStart(2,'0')}-${String(d).padStart(2,'0')}`; };
+  const mrows = ms.map(m => { const ps = P.filter(p => String(p.date).startsWith(m)); return {m, ps, people:new Set(ps.map(wkReport)).size, gross:sumBy(ps,'gross'), tax:sumBy(ps,'tax'), local:sumBy(ps,'local'), filed:ps.every(p => p.filed)}; });
+  const by = {}; P.forEach(p => { const k = normNm(wkReport(p)) + '|' + String(p.rrn||''); const o = by[k] = by[k] || {name:wkReport(p), rrn:p.rrn||'', who:new Set(), n:0, gross:0, tax:0, local:0, diff:false}; o.who.add(p.wname); o.n++; o.gross += N(p.gross); o.tax += N(p.tax); o.local += N(p.local); if(wkDiff(p)) o.diff = true; });
+  const prow = Object.values(by).sort((a,b) => a.name.localeCompare(b.name,'ko'));
+  return `<h3 style="margin:6px 0">월별 원천세 (사업소득)</h3>
+  <p class="hint">지급한 달의 다음 달 10일까지 원천징수이행상황신고·납부(소득세는 홈택스, 지방소득세는 위택스), 다음 달 말일까지 사업소득 간이지급명세서를 내요. 신고를 마친 달은 [신고함]을 눌러 표시해 두세요.</p>
+  ${tbl([{l:'지급 월',f:r => esc(r.m)},{l:'신고 인원',n:1,f:r => r.people+'명'},{l:'지급총액',n:1,f:r => won(r.gross)},{l:'소득세 3%',n:1,f:r => won(r.tax)},{l:'지방소득세 0.3%',n:1,f:r => won(r.local)},{l:'납부할 세금',n:1,f:r => `<b>${won(r.tax+r.local)}</b>`},
+    {l:'신고·납부 기한',f:r => esc(due(r.m))},{l:'간이지급명세서',f:r => esc(due(r.m, 1))},
+    {l:'',a:1,f:r => r.filed ? `<span class="tag t-green">신고함</span> <button class="btn sm" onclick="wkFiled('${r.m}',0)">취소</button>` : `<button class="btn sm pri" onclick="wkFiled('${r.m}',1)">신고함</button>`}],
+    mrows, `${WQ.year}년 지급 내역이 없어요.`, mrows.length ? ['합계',  '', won(sumBy(mrows,'gross')), won(sumBy(mrows,'tax')), won(sumBy(mrows,'local')), won(sumBy(mrows,r => r.tax+r.local)), '', '', ''] : null)}
+  <h3 style="margin:16px 0 6px">신고 명의별 ${WQ.year}년 합계 (지급명세서·세무사 제출용)</h3>
+  ${tbl([{l:'신고 명의',f:r => r.diff ? `<span class="tag t-red">명의 다름</span> ${esc(r.name)}` : esc(r.name)},{l:'주민번호',f:r => r.rrn ? esc(wkMask(r.rrn)) : '<span class="tag t-orange">없음</span>'},
+    {l:'실제 일한 분',f:r => esc([...r.who].join(', '))},{l:'건수',n:1,f:r => r.n},{l:'지급총액',n:1,f:r => won(r.gross)},{l:'소득세',n:1,f:r => won(r.tax)},{l:'지방소득세',n:1,f:r => won(r.local)}],
+    prow, '자료가 없어요.', prow.length ? ['합계','','',sumBy(prow,'n'),won(sumBy(prow,'gross')),won(sumBy(prow,'tax')),won(sumBy(prow,'local'))] : null)}
+  <p class="hint">주민번호가 없는 명의는 신고할 수 없어요. [인력 명단]이나 지급 내역에서 채워 주세요. 엑셀 파일에는 주민번호가 전부 들어가니 세무사 사무실에만 보내 주세요.</p>`;
+}
+function wkFiled(m, on){ wkYearPays().filter(p => String(p.date).startsWith(m)).forEach(p => p.filed = on ? 1 : ''); save(); render(); toast(on ? `${m} 신고함으로 표시했어요` : '표시를 지웠어요'); }
+
+const WK_FIELDS = [{k:'name',l:'이름 (실제 일하는 분)',req:1},{k:'job',l:'하는 일 (예: 목수, 창호 설치)'},{k:'tel',l:'연락처'},{k:'bank',l:'입금 계좌 (은행·번호·예금주)'},
+  {k:'rname',l:'3.3% 신고 명의 (본인이면 비워 두세요)'},{k:'rrel',l:'신고 명의와의 관계 (예: 배우자)'},{k:'rrn',l:'신고 명의 주민번호 (지급명세서에 필요)'},{k:'memo',l:'메모',t:'area',w:1}];
+function wkEdit(id, after){
+  const w = id ? wkWorker(id) : {};
+  modal((id?'✏️ 수정 — ':'➕ 새 ')+'외주인력', `<div class="form">${WK_FIELDS.map(f => fieldHtml(f, w[f.k], w)).join('')}</div>
+    <p class="hint">본인 이름으로 신고가 안 돼서 가족 등 다른 사람 이름으로 3.3%를 떼는 경우, 신고 명의를 따로 적어 두면 목록에 빨갛게 표시돼요. 이런 신고는 명의대여로 문제가 될 수 있으니 세무사와 상의해 주세요.</p>`, () => {
+    const o = readForm(WK_FIELDS); if(!o) return;
+    if(!id && db.workers.some(x => normNm(x.name)===normNm(o.name)) && !confirm(`'${o.name}' 님이 이미 있어요. 그래도 새로 등록할까요?`)) return;
+    if(id) Object.assign(w, o); else db.workers.push(Object.assign({id:uid(), ts:Date.now()}, o));
+    save(); closeM(); (after||render)(); toast('저장했어요');
+  });
+}
+function wkDel(id){
+  const n = db.workerPays.filter(p => p.worker===id).length;
+  if(n){ toast(`지급 내역이 ${n}건 있어서 지울 수 없어요`); return; }
+  if(!confirm('이 분을 명단에서 지울까요?')) return;
+  db.workers = db.workers.filter(w => w.id!==id); save(); render(); toast('삭제했어요');
+}
+
+/* 지급 등록 창 */
+function wkPayEdit(id){
+  const p = id ? db.workerPays.find(x => x.id===id) : {date:today(), mode:'net', wallet:(db.wallets.find(w => w.kind!=='카드')||db.wallets[0]||{}).name};
+  const amt = p.mode==='gross' ? p.gross : p.net;
+  const opt = (a, sel) => a.map(x => `<option${x===sel?' selected':''}>${esc(x)}</option>`).join('');
+  modal((id?'✏️ 수정 — ':'➕ ')+'외주인력 지급', `<div class="form">
+    <label><span class="req">지급일</span><input type="date" id="p_date" value="${esc(p.date||today())}" onchange="wkUpd()"></label>
+    <label><span class="req">실제 일한 분</span><input id="p_wname" list="wkNames" value="${esc(p.wname||'')}" autocomplete="off" placeholder="명단에서 고르거나 새 이름" onchange="wkFill()"></label>
+    <label><span>3.3% 신고 명의 (본인이면 비워 두세요)</span><input id="p_rname" value="${esc(p.rname||'')}" oninput="wkUpd()"></label>
+    <label><span>신고 명의와의 관계</span><input id="p_rrel" value="${esc(p.rrel||'')}" placeholder="예: 배우자"></label>
+    <label><span>신고 명의 주민번호</span><input id="p_rrn" value="${esc(p.rrn||'')}" placeholder="000000-0000000"></label>
+    <label><span>현장</span><select id="p_site" data-nocombo="1"><option value="">(없음)</option>${siteOpts().map(([a,b]) => `<option value="${a}"${a===p.site?' selected':''}>${esc(b)}</option>`).join('')}</select></label>
+    <label class="w"><span>일한 내용</span><input id="p_job" value="${esc(p.job||'')}" placeholder="예: 12월 목공 작업"></label>
+    <label><span class="req">인건비 금액은</span><select id="p_mode" onchange="wkUpd()"><option value="net"${p.mode!=='gross'?' selected':''}>본인이 받은 돈 (3.3% 뗀 뒤)</option><option value="gross"${p.mode==='gross'?' selected':''}>세전 지급총액 (3.3% 떼기 전)</option></select></label>
+    <label><span class="req">인건비 금액</span><input id="p_amt" inputmode="numeric" style="text-align:right" value="${amt?won(amt):''}" oninput="fmtNum(this);wkUpd()"></label>
+    <label><span>같이 보낸 자재값 (3.3% 안 뗌)</span><input id="p_mat" inputmode="numeric" style="text-align:right" value="${N(p.mat)?won(p.mat):''}" oninput="fmtNum(this);wkUpd()"></label>
+    <label><span>자재 구입처</span><input id="p_matc" list="wkClients" value="${esc(p.matClient||'')}" autocomplete="off" placeholder="예: 신원종합목재"></label>
+    <label><span>자재 증빙</span><select id="p_matev">${opt(['','세금계산서','지출증빙 현금영수증','카드','증빙 없음'], p.matEvid||'')}</select></label>
+    <label><span>보낸 통장</span><select id="p_wallet" data-nocombo="1" onchange="wkUpd()">${opt(db.wallets.filter(w => w.kind!=='카드').map(w => w.name), p.wallet)}</select></label>
+    <label class="w"><span>통장 전표</span><select id="p_vid" data-nocombo="1" onchange="this.dataset.user='1'"></select></label>
+    <label class="w"><span>메모</span><input id="p_memo" value="${esc(p.memo||'')}"></label>
+    <label><span>원천세 신고</span><select id="p_filed"><option value="">아직</option><option value="1"${p.filed?' selected':''}>신고함</option></select></label>
+  </div>
+  <datalist id="wkNames">${db.workers.map(w => `<option value="${esc(w.name)}">`).join('')}</datalist>
+  <datalist id="wkClients">${[...new Set(db.clients.map(c => c.name))].sort((a,b) => a.localeCompare(b,'ko')).map(n => `<option value="${esc(n)}">`).join('')}</datalist>
+  <div id="p_calc" class="totalbox" style="text-align:left;line-height:1.7"></div>`, () => wkPaySave(id), 'wide');
+  wkPayEdit.cur = p; wkUpd(p.vid || '');
+}
+function wkFill(){
+  const w = db.workers.find(x => normNm(x.name)===normNm($('#p_wname').value));
+  if(w){ if(!$('#p_rname').value) $('#p_rname').value = w.rname||''; if(!$('#p_rrel').value) $('#p_rrel').value = w.rrel||''; if(!$('#p_rrn').value) $('#p_rrn').value = w.rrn||''; }
+  wkUpd();
+}
+function wkUpd(keepVid){
+  const mode = $('#p_mode').value, r = wkCalc(mode, $('#p_amt').value), mat = N($('#p_mat').value), sentAmt = r.net + mat;
+  const wname = $('#p_wname').value.trim(), rname = $('#p_rname').value.trim(), date = $('#p_date').value, cur = wkPayEdit.cur || {};
+  const diff = rname && normNm(rname)!==normNm(wname);
+  $('#p_calc').innerHTML = `세전 지급총액 <b>${won(r.gross)}</b>원 − 소득세 3% <b>${won(r.tax)}</b>원 − 지방소득세 0.3% <b>${won(r.local)}</b>원 = 본인 실지급 <b>${won(r.net)}</b>원`
+    + (r.off ? `<br><span style="color:#b45309">⚠ 받은 돈 ${won($('#p_amt').value)}원과 딱 맞는 세전 금액이 없어 ${wonc(r.off)}원 차이가 나요. 세전 지급총액으로 바꿔 입력해 보세요.</span>` : '')
+    + (r.gross && !r.tax ? `<br><span style="color:#555">소득세가 1,000원 미만이라 떼지 않아요 (소액부징수).</span>` : '')
+    + `<br>통장으로 보낸 돈 = 실지급 ${won(r.net)} + 자재값 ${won(mat)} = <b>${won(sentAmt)}</b>원`
+    + (mat ? `<br><span style="color:#555">자재값은 인건비가 아니라서 3.3%를 떼지 않고, 지급명세서에도 넣지 않아요. 구입처의 매입 세금계산서가 있으면 저장할 때 결제 처리해 드려요.</span>` : '')
+    + (diff ? `<br><span style="color:#c62828;font-weight:700">⚠ 실제 일한 분(${esc(wname)})과 신고 명의(${esc(rname)})가 달라요. 명의대여로 보아 인건비가 비용으로 인정되지 않거나 가산세가 붙을 수 있어요. 세무사와 상의해 주세요.</span>` : '');
+  // 통장 전표 후보: 같은 통장, 앞뒤 15일, 금액이 같거나 이름이 들어간 출금
+  const sel = $('#p_vid'); if(typeof keepVid==='string' && keepVid) sel.dataset.user = '1';
+  const prev = typeof keepVid==='string' ? keepVid : (sel.dataset.user ? sel.value : '');
+  const used = new Set(db.workerPays.filter(x => x.vid && x.id!==cur.id).map(x => x.vid));
+  const dd = s => Math.abs((new Date(s) - new Date(date)) / 864e5);
+  const nm = normNm(wname);
+  const cands = db.vouchers.filter(v => v.type==='출금' && !used.has(v.id) && (v.id===prev || (date && dd(v.date) <= 15 && (N(v.amount)===sentAmt || (nm.length>=2 && normNm([v.cname,v.desc,v.memo,cNm(v)].join(' ')).includes(nm))))))
+    .sort((a,b) => (N(b.amount)===sentAmt) - (N(a.amount)===sentAmt) || dd(a.date) - dd(b.date)).slice(0, 15);
+  const auto = !prev && cands.find(v => N(v.amount)===sentAmt);
+  sel.innerHTML = `<option value="new">새 출금 전표 만들기 (${esc($('#p_wallet').value||'')} · ${won(sentAmt)}원)</option><option value="none"${prev==='none'?' selected':''}>전표 만들지 않기 (나중에 통장 불러오면 연결)</option>`
+    + cands.map(v => `<option value="${v.id}"${v.id===prev || (auto && v.id===auto.id) ? ' selected' : ''}>이미 있는 전표에 연결: ${esc(v.date)} · ${esc(v.wallet||'')} · ${esc(cNm(v)||v.desc||'')} · ${won(v.amount)}원${N(v.amount)!==sentAmt?' (금액 다름)':''}</option>`).join('');
+  if(prev && prev!=='new' && prev!=='none' && !cands.some(v => v.id===prev)) sel.value = 'new';
+}
+function wkPaySave(id){
+  const old = id ? db.workerPays.find(x => x.id===id) : null;
+  const wname = $('#p_wname').value.trim(), date = $('#p_date').value;
+  if(!date){ toast('지급일을 넣어 주세요'); return; }
+  if(!wname){ toast('실제 일한 분 이름을 넣어 주세요'); $('#p_wname').focus(); return; }
+  const mode = $('#p_mode').value, r = wkCalc(mode, $('#p_amt').value);
+  if(!r.gross){ toast('인건비 금액을 넣어 주세요'); $('#p_amt').focus(); return; }
+  let w = db.workers.find(x => normNm(x.name)===normNm(wname));
+  const rname = $('#p_rname').value.trim(), rrel = $('#p_rrel').value.trim(), rrn = $('#p_rrn').value.trim();
+  if(!w){ w = {id:uid(), ts:Date.now(), name:wname, rname, rrel, rrn}; db.workers.push(w); }
+  else { if(!w.rname && rname) w.rname = rname; if(!w.rrel && rrel) w.rrel = rrel; if(!w.rrn && rrn) w.rrn = rrn; }
+  const p = Object.assign(old || {id:uid(), ts:Date.now()}, {date, worker:w.id, wname:w.name, rname, rrel, rrn, site:$('#p_site').value, job:$('#p_job').value.trim(),
+    mode, gross:r.gross, tax:r.tax, local:r.local, net:r.net, mat:N($('#p_mat').value), matClient:$('#p_matc').value.trim(), matEvid:$('#p_matev').value,
+    wallet:$('#p_wallet').value, memo:$('#p_memo').value.trim(), filed:$('#p_filed').value});
+  const sentAmt = p.net + p.mat, acct = wkLaborAcct(), pick = $('#p_vid').value;
+  const desc = `${w.name} 인건비 (3.3% 공제)${p.mat ? ' · 자재값 '+won(p.mat)+'원 포함' : ''}`;
+  // 전에 연결한 전표 정리
+  const oldV = old && old.vid && find('vouchers', old.vid);
+  if(oldV && oldV.id!==pick){ if(oldV.src==='외주인력') db.vouchers = db.vouchers.filter(v => v.id!==oldV.id); else { delete oldV.wkPay; delete oldV.wkMat; delete oldV.wkMatEvid; } }
+  let v = null;
+  if(pick==='new'){ v = {id:uid(), ts:Date.now(), type:'출금', src:'외주인력'}; db.vouchers.push(v); }
+  else if(pick && pick!=='none') v = find('vouchers', pick);
+  if(v){
+    if(v.src==='외주인력') Object.assign(v, {date, wallet:p.wallet, amount:sentAmt, cname:w.name, site:p.site, desc});
+    else if(N(v.amount)!==sentAmt && !confirm(`연결할 전표 금액(${won(v.amount)}원)과 보낸 돈(${won(sentAmt)}원)이 달라요. 그래도 연결할까요?`)) return;
+    v.account = acct; v.wkPay = p.id; v.wkMat = p.mat || ''; v.wkMatEvid = p.matEvid || '';
+    if(!v.site && p.site) v.site = p.site;
+    if(v.src!=='외주인력'){ const tag = `외주인력 ${w.name} 인건비 ${won(p.net)}원` + (p.mat ? ` + 자재값 ${won(p.mat)}원${p.matClient?' ('+p.matClient+')':''}` : ''); v.memo = [String(v.memo||'').replace(/\s*\/?\s*외주인력 [^/]*/g,'').trim(), tag].filter(Boolean).join(' / '); }
+    if(v.memo && /계정과목 확인 필요/.test(v.memo)) v.memo = v.memo.replace(/\s*\/?\s*계정과목 확인 필요/g,'').trim();
+    p.vid = v.id;
+  } else p.vid = '';
+  if(!old) db.workerPays.push(p);
+  // 자재 구입처의 미지급 매입 세금계산서 결제 처리
+  const mc = p.mat && p.matClient && db.clients.find(c => normNm(c.name)===normNm(p.matClient));
+  if(mc && !(old && old.matPaid) && clientBal(mc.id,'매입') > 0 && confirm(`${mc.name}의 미지급금 ${won(clientBal(mc.id,'매입'))}원 중 자재값 ${won(p.mat)}원을\n${w.name} 님이 대신 낸 것으로 결제 처리할까요?`)){ applyPayment(mc.id, '매입', p.mat, date); p.matPaid = 1; }
+  save(); closeM(); render(); toast('지급 내역을 저장했어요');
+}
+function wkPayDel(id){
+  const p = db.workerPays.find(x => x.id===id); if(!p) return;
+  if(!confirm('이 지급 내역을 지울까요?' + (p.vid ? '\n(이 화면에서 만든 출금 전표도 같이 지워져요. 통장에서 불러온 전표는 그대로 두고 연결만 풀어요.)' : ''))) return;
+  const v = p.vid && find('vouchers', p.vid);
+  if(v){ if(v.src==='외주인력') db.vouchers = db.vouchers.filter(x => x.id!==v.id); else { delete v.wkPay; delete v.wkMat; delete v.wkMatEvid; } }
+  db.workerPays = db.workerPays.filter(x => x.id!==id); save(); render(); toast('삭제했어요');
+}
+function wkXlsx(){
+  const P = wkYearPays().slice().sort(byDateAsc);
+  const wb = XLSX.utils.book_new();
+  const add = (name, rows) => XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rows.length ? rows : [{'자료 없음':''}]), name);
+  add('지급내역', P.map(p => ({지급일:p.date, '실제 일한 분':p.wname, '신고 명의':wkReport(p), 관계:p.rrel||'', '신고 주민번호':p.rrn||'', '명의 다름':wkDiff(p)?'예':'', 현장:sNm(p), '일한 내용':p.job||'',
+    지급총액:N(p.gross), '소득세(3%)':N(p.tax), '지방소득세(0.3%)':N(p.local), 실지급:N(p.net), '함께 보낸 자재값':N(p.mat), '자재 구입처':p.matClient||'', '자재 증빙':p.matEvid||'', '통장으로 보낸 돈':N(p.net)+N(p.mat), 보낸통장:p.wallet||'', 신고:p.filed?'신고함':'', 메모:p.memo||''})));
+  const by = {}; P.forEach(p => { const k = normNm(wkReport(p))+'|'+(p.rrn||''); const o = by[k] = by[k] || {'신고 명의':wkReport(p), 주민번호:p.rrn||'', '실제 일한 분':new Set(), 건수:0, 지급총액:0, 소득세:0, 지방소득세:0}; o['실제 일한 분'].add(p.wname); o.건수++; o.지급총액 += N(p.gross); o.소득세 += N(p.tax); o.지방소득세 += N(p.local); });
+  add('신고명의별 합계', Object.values(by).map(o => Object.assign({}, o, {'실제 일한 분':[...o['실제 일한 분']].join(', ')})));
+  XLSX.writeFile(wb, `외주인력_3.3%_${WQ.year}_${today()}.xlsx`);
 }
 
 /* ----- 현금출납장 ----- */
@@ -2944,7 +3172,9 @@ function rFs(){
   const exVat = v => v.evid==='세금계산서' ? N(v.amount)/1.1 : N(v.amount);
   const cardCost = v => v.deduct==='공제' ? N(v.supply) : cardAmt(v);
   const costBy = {}; const add = (a, x) => costBy[a] = (costBy[a]||0) + x;
-  B.filter(v => v.type==='출금' && !NONOP_OUT.includes(v.account) && !['가수금(대표)','차입금'].includes(v.account)).forEach(v => add(v.account || '계정과목 확인 필요', exVat(v)));
+  B.filter(v => v.type==='출금' && !NONOP_OUT.includes(v.account) && !['가수금(대표)','차입금'].includes(v.account)).forEach(v => { const m = N(v.wkMat);
+    if(m > 0 && m < N(v.amount)){ add(v.account || '계정과목 확인 필요', N(v.amount) - m); add('자재비', /세금계산서|현금영수증/.test(v.wkMatEvid||'') ? m/1.1 : m); }
+    else add(v.account || '계정과목 확인 필요', exVat(v)); });
   C.forEach(v => add(v.account || '계정과목 확인 필요', cardCost(v)));
   const S = db.invoices.filter(i => i.kind==='매출'), salesInv = sumBy(S,'supply');
   const noEvid = B.filter(v => v.type==='입금' && v.account==='공사대금' && !v.evid), noEvidAmt = sumBy(noEvid,'amount'), noEvidSup = Math.round(noEvidAmt/1.1);
