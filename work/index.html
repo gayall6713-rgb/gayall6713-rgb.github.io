@@ -2216,22 +2216,25 @@ const wkLaborAcct = () => { const o = db.accounts.filter(a => a.type==='출금')
 const wkMask = s => { s = String(s||''); const m = s.match(/^(\d{6})-?(\d)/); return m ? m[1]+'-'+m[2]+'******' : s; };
 const wkReport = p => (p.rname||'').trim() || p.wname || '';
 const wkDiff = p => !!(p.rname||'').trim() && normNm(p.rname) !== normNm(p.wname);
-function wkFromGross(g){
+/* 원천징수 세율: 2027-01-01 이후 지급분부터 소득세 2% + 지방소득세 0.2% = 2.2% (소득세법 개정, 지급일 기준), 그 전은 3% + 0.3% = 3.3% */
+const wkRate = d => String(d||'') >= '2027-01-01' ? 0.02 : 0.03;
+const wkPct = d => wkRate(d)===0.02 ? {all:'2.2%', tax:'2%', local:'0.2%'} : {all:'3.3%', tax:'3%', local:'0.3%'};
+function wkFromGross(g, d){
   g = Math.max(0, Math.round(N(g)));
-  let tax = Math.floor(g*0.03/10)*10; if(tax < 1000) tax = 0;   // 소득세 1,000원 미만은 떼지 않음 (소액부징수)
+  let tax = Math.floor(g*wkRate(d)/10)*10; if(tax < 1000) tax = 0;   // 소득세 1,000원 미만은 떼지 않음 (소액부징수)
   const local = Math.floor(tax*0.1/10)*10;
   return {gross:g, tax, local, net:g-tax-local};
 }
-function wkFromNet(n){
+function wkFromNet(n, d){
   n = Math.max(0, Math.round(N(n)));
-  const g0 = Math.round(n/0.967); let best = null;
+  const g0 = Math.round(n/(1 - wkRate(d)*1.1)); let best = null;
   const z = x => { let k = 0; while(x && x % 10 === 0 && k < 9){ x /= 10; k++; } return k; };   // 같은 실지급이 나오는 세전 금액이 여럿이면 끝자리가 가장 깔끔한 금액(예: 3,400,000)
-  for(let g = g0-40; g <= g0+40; g++){ const r = wkFromGross(g); if(r.net===n && (!best || z(g) > z(best.gross))) best = r; }
-  if(!best){ const r = wkFromGross(n); if(r.tax===0) best = r; }
-  if(!best){ best = wkFromGross(g0); best.off = n - best.net; }   // 딱 맞는 세전 금액이 없으면 차이를 표시
+  for(let g = g0-40; g <= g0+40; g++){ const r = wkFromGross(g, d); if(r.net===n && (!best || z(g) > z(best.gross))) best = r; }
+  if(!best){ const r = wkFromGross(n, d); if(r.tax===0) best = r; }
+  if(!best){ best = wkFromGross(g0, d); best.off = n - best.net; }   // 딱 맞는 세전 금액이 없으면 차이를 표시
   return best;
 }
-function wkCalc(mode, amt){ return mode==='net' ? wkFromNet(amt) : wkFromGross(amt); }
+function wkCalc(mode, amt, d){ return mode==='net' ? wkFromNet(amt, d) : wkFromGross(amt, d); }
 const wkWorker = id => (db.workers||[]).find(w => w.id===id);
 function wkYearPays(){ return (db.workerPays||[]).filter(p => String(p.date||'').startsWith(WQ.year)); }
 
@@ -2312,7 +2315,7 @@ function wkPays(){
   const months = [...new Set(wkYearPays().map(p => String(p.date).slice(0,7)))].sort();
   return `${LOOK_CSS}<datalist id="wkPickList"><option value="전체">${db.workers.slice().sort(byName).map(x => `<option value="${esc(x.name)}">`).join('')}</datalist>
   <div class="lk" style="max-width:none">
-    <div class="ttl"><h3>외주인력별 지급 현황 (3.3%)</h3>
+    <div class="ttl"><h3>외주인력별 지급 현황 (3.3%·2.2%)</h3>
       <div class="btns"><button class="btn" style="background:#1e3a6e;color:#fff" onclick="wkPrint()">🖨️ 출력 · PDF</button>
       <button class="btn" style="background:#2e7d32;color:#fff" onclick="wkXlsxLook()">▦ 엑셀 저장</button></div></div>
     <div class="row"><span class="k">실제 일한 분</span>
@@ -2332,7 +2335,7 @@ function wkPays(){
       <span class="k" style="text-align:right">기준일</span><span class="v">${today()}</span></div>
     <div class="band">
       <div><div class="h">지급총액 (세전)</div><div class="b">${won(S.gross)}원</div></div>
-      <div><div class="h">원천세 (3% + 0.3%)</div><div class="b red">${won(S.tax)}원</div></div>
+      <div><div class="h">원천세 (소득세 + 지방세)</div><div class="b red">${won(S.tax)}원</div></div>
       <div><div class="h">통장 지급 합계</div><div class="b">${won(S.bout - S.bin)}원</div></div>
       <div><div class="h">사업소득세 신고</div><div class="b st${S.nf.length?' due':''}">${S.st}</div></div></div>
     <h4>■ 사업소득세 신고 내역 (${rows.length}건)${N(sumBy(rows,'mat')) ? ` <span style="font-weight:600;color:#555">· 같이 보낸 자재값 ${won(sumBy(rows,'mat'))}원 (3.3% 제외)</span>` : ''}</h4>
@@ -2367,10 +2370,10 @@ function wkPrint(){
     .sum b{font-size:17px}.red{color:#c62828}h2{font-size:14px;margin:14px 0 6px}
     table{width:100%;border-collapse:collapse;font-size:12px}th{background:#3d5a80;color:#fff;padding:5px;text-align:left}td{padding:4px 5px;border-bottom:1px solid #e3e6ea}
     td.r,th.r{text-align:right}tr.no td{background:#fdecea;color:#b71c1c}tfoot td{font-weight:700;background:#e8eef7}.warn{color:#b71c1c;font-size:12px;margin-top:10px}</style></head><body>
-    <h1>외주인력별 지급 현황 (사업소득 3.3%)</h1><div class="sub">${esc(db.company.name||'(주)월드네트웍스')} · 기간 ${esc(per)} · 기준일 ${today()}</div>
+    <h1>외주인력별 지급 현황 (사업소득 3.3%·2.2%)</h1><div class="sub">${esc(db.company.name||'(주)월드네트웍스')} · 기간 ${esc(per)} · 기준일 ${today()}</div>
     <div class="info"><div>실제 일한 분 <b>${esc(name)}</b></div><div>하는 일·연락처 <b>${esc(w ? [w.job, w.tel].filter(Boolean).join(' · ') || '-' : '-')}</b></div>
       <div>3.3% 신고 명의 <b>${esc(w ? (w.rname && normNm(w.rname)!==normNm(w.name) ? `${w.rname}${w.rrel?` (${w.rrel})`:''}` : '본인') : '-')}</b></div><div>입금 계좌 <b>${esc(w && w.bank || '-')}</b></div></div>
-    <div class="sum"><div><small>지급총액 (세전)</small><b>${won(S.gross)}원</b></div><div><small>원천세 (3% + 0.3%)</small><b class="red">${won(S.tax)}원</b></div><div><small>통장 지급 합계</small><b>${won(S.bout - S.bin)}원</b></div><div><small>사업소득세 신고</small><b>${esc(S.st)}</b></div></div>
+    <div class="sum"><div><small>지급총액 (세전)</small><b>${won(S.gross)}원</b></div><div><small>원천세 (소득세 + 지방세)</small><b class="red">${won(S.tax)}원</b></div><div><small>통장 지급 합계</small><b>${won(S.bout - S.bin)}원</b></div><div><small>사업소득세 신고</small><b>${esc(S.st)}</b></div></div>
     <h2>■ 사업소득세 신고 내역 (${rows.length}건)</h2>
     <table><thead><tr>${head.map((h,i) => `<th class="${i>=(w?3:4) && i<=(w?7:8)?'r':''}">${h}</th>`).join('')}</tr></thead><tbody>
     ${rows.map(p => tr(row(p), wkDiff(p)?'no':'')).join('')}
@@ -2389,10 +2392,10 @@ function wkXlsxLook(){
   if(!window.XLSX){ toast('엑셀 저장은 인터넷 연결이 필요해요'); return; }
   const rows = wkRows(), S = wkSum(rows), {w, name, per} = wkTitle();
   const A = [
-    ['외주인력별 지급 현황 (사업소득 3.3%)'], [],
+    ['외주인력별 지급 현황 (사업소득 3.3%·2.2%)'], [],
     ['실제 일한 분', name, '', '기간', per],
     ['3.3% 신고 명의', w ? (w.rname && normNm(w.rname)!==normNm(w.name) ? `${w.rname}${w.rrel?` (${w.rrel})`:''}` : '본인') : '-', '', '기준일', today()], [],
-    ['지급총액 (세전)', '원천세 (3% + 0.3%)', '통장 지급 합계', '사업소득세 신고'], [S.gross, S.tax, S.bout - S.bin, S.st], [],
+    ['지급총액 (세전)', '원천세 (소득세 + 지방세)', '통장 지급 합계', '사업소득세 신고'], [S.gross, S.tax, S.bout - S.bin, S.st], [],
     [`■ 사업소득세 신고 내역 (${rows.length}건)`],
     ['지급일','실제 일한 분','신고 명의','신고 주민번호','일한 내용','지급총액','소득세','지방세','실지급','자재값','자재 구입처','통장','사업소득세 신고'],
     ...rows.map(p => { const v = p.vid && find('vouchers', p.vid); return [p.date, p.wname, wkReport(p), p.rrn||'', p.job||sNm(p)||'', N(p.gross), N(p.tax), N(p.local), N(p.net), N(p.mat)||'', p.matClient||'', v ? (v.wallet||'연결') : '없음', p.filed?'신고함':'안 함']; }),
@@ -2428,7 +2431,7 @@ function wkTax(){
   const prow = Object.values(by).sort((a,b) => a.name.localeCompare(b.name,'ko'));
   return `<h3 style="margin:6px 0">월별 원천세 (사업소득)</h3>
   <p class="hint">지급한 달의 다음 달 10일까지 원천징수이행상황신고·납부(소득세는 홈택스, 지방소득세는 위택스), 다음 달 말일까지 사업소득 간이지급명세서를 내요. 신고를 마친 달은 [신고함]을 눌러 표시해 두세요.</p>
-  ${tbl([{l:'지급 월',f:r => esc(r.m)},{l:'신고 인원',n:1,f:r => r.people+'명'},{l:'지급총액',n:1,f:r => won(r.gross)},{l:'소득세 3%',n:1,f:r => won(r.tax)},{l:'지방소득세 0.3%',n:1,f:r => won(r.local)},{l:'납부할 세금',n:1,f:r => `<b>${won(r.tax+r.local)}</b>`},
+  ${tbl([{l:'지급 월',f:r => esc(r.m)},{l:'신고 인원',n:1,f:r => r.people+'명'},{l:'지급총액',n:1,f:r => won(r.gross)},{l:'소득세',n:1,f:r => won(r.tax)},{l:'지방소득세',n:1,f:r => won(r.local)},{l:'납부할 세금',n:1,f:r => `<b>${won(r.tax+r.local)}</b>`},
     {l:'신고·납부 기한',f:r => esc(due(r.m))},{l:'간이지급명세서',f:r => esc(due(r.m, 1))},
     {l:'',a:1,f:r => r.filed ? `<span class="tag t-green">신고함</span> <button class="btn sm" onclick="wkFiled('${r.m}',0)">취소</button>` : `<button class="btn sm pri" onclick="wkFiled('${r.m}',1)">신고함</button>`}],
     mrows, `${WQ.year}년 지급 내역이 없어요.`, mrows.length ? ['합계',  '', won(sumBy(mrows,'gross')), won(sumBy(mrows,'tax')), won(sumBy(mrows,'local')), won(sumBy(mrows,r => r.tax+r.local)), '', '', ''] : null)}
@@ -2473,15 +2476,15 @@ function wkPayEdit(id){
     <label><span>신고 명의 주민번호</span><input id="p_rrn" value="${esc(p.rrn||'')}" placeholder="000000-0000000"></label>
     <label><span>현장</span><select id="p_site" data-nocombo="1"><option value="">(없음)</option>${siteOpts().map(([a,b]) => `<option value="${a}"${a===p.site?' selected':''}>${esc(b)}</option>`).join('')}</select></label>
     <label class="w"><span>일한 내용</span><input id="p_job" value="${esc(p.job||'')}" placeholder="예: 12월 목공 작업"></label>
-    <label><span class="req">인건비 금액은</span><select id="p_mode" onchange="wkUpd()"><option value="net"${p.mode!=='gross'?' selected':''}>본인이 받은 돈 (3.3% 뗀 뒤)</option><option value="gross"${p.mode==='gross'?' selected':''}>세전 지급총액 (3.3% 떼기 전)</option></select></label>
+    <label><span class="req">인건비 금액은</span><select id="p_mode" onchange="wkUpd()"><option value="net"${p.mode!=='gross'?' selected':''}>본인이 받은 돈 (원천세 뗀 뒤)</option><option value="gross"${p.mode==='gross'?' selected':''}>세전 지급총액 (3.3% 떼기 전)</option></select></label>
     <label><span class="req">인건비 금액</span><input id="p_amt" inputmode="numeric" style="text-align:right" value="${amt?won(amt):''}" oninput="fmtNum(this);wkUpd()"></label>
-    <label><span>같이 보낸 자재값 (3.3% 안 뗌)</span><input id="p_mat" inputmode="numeric" style="text-align:right" value="${N(p.mat)?won(p.mat):''}" oninput="fmtNum(this);wkUpd()"></label>
+    <label><span>같이 보낸 자재값 (원천세 안 뗌)</span><input id="p_mat" inputmode="numeric" style="text-align:right" value="${N(p.mat)?won(p.mat):''}" oninput="fmtNum(this);wkUpd()"></label>
     <label><span>자재 구입처</span><input id="p_matc" list="wkClients" value="${esc(p.matClient||'')}" autocomplete="off" placeholder="예: 신원종합목재"></label>
     <label><span>자재 증빙</span><select id="p_matev">${opt(['','세금계산서','지출증빙 현금영수증','카드','증빙 없음'], p.matEvid||'')}</select></label>
     <label><span>보낸 통장</span><select id="p_wallet" data-nocombo="1" onchange="wkUpd()">${opt(db.wallets.filter(w => w.kind!=='카드').map(w => w.name), p.wallet)}</select></label>
     <label class="w"><span>통장 전표</span><select id="p_vid" data-nocombo="1" onchange="this.dataset.user='1'"></select></label>
     <label class="w"><span>메모</span><input id="p_memo" value="${esc(p.memo||'')}"></label>
-    <label><span>사업소득세(3.3%) 신고</span><select id="p_filed"><option value="">안 함</option><option value="1"${p.filed?' selected':''}>신고함</option></select></label>
+    <label><span>사업소득세 신고</span><select id="p_filed"><option value="">안 함</option><option value="1"${p.filed?' selected':''}>신고함</option></select></label>
   </div>
   <datalist id="wkNames">${db.workers.map(w => `<option value="${esc(w.name)}">`).join('')}</datalist>
   <datalist id="wkClients">${[...new Set(db.clients.map(c => c.name))].sort((a,b) => a.localeCompare(b,'ko')).map(n => `<option value="${esc(n)}">`).join('')}</datalist>
@@ -2494,10 +2497,11 @@ function wkFill(){
   wkUpd();
 }
 function wkUpd(keepVid){
-  const mode = $('#p_mode').value, r = wkCalc(mode, $('#p_amt').value), mat = N($('#p_mat').value), sentAmt = r.net + mat;
+  const mode = $('#p_mode').value, r = wkCalc(mode, $('#p_amt').value, $('#p_date').value), mat = N($('#p_mat').value), sentAmt = r.net + mat;
   const wname = $('#p_wname').value.trim(), rname = $('#p_rname').value.trim(), date = $('#p_date').value, cur = wkPayEdit.cur || {};
   const diff = rname && normNm(rname)!==normNm(wname);
-  $('#p_calc').innerHTML = `세전 지급총액 <b>${won(r.gross)}</b>원 − 소득세 3% <b>${won(r.tax)}</b>원 − 지방소득세 0.3% <b>${won(r.local)}</b>원 = 본인 실지급 <b>${won(r.net)}</b>원`
+  const pc = wkPct($('#p_date').value);
+  $('#p_calc').innerHTML = `<span style="color:#555">지급일 기준 원천징수 ${pc.all} 적용${pc.all==='2.2%' ? ' (2027년 1월 1일 지급분부터 2.2%로 낮아짐)' : ''}</span><br>세전 지급총액 <b>${won(r.gross)}</b>원 − 소득세 ${pc.tax} <b>${won(r.tax)}</b>원 − 지방소득세 ${pc.local} <b>${won(r.local)}</b>원 = 본인 실지급 <b>${won(r.net)}</b>원`
     + (r.off ? `<br><span style="color:#b45309">⚠ 받은 돈 ${won($('#p_amt').value)}원과 딱 맞는 세전 금액이 없어 ${wonc(r.off)}원 차이가 나요. 세전 지급총액으로 바꿔 입력해 보세요.</span>` : '')
     + (r.gross && !r.tax ? `<br><span style="color:#555">소득세가 1,000원 미만이라 떼지 않아요 (소액부징수).</span>` : '')
     + `<br>통장으로 보낸 돈 = 실지급 ${won(r.net)} + 자재값 ${won(mat)} = <b>${won(sentAmt)}</b>원`
@@ -2521,7 +2525,7 @@ function wkPaySave(id){
   const wname = $('#p_wname').value.trim(), date = $('#p_date').value;
   if(!date){ toast('지급일을 넣어 주세요'); return; }
   if(!wname){ toast('실제 일한 분 이름을 넣어 주세요'); $('#p_wname').focus(); return; }
-  const mode = $('#p_mode').value, r = wkCalc(mode, $('#p_amt').value);
+  const mode = $('#p_mode').value, r = wkCalc(mode, $('#p_amt').value, date);
   if(!r.gross){ toast('인건비 금액을 넣어 주세요'); $('#p_amt').focus(); return; }
   let w = db.workers.find(x => normNm(x.name)===normNm(wname));
   const rname = $('#p_rname').value.trim(), rrel = $('#p_rrel').value.trim(), rrn = $('#p_rrn').value.trim();
@@ -2565,7 +2569,7 @@ function wkXlsx(){
   const wb = XLSX.utils.book_new();
   const add = (name, rows) => XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rows.length ? rows : [{'자료 없음':''}]), name);
   add('지급내역', P.map(p => ({지급일:p.date, '실제 일한 분':p.wname, '신고 명의':wkReport(p), 관계:p.rrel||'', '신고 주민번호':p.rrn||'', '명의 다름':wkDiff(p)?'예':'', 현장:sNm(p), '일한 내용':p.job||'',
-    지급총액:N(p.gross), '소득세(3%)':N(p.tax), '지방소득세(0.3%)':N(p.local), 실지급:N(p.net), '함께 보낸 자재값':N(p.mat), '자재 구입처':p.matClient||'', '자재 증빙':p.matEvid||'', '통장으로 보낸 돈':N(p.net)+N(p.mat), 보낸통장:p.wallet||'', '사업소득세 신고':p.filed?'신고함':'안 함', 메모:p.memo||''})));
+    지급총액:N(p.gross), '원천세율':wkPct(p.date).all, 소득세:N(p.tax), 지방소득세:N(p.local), 실지급:N(p.net), '함께 보낸 자재값':N(p.mat), '자재 구입처':p.matClient||'', '자재 증빙':p.matEvid||'', '통장으로 보낸 돈':N(p.net)+N(p.mat), 보낸통장:p.wallet||'', '사업소득세 신고':p.filed?'신고함':'안 함', 메모:p.memo||''})));
   const by = {}; P.forEach(p => { const k = normNm(wkReport(p))+'|'+(p.rrn||''); const o = by[k] = by[k] || {'신고 명의':wkReport(p), 주민번호:p.rrn||'', '실제 일한 분':new Set(), 건수:0, 지급총액:0, 소득세:0, 지방소득세:0}; o['실제 일한 분'].add(p.wname); o.건수++; o.지급총액 += N(p.gross); o.소득세 += N(p.tax); o.지방소득세 += N(p.local); });
   add('신고명의별 합계', Object.values(by).map(o => Object.assign({}, o, {'실제 일한 분':[...o['실제 일한 분']].join(', ')})));
   XLSX.writeFile(wb, `외주인력_3.3%_${WQ.year}_${today()}.xlsx`);
