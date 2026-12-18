@@ -98,6 +98,21 @@ mark{background:#ffe066;padding:0 1px}
 .info div span{display:block;color:var(--muted);font-size:13px}
 .olines input,.olines select{padding:7px 8px;font-size:15px;width:100%}
 .olines td{padding:6px}
+table.implog{table-layout:fixed}
+table.implog th,table.implog td{height:46px;padding:0 8px;overflow:hidden;white-space:nowrap}
+table.implog td{border-right:1px solid #eef1f5}
+table.implog td:last-child{border-right:0}
+table.implog tbody tr{cursor:pointer}
+table.implog tbody tr:hover{background:#eaf1fb}
+table.implog .fit{display:block;white-space:nowrap;overflow:hidden}
+table.implog .fit.cut{text-overflow:ellipsis}
+table.implog tr.st-err .res{color:#c62828;font-weight:700}
+table.implog tr.st-err{background:#fff5f5}
+table.implog tr.st-skip .res{color:#6b7484}
+#impPop{position:fixed;inset:0;background:rgba(15,25,45,.45);z-index:60;display:flex;align-items:center;justify-content:center;padding:12px}
+#impPop .pbox{background:#fff;border-radius:16px;width:560px;max-width:100%;box-shadow:0 20px 60px rgba(0,0,0,.3)}
+table.pinfo th{width:120px;background:#f6f8fb !important;color:#3a4456 !important;vertical-align:top;padding:10px 12px}
+table.pinfo td{word-break:break-all;line-height:1.6}
 #toast{position:fixed;bottom:26px;left:50%;transform:translateX(-50%);background:#1c2433;color:#fff;padding:13px 22px;border-radius:10px;font-size:16px;opacity:0;transition:.25s;pointer-events:none;z-index:99}
 #toast.on{opacity:1}
 footer{color:var(--muted);font-size:13px;text-align:center;padding:10px}
@@ -363,9 +378,49 @@ async function impOpen(){
     ${r.trigger ? '<b>매일 오전 9시</b>에' : '[지금 가져오기]를 누를 때'} 업무관리에 자동으로 들어가요. 이미 있는 거래는 건너뛰어요.</p>
     <div class="bar"><button class="btn pri big" id="impBtn" onclick="impRun()">지금 가져오기</button><span id="impMsg" class="hint"></span></div>
     <h3 style="margin:14px 0 6px">처리 기록 (최근 30개)</h3>
-    ${tbl([{l:'처리 일시',f:x => esc(x.at)},{l:'파일',f:x => esc(x.file)},{l:'종류',f:x => esc(x.kind)},{l:'추가',n:1,f:x => won(x.added)},{l:'중복',n:1,f:x => won(x.dup)},
-      {l:'결과',f:x => `<span style="color:${/^오류/.test(x.result)?'#c62828':'inherit'}">${esc(x.result)}</span>`}], r.log, '아직 처리한 파일이 없어요.')}`;
+    ${impLogTbl(r.log)}`;
+  impFit();
 }
+/* 처리 기록 표: 칸·줄 크기 고정, 글씨는 칸에 맞게 자동 축소, 줄을 누르면 자세히 */
+let impLog = [];
+function impLogTbl(log){
+  impLog = log || [];
+  if(!impLog.length) return '<div class="empty">아직 처리한 파일이 없어요.</div>';
+  const st = x => /^오류/.test(x.result) ? 'err' : (+x.added ? 'ok' : 'skip');
+  return `<p class="hint" style="margin:0 0 6px">줄을 누르면 자세한 내용이 떠요.</p>
+  <div class="tw"><table class="implog"><colgroup><col style="width:14%"><col style="width:29%"><col style="width:14%"><col style="width:6%"><col style="width:6%"><col style="width:31%"></colgroup>
+  <thead><tr><th>처리 일시</th><th>파일</th><th>종류</th><th class="r">추가</th><th class="r">중복</th><th>결과</th></tr></thead>
+  <tbody>${impLog.map((x,i) => `<tr class="st-${st(x)}" onclick="impDetail(${i})" title="눌러서 자세히 보기">
+    <td><span class="fit">${esc(x.at)}</span></td><td><span class="fit">${esc(x.file)}</span></td><td><span class="fit">${esc(x.kind||'-')}</span></td>
+    <td class="r"><span class="fit">${won(x.added)}</span></td><td class="r"><span class="fit">${won(x.dup)}</span></td>
+    <td><span class="fit res">${esc(x.result)}</span></td></tr>`).join('')}</tbody></table></div>`;
+}
+function impFit(){
+  document.querySelectorAll('table.implog .fit').forEach(el => {
+    const td = el.parentElement, w = td.clientWidth - 16; let f = 15;
+    el.style.fontSize = f + 'px';
+    while(el.scrollWidth > w && f > 11){ f -= .5; el.style.fontSize = f + 'px'; }
+    el.classList.toggle('cut', el.scrollWidth > w);
+  });
+}
+window.addEventListener('resize', () => { if(document.querySelector('table.implog')) impFit(); });
+function impDetail(i){
+  const x = impLog[i]; if(!x) return;
+  const err = /^오류/.test(x.result);
+  const row = (l, v) => `<tr><th>${l}</th><td>${v}</td></tr>`;
+  const p = document.createElement('div'); p.id = 'impPop';
+  p.innerHTML = `<div class="pbox"><div class="mhead"><h2>${err?'⚠️':'✅'} 처리 기록 자세히</h2><button class="x" onclick="impPopClose()">✕</button></div>
+    <div class="mbody"><table class="pinfo">
+      ${row('처리 일시', esc(x.at))}${row('파일', `<b>${esc(x.file)}</b>`)}${row('종류', esc(x.kind||'-'))}
+      ${row('추가', won(x.added) + '건')}${row('중복 (건너뜀)', won(x.dup) + '건')}
+      ${row('결과', `<span style="color:${err?'#c62828':'inherit'};font-weight:700">${esc(x.result)}</span>`)}
+    </table>${/결제내역조회/.test(x.file) ? '<p class="hint" style="margin-top:12px">💡 국민카드 <b>결제내역조회</b>는 카드값을 갚은 기록이에요. 통장 카드대금 출금과 같은 내용이라 넣으면 두 번 계산돼서 일부러 읽지 않아요. 이 파일은 폴더에서 빼도 돼요.</p>' : ''}</div>
+    <div class="mfoot"><button class="btn big" onclick="impPopClose()">닫기</button></div></div>`;
+  p.onclick = e => { if(e.target === p) impPopClose(); };
+  impPopClose(); document.body.appendChild(p);
+}
+function impPopClose(){ const p = document.getElementById('impPop'); if(p) p.remove(); }
+document.addEventListener('keydown', e => { if(e.key==='Escape' && document.getElementById('impPop')){ e.stopImmediatePropagation(); impPopClose(); } }, true);
 async function impRun(){
   const b = $('#impBtn'), m = $('#impMsg'); b.disabled = true; m.textContent = '가져오는 중… (파일이 많으면 1~2분 걸려요)';
   try{
