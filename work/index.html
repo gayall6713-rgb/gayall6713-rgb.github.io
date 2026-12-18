@@ -199,6 +199,43 @@ tbody tr:has(.t-red) td a,tbody tr:has(.t-red) td .link{color:#c62828}
 .hstrack::-webkit-scrollbar{height:12px}.hstrack::-webkit-scrollbar-thumb{background:#3d5a80;border-radius:6px}.hstrack::-webkit-scrollbar-track{background:#dbe4f0;border-radius:6px}
 .hsinfo{font-size:12px;color:#5a6b85;white-space:nowrap}
 tr.lgh td{background:#dce6f2 !important;border-top:2px solid #1e3a6e}tr.lgs td{background:#f3f6fb !important;font-weight:800}
+/* ===== 입체 버튼 (2026-12-18) ===== */
+.btn{background:linear-gradient(#ffffff,#e9eef5);border:1px solid #aab6c6;box-shadow:0 2px 0 #a3afc0,0 3px 6px rgba(20,40,80,.14),inset 0 1px 0 #fff;font-weight:600;transition:transform .06s,box-shadow .06s,background .12s}
+.btn:hover{background:linear-gradient(#ffffff,#dde5f0);border-color:#8d9bb0}
+.btn:active{transform:translateY(2px);box-shadow:0 0 0 #a3afc0,0 1px 2px rgba(20,40,80,.2),inset 0 1px 2px rgba(0,0,0,.08)}
+.btn.pri{background:linear-gradient(#34599a,#1e3a6e);border-color:#15305c;color:#fff;box-shadow:0 2px 0 #0d1f3f,0 3px 7px rgba(20,40,80,.3),inset 0 1px 0 rgba(255,255,255,.25);text-shadow:0 1px 0 rgba(0,0,0,.3)}
+.btn.pri:hover{background:linear-gradient(#3f68ad,#24457f)}
+.btn.pri:active{box-shadow:0 0 0 #0d1f3f,0 1px 2px rgba(0,0,0,.3),inset 0 2px 3px rgba(0,0,0,.25)}
+.btn.red{background:linear-gradient(#fff,#fbe5e5);border-color:#e0a3a3;box-shadow:0 2px 0 #d48f8f,0 3px 6px rgba(140,30,30,.14),inset 0 1px 0 #fff}
+.btn.red:hover{background:linear-gradient(#fff,#f8d6d6)}
+.btn.green,.btn.xl{background:linear-gradient(#43a047,#2e7d32);border-color:#1f6a24;color:#fff;box-shadow:0 2px 0 #175a1b,0 3px 7px rgba(20,80,30,.3),inset 0 1px 0 rgba(255,255,255,.25);text-shadow:0 1px 0 rgba(0,0,0,.25)}
+.btn.green:hover,.btn.xl:hover{background:linear-gradient(#4caf50,#33873a)}
+.btn.sm{box-shadow:0 1px 0 #a3afc0,0 2px 4px rgba(20,40,80,.12),inset 0 1px 0 #fff}
+.btn.sm.pri{box-shadow:0 1px 0 #0d1f3f,0 2px 4px rgba(20,40,80,.25)}
+.btn.sm.red{box-shadow:0 1px 0 #d48f8f,0 2px 4px rgba(140,30,30,.12)}
+.btn.sm.green{box-shadow:0 1px 0 #175a1b,0 2px 4px rgba(20,80,30,.25)}
+.btn:disabled{opacity:.55;cursor:default;transform:none}
+/* 메뉴 탭 */
+.tabs{gap:6px;padding:0 2px;border-bottom:3px solid var(--sheet-band)}
+.tabs button{margin-bottom:0;border:1px solid #b6c1d1;border-bottom:0;border-radius:8px 8px 0 0;background:linear-gradient(#ffffff,#e4eaf3);color:#33415a;font-weight:600;box-shadow:inset 0 1px 0 #fff,0 -1px 3px rgba(20,40,80,.08);transition:background .12s}
+.tabs button:hover{background:linear-gradient(#ffffff,#d3ddec);color:var(--sheet-band)}
+.tabs button.on{background:linear-gradient(#34599a,#1e3a6e);color:#fff;border-color:#1e3a6e;font-weight:800;text-shadow:0 1px 0 rgba(0,0,0,.3);box-shadow:0 -2px 6px rgba(20,40,80,.25)}
+/* 맨 위 메뉴 */
+nav button{background:linear-gradient(rgba(255,255,255,.14),rgba(255,255,255,.04));border:1px solid rgba(255,255,255,.22);color:#e3ebf8;box-shadow:0 2px 0 rgba(0,0,0,.4),inset 0 1px 0 rgba(255,255,255,.15);transition:transform .06s,box-shadow .06s}
+nav button:hover{background:linear-gradient(rgba(255,255,255,.26),rgba(255,255,255,.1));color:#fff}
+nav button:active{transform:translateY(2px);box-shadow:0 0 0 rgba(0,0,0,.4)}
+nav button.on{background:linear-gradient(#ffffff,#dfe7f3);color:var(--navy);border-color:#fff;font-weight:800;box-shadow:0 2px 0 #8aa0c2,0 3px 8px rgba(0,0,0,.35)}
+.hdr-right button{background:linear-gradient(#3a5b96,#25427a);border:1px solid rgba(255,255,255,.2);box-shadow:0 2px 0 rgba(0,0,0,.4),inset 0 1px 0 rgba(255,255,255,.18)}
+.hdr-right button:active{transform:translateY(2px);box-shadow:none}
+/* 큰 버튼·칩 */
+.bigbtn{background:linear-gradient(#ffffff,#eef2f8);border:1px solid #b6c1d1;box-shadow:0 4px 0 #b3bfd0,0 6px 12px rgba(20,40,80,.14),inset 0 1px 0 #fff}
+.bigbtn:hover{box-shadow:0 6px 0 #9fb0c8,0 9px 16px rgba(20,40,80,.18)}
+.bigbtn:active{transform:translateY(3px);box-shadow:0 1px 0 #b3bfd0,0 2px 4px rgba(20,40,80,.15)}
+.gs-chip{background:linear-gradient(#fff,#e9eef5);border-color:#aab6c6;box-shadow:0 2px 0 #a3afc0,inset 0 1px 0 #fff}
+.gs-chip.on{background:linear-gradient(#34599a,#1e3a6e);box-shadow:0 2px 0 #0d1f3f}
+.gs-chip:active{transform:translateY(2px);box-shadow:none}
+.hsbar button{box-shadow:0 2px 0 #3d5a80}
+.hsbar button:active{transform:translateY(2px);box-shadow:none}
 </style>
 </head>
 <body>
