@@ -109,6 +109,9 @@ table.implog .fit.cut{text-overflow:ellipsis}
 table.implog tr.st-err .res{color:#c62828;font-weight:700}
 table.implog tr.st-err{background:#fff5f5}
 table.implog tr.st-skip .res{color:#6b7484}
+input.dt,.form input.dt,.bar input.dt,.qrow input.dt,input.dt:focus{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='18' height='18' viewBox='0 0 24 24' fill='none' stroke='%23334' stroke-width='2'%3E%3Crect x='3' y='5' width='18' height='16' rx='2'/%3E%3Cpath d='M3 10h18M8 3v4M16 3v4'/%3E%3C/svg%3E") !important;background-repeat:no-repeat !important;background-position:right 10px center !important;padding-right:36px;font-variant-numeric:tabular-nums}
+input.dt.bad{outline:2px solid #e53935}
+#dtPick{position:fixed;opacity:0;pointer-events:none;width:1px;height:1px;border:0;padding:0}
 #impPop{position:fixed;inset:0;background:rgba(15,25,45,.45);z-index:60;display:flex;align-items:center;justify-content:center;padding:12px}
 #impPop .pbox{background:#fff;border-radius:16px;width:560px;max-width:100%;box-shadow:0 20px 60px rgba(0,0,0,.3)}
 table.pinfo th{width:120px;background:#f6f8fb !important;color:#3a4456 !important;vertical-align:top;padding:10px 12px}
@@ -381,6 +384,59 @@ async function impOpen(){
     ${impLogTbl(r.log)}`;
   impFit();
 }
+/* ===== 날짜 칸: 20261217 처럼 숫자만 이어 써도 2026-12-17 로 나뉨 + 오른쪽 달력 아이콘 ===== */
+function dtFmt(d, mon){ d = d.slice(0, mon?6:8); return d.length<=4 ? d : d.length<=6 ? d.slice(0,4)+'-'+d.slice(4) : d.slice(0,4)+'-'+d.slice(4,6)+'-'+d.slice(6); }
+function dtNorm(v, mon){
+  v = String(v||'').trim(); if(!v) return '';
+  if(/^[\d-]+$/.test(v) && dtFmt(v.replace(/-/g,''), mon) === v) v = v.replace(/-/g,'');  // 자동으로 넣은 '-'는 빼고 숫자로 판단
+  let p = v.split(/[^0-9]+/).filter(Boolean), y, m, d;
+  if(p.length===1){ const n = p[0];
+    if(mon){ if(n.length===6){ y=n.slice(0,4); m=n.slice(4); } else if(n.length===4){ y='20'+n.slice(0,2); m=n.slice(2); } else return null; }
+    else if(n.length===8){ y=n.slice(0,4); m=n.slice(4,6); d=n.slice(6); }
+    else if(n.length===6){ y='20'+n.slice(0,2); m=n.slice(2,4); d=n.slice(4); }
+    else if(n.length===4){ y=today().slice(0,4); m=n.slice(0,2); d=n.slice(2); }
+    else return null;
+  } else { if(p[0].length<=2 && p.length===(mon?2:3)) p[0] = '20'+p[0].padStart(2,'0'); [y,m,d] = p; if(mon) d = undefined; else if(!d) { d = m; m = y; y = today().slice(0,4); } }
+  if(!/^\d{4}$/.test(y)) return null;
+  m = String(m).padStart(2,'0'); if(+m<1 || +m>12) return null;
+  if(mon) return y+'-'+m;
+  d = String(d).padStart(2,'0'); const last = new Date(+y, +m, 0).getDate(); if(+d<1 || +d>last) return null;
+  return y+'-'+m+'-'+d;
+}
+function dtMake(el){
+  const mon = el.type==='month'; el.dataset.dt = mon ? 'month' : 'date';
+  el.type = 'text'; el.classList.add('dt'); el.setAttribute('inputmode','numeric'); el.setAttribute('autocomplete','off');
+  el.maxLength = mon ? 7 : 10; if(!el.placeholder) el.placeholder = mon ? '2026-12' : '20261217';
+  if(!el.title) el.title = mon ? '숫자만 이어 쓰세요 (예: 202612)' : '숫자만 이어 쓰세요 (예: 20261217) · 오른쪽 달력을 눌러도 돼요';
+}
+function dtAll(root){ (root||document).querySelectorAll('input[type=date],input[type=month]').forEach(dtMake); }
+new MutationObserver(ms => { for(const m of ms) for(const n of m.addedNodes) if(n.nodeType===1){ if(n.matches && n.matches('input[type=date],input[type=month]')) dtMake(n); else if(n.querySelector) dtAll(n); } })
+  .observe(document.documentElement, {childList:true, subtree:true});
+document.addEventListener('DOMContentLoaded', () => dtAll());
+document.addEventListener('focusin', e => { const el = e.target; if(el.dataset && el.dataset.dt) el.dataset.old = el.value; });
+document.addEventListener('input', e => {
+  const el = e.target; if(!el.dataset || !el.dataset.dt) return;
+  const v = el.value, mon = el.dataset.dt==='month', dg = v.replace(/-/g,'');
+  if(/\D/.test(dg)) return;                                  // 점·슬래시로 쓰면 그대로 두고 칸을 떠날 때 정리
+  let k = 0; for(const c of v){ if(c==='-'){ if(k!==4 && k!==6) return; } else k++; }  // '-'를 다른 자리에 직접 쓰는 중이면 건드리지 않음
+  const atEnd = el.selectionStart === v.length, f = dtFmt(dg, mon);
+  if(f !== v && atEnd){ el.value = f; } el.classList.remove('bad');
+}, true);
+document.addEventListener('change', e => {
+  const el = e.target; if(!el.dataset || !el.dataset.dt) return;
+  const n = dtNorm(el.value, el.dataset.dt==='month');
+  if(n === null){ e.stopImmediatePropagation(); el.classList.add('bad'); toast('날짜를 다시 확인해 주세요 (예: 20261217)'); el.value = el.dataset.old || ''; return; }
+  el.value = n; el.dataset.old = n; el.classList.remove('bad');
+}, true);
+document.addEventListener('keydown', e => { const el = e.target; if(e.key==='Enter' && el.dataset && el.dataset.dt){ const n = dtNorm(el.value, el.dataset.dt==='month'); if(n) el.value = n; } }, true);
+document.addEventListener('click', e => {   // 오른쪽 달력 아이콘을 누르면 달력이 뜸
+  const el = e.target; if(!el.dataset || !el.dataset.dt || e.offsetX < el.clientWidth - 38) return;
+  let pk = document.getElementById('dtPick'); if(!pk){ pk = document.createElement('input'); pk.id = 'dtPick'; pk.tabIndex = -1; document.body.appendChild(pk); }
+  pk.type = el.dataset.dt; const r = el.getBoundingClientRect(); pk.style.left = r.left+'px'; pk.style.top = r.bottom+'px';
+  pk.value = dtNorm(el.value, el.dataset.dt==='month') || '';
+  pk.onchange = () => { if(!pk.value) return; el.value = pk.value; el.dataset.old = ''; el.dispatchEvent(new Event('input',{bubbles:true})); el.dispatchEvent(new Event('change',{bubbles:true})); };
+  try{ pk.showPicker(); }catch(err){ pk.focus(); }
+});
 /* 처리 기록 표: 칸·줄 크기 고정, 글씨는 칸에 맞게 자동 축소, 줄을 누르면 자세히 */
 let impLog = [];
 function impLogTbl(log){
