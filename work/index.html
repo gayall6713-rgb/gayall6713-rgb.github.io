@@ -2182,7 +2182,8 @@ function wkFromGross(g){
 function wkFromNet(n){
   n = Math.max(0, Math.round(N(n)));
   const g0 = Math.round(n/0.967); let best = null;
-  for(let g = g0-40; g <= g0+40; g++){ const r = wkFromGross(g); if(r.net===n){ best = r; break; } }
+  const z = x => { let k = 0; while(x && x % 10 === 0 && k < 9){ x /= 10; k++; } return k; };   // 같은 실지급이 나오는 세전 금액이 여럿이면 끝자리가 가장 깔끔한 금액(예: 3,400,000)
+  for(let g = g0-40; g <= g0+40; g++){ const r = wkFromGross(g); if(r.net===n && (!best || z(g) > z(best.gross))) best = r; }
   if(!best){ const r = wkFromGross(n); if(r.tax===0) best = r; }
   if(!best){ best = wkFromGross(g0); best.off = n - best.net; }   // 딱 맞는 세전 금액이 없으면 차이를 표시
   return best;
