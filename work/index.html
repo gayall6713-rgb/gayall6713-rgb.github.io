@@ -845,7 +845,7 @@ function setF(k, el){
 document.querySelectorAll('#nav button').forEach(b => b.onclick = () => go(b.dataset.v));
 function render(){
   SX = null;
-  try{ const fx = fixCashCancels() + keepBankNames() + cleanAutoClients() + linkClientNames(); if(autoMatchPay() + fx) save(); }catch(e){ console.warn(e); }
+  try{ const fx = fixCashCancels() + keepBankNames() + cleanAutoClients() + linkClientNames() + cardFeeSync(); if(autoMatchPay() + fx) save(); }catch(e){ console.warn(e); }
   clientTypeFixOnce();
   document.querySelectorAll('#nav button').forEach(b => b.classList.toggle('on', b.dataset.v===view));
   if(view==='cards' && document.getElementById('csFrame')) return;   // 카드매출 화면은 그대로 둠
@@ -2990,6 +2990,73 @@ async function clientTypeFixOnce(){
   cleanAutoClients(); linkClientNames(); autoMatchPay();
   db.company.ptypeFix = '2026-12-18';
   save(); render(); toast('거래처를 사업자·개인으로 정리했어요 (정리 전 자료는 BACK UP 폴더에 백업)');
+}
+/* ===== 카드매출 입금 ↔ 통장 자동 연결 + 카드 수수료 자동 입력 (2026-12-18) =====
+   카드사는 수수료를 빼고 보내 줌 (예: 승인 440,000 → 통장 429,880, 수수료 10,120)
+   ① 통장의 카드사 입금(KB123312331·가맹입금 등)을 카드매출 건과 짝지음 — 입금일·입금액이 같으면 바로, 아직 입금 처리 안 된 건은 승인 금액의 95~100%가 승인일 뒤 10일 안에 들어오면 (2~3건 묶음 입금도)
+   ② 짝지어지면 카드매출에 입금일·입금액을 채우고, '카드매출 정산' 장부에 수수료 전표 2줄을 자동으로 만듦
+      입금 (계정은 통장 입금과 같게) + 출금 '지급수수료' — 둘이 같은 금액이라 잔액은 항상 0, 통장 잔액은 그대로
+      → 매출(공사대금)은 승인 금액 전체, 수수료는 비용으로 잡힘. 카드매출을 고치거나 지우면 수수료 전표도 따라 바뀜 */
+const CARD_DEP = /^KB\d{6,}|가맹|카드.{0,4}(입금|정산|대금입금)|^(BC|비씨|신한|삼성|현대|롯데|하나|NH|농협|우리|국민|KB)\s*카드/i;
+const CS_WALLET = '카드매출 정산';
+const csFee = s => (s.fee!=='' && s.fee!=null) ? N(s.fee) : (s.paidDate && s.paidAmt!=='' && s.paidAmt!=null ? N(s.amount) - N(s.paidAmt) : 0);
+function cardFeeSync(){
+  if(syncState!=='ok' && syncState!=='dirty') return 0;
+  const S = (db.cardSales||[]).filter(s => s.status!=='취소' && N(s.amount)>0);
+  if(!S.length) return 0;
+  let n = 0, salesChanged = false;
+  const dd = (a,b) => (new Date(b) - new Date(a)) / 864e5;
+  const deps = db.vouchers.filter(v => v.type==='입금' && !isCardV(v) && v.wallet!==CS_WALLET && v.src!=='카드수수료' && CARD_DEP.test(String(v.bankName||v.cname||'').trim() + ' ' + (/가맹/.test(v.desc||'') ? '가맹' : '')));
+  const linked = new Map();   // voucher id → [sale]
+  deps.forEach(v => { if(v.cardSale) linked.set(v.id, String(v.cardSale).split(',').map(id => S.find(s => s.id===id)).filter(Boolean)); });
+  const usedS = new Set([...linked.values()].flat().map(s => s.id));
+  deps.filter(v => !v.cardSale && !v.noCardLink).forEach(v => {
+    const amt = N(v.amount); if(amt < 1000) return;
+    // 이미 입금 처리된 카드매출: 입금일·입금액(또는 같은 날 묶음 합)이 같으면
+    let g = S.filter(s => !usedS.has(s.id) && s.paidDate===v.date && N(s.paidAmt)===amt);
+    if(g.length!==1){ const same = S.filter(s => !usedS.has(s.id) && s.paidDate===v.date); g = same.length>1 && sumBy(same,'paidAmt')===amt ? same : []; }
+    if(!g.length){   // 아직 입금 처리 안 된 카드매출
+      const open = S.filter(s => !usedS.has(s.id) && !s.paidDate && dd(s.date, v.date) >= 0 && dd(s.date, v.date) <= 10);
+      const ok = t => amt <= t && amt >= t*0.95;
+      let c = open.filter(s => ok(N(s.amount)));
+      if(c.length===1) g = c;
+      else if(!c.length){ const hits = [];
+        for(let a=0;a<open.length;a++) for(let b=a+1;b<open.length;b++){ const t2 = N(open[a].amount)+N(open[b].amount); if(ok(t2)) hits.push([open[a],open[b]]);
+          for(let x=b+1;x<open.length;x++) if(ok(t2+N(open[x].amount))) hits.push([open[a],open[b],open[x]]); }
+        if(hits.length===1) g = hits[0]; }
+      if(g.length){ const tot = sumBy(g,'amount'); let left = amt;
+        g.forEach((s,i) => { const p = i===g.length-1 ? left : Math.round(amt * N(s.amount) / tot); left -= p; s.paidDate = v.date; s.paidAmt = p; s.fee = ''; });
+        salesChanged = true; }
+    }
+    if(!g.length) return;
+    g.forEach(s => usedS.add(s.id)); v.cardSale = g.map(s => s.id).join(','); linked.set(v.id, g);
+    if(!/카드매출 연결/.test(v.memo||'')) v.memo = [v.memo, '카드매출 연결: ' + g.map(s => (s.client||s.card||'') + ' ' + won(s.amount)).join(', ')].filter(Boolean).join(' / ');
+    n++;
+  });
+  // 수수료 전표 맞추기
+  const feeV = db.vouchers.filter(x => x.src==='카드수수료');
+  const keep = new Set();
+  linked.forEach((g, vid) => {
+    const v = find('vouchers', vid); if(!v) return;
+    const fee = sumBy(g, csFee); if(fee <= 0) return;
+    if(!db.wallets.some(w => w.name===CS_WALLET)){ db.wallets.push({name:CS_WALLET, kind:'현금', open:0, memo:'카드 수수료 자동 처리용 (입금·출금이 같은 금액이라 잔액은 항상 0)'}); n++; }
+    const who = g.map(s => (s.client||'') + ' ' + won(s.amount)).join(', '), card = g[0].card || '카드사';
+    const want = [
+      {type:'입금', account: v.account||'공사대금', amount: fee, desc:`카드 수수료 차감분 — 매출 ${won(sumBy(g,'amount'))} = 통장 입금 ${won(v.amount)} + 수수료 ${won(fee)}`},
+      {type:'출금', account:'지급수수료', amount: fee, desc:`${card} 카드 수수료 (${who})`}];
+    want.forEach(w => {
+      let x = feeV.find(f => f.feeOf===vid && f.type===w.type);
+      if(!x){ x = {id:uid(), ts:Date.now(), wallet:CS_WALLET, method:'카드', src:'카드수수료', auto:1, feeOf:vid}; db.vouchers.push(x); n++; }
+      const upd = {date:v.date, type:w.type, account:w.account, amount:w.amount, desc:w.desc, client:v.client||'', cname:v.client ? '' : (g[0].client||''), site:v.site||'', memo:'카드매출 자동 (통장 '+v.date+' '+won(v.amount)+')'};
+      if(x.type==='출금' && x.account && x.account!=='지급수수료') upd.account = x.account;   // 계정을 손으로 바꿨으면 그대로
+      if(Object.keys(upd).some(k => String(x[k]??'')!==String(upd[k]??''))){ Object.assign(x, upd); n++; }
+      keep.add(x.id); });
+  });
+  const before = db.vouchers.length;
+  db.vouchers = db.vouchers.filter(x => x.src!=='카드수수료' || keep.has(x.id));
+  n += before - db.vouchers.length;
+  if(salesChanged){ n++; setTimeout(() => { try{ csReload(); }catch(e){} }, 0); }
+  return n;
 }
 /* 👤 개인 고객 목록 */
 const PL = {sort:'last', dir:-1};
