@@ -184,7 +184,9 @@ tbody tr:has(.t-red) td a,tbody tr:has(.t-red) td .link{color:#c62828}
 .scanbox.drag{background:#e3edf9;border-color:#1e3a6e}.scanbox #scanMsg{color:#555;font-size:13px}
 .form input.ocr,.form select.ocr{background:#fff3b0 !important;border-color:#e0b400 !important}
 .cltab{font-size:13px;width:100%}.cltab td{white-space:nowrap;padding:4px 8px}.cltab td.nm{font-weight:800}.cltab td.c{text-align:center}
-.cltab td.wrapc{max-width:190px;overflow:hidden;text-overflow:ellipsis}.cltab td.mm{max-width:110px}.cltab td.em{max-width:170px;overflow:hidden;text-overflow:ellipsis}.cltab td.nm{max-width:210px;overflow:hidden;text-overflow:ellipsis}.cltab .btn.sm{padding:3px 7px}.cltab tr.ar td{background:#fdecee}
+.cltab td.wrapc{max-width:190px;overflow:hidden;text-overflow:ellipsis}.cltab td.mm{max-width:220px}.cltab td.em{max-width:170px;overflow:hidden;text-overflow:ellipsis}.cltab td.nm{max-width:210px;overflow:hidden;text-overflow:ellipsis}.cltab .btn.sm{padding:3px 7px}.cltab tr.ar td{background:#fdecee}
+.cltab input.ie{width:100%;min-width:70px;font-size:13px!important;padding:2px 5px!important;height:auto!important;border:1px solid transparent!important;border-radius:3px;background:transparent!important;color:inherit;font-weight:inherit;text-overflow:ellipsis}
+.cltab input.ie:hover{border-color:#e6d58a!important;background:#fffbe6!important}.cltab input.ie:focus{outline:none;border-color:#f59e0b!important;background:var(--sheet-yellow,#fff59d)!important}.cltab input.ie.okv{background:#dcfce7!important}
 .cltab th{padding:0;white-space:nowrap}.cltab .hcell{display:flex;align-items:center;justify-content:space-between;gap:4px;padding:7px 6px 7px 10px}
 .cltab .hl{cursor:pointer;flex:1;text-align:center}.cltab .hf{position:relative;display:inline-block;width:18px;height:18px;line-height:18px;text-align:center;border:1px solid rgba(255,255,255,.55);border-radius:3px;font-size:11px}
 .cltab .hf select{position:absolute;inset:0;opacity:0;cursor:pointer;width:100%}.cltab th.fon .hf{background:#ffd54f;color:#1e3a6e;border-color:#ffd54f}
@@ -845,7 +847,7 @@ function setF(k, el){
 document.querySelectorAll('#nav button').forEach(b => b.onclick = () => go(b.dataset.v));
 function render(){
   SX = null;
-  try{ const fx = fixCashCancels() + keepBankNames() + cleanAutoClients() + linkClientNames() + cardFeeSync(); if(autoMatchPay() + fx) save(); }catch(e){ console.warn(e); }
+  try{ const fx = fixCashCancels() + keepBankNames() + cleanAutoClients() + fixMaskedTels() + linkClientNames() + cardFeeSync(); if(autoMatchPay() + fx) save(); }catch(e){ console.warn(e); }
   clientTypeFixOnce();
   document.querySelectorAll('#nav button').forEach(b => b.classList.toggle('on', b.dataset.v===view));
   if(view==='cards' && document.getElementById('csFrame')) return;   // 카드매출 화면은 그대로 둠
@@ -1097,15 +1099,15 @@ function vClientList(){
   const head = CL_COLS.map(col => `<th class="${col.n?'r':''}${CL.f[col.k]!==undefined?' fon':''}"><div class="hcell"><span class="hl" onclick="clSort('${col.k}')" title="눌러서 정렬">${col.l}${CL.sort===col.k?(CL.dir>0?' ▲':' ▼'):''}</span>
     <span class="hf" title="필터">${CL.f[col.k]!==undefined?'⏷':'▾'}<select onchange="clFilt('${col.k}',this)"><option value="">(모두)</option>${opts(col).map(v => `<option${CL.f[col.k]===String(v)?' selected':''}>${esc(v)}</option>`).join('')}</select></span></div></th>`).join('') + '<th>관리</th>';
   const body = rows.map(r => `<tr class="${r.ar>0?'ar':''}">
-    <td class="nm" title="${esc(r.name)}"><a class="link" onclick="clientDetail('${r.c.id}')">${esc(r.name)}</a></td><td class="c">${esc(r.kind)}</td><td class="c">${r.pt==='개인'?'👤 개인':r.pt==='사업자'?'🏢 사업자':'<span style="color:#b45309">⚠️ 확인</span>'}</td><td>${esc(r.bizno)}</td><td>${esc(r.ceo)}</td>
-    <td class="wrapc" title="${esc(r.item)}">${esc(r.item)}</td><td class="c">${esc(r.since)}</td><td class="r">${r.ar>0?`<span class="neg">${won(r.ar)}</span>`:r.ar<0?wonp(r.ar):'-'}</td><td class="r">${r.ap>0?`<b style="color:#b45309">${won(r.ap)}</b>`:r.ap<0?wonp(r.ap):'-'}</td><td>${esc(r.tel)}</td><td>${esc(r.manager)}</td><td class="em" title="${esc(r.email)}">${esc(r.email)}</td>
-    <td class="wrapc" title="${esc(r.addr)}">${esc(r.addr)}</td><td class="wrapc mm" title="${esc(r.memo)}">${r.c.chk?`<b style="color:#b45309">⚠️ ${esc(r.c.chk)}</b> `:''}${esc(r.memo)}</td>
+    <td class="nm" title="${esc(r.name)}"><a class="link" onclick="clientDetail('${r.c.id}')">${esc(r.name)}</a></td><td class="c">${esc(r.kind)}</td><td class="c">${r.pt==='개인'?'👤 개인':r.pt==='사업자'?'🏢 사업자':'<span style="color:#b45309">⚠️ 확인</span>'}</td><td>${ie(r.c,'bizno')}</td><td>${ie(r.c,'ceo')}</td>
+    <td class="wrapc">${ie(r.c,'item')}</td><td class="c">${esc(r.since)}</td><td class="r">${r.ar>0?`<span class="neg">${won(r.ar)}</span>`:r.ar<0?wonp(r.ar):'-'}</td><td class="r">${r.ap>0?`<b style="color:#b45309">${won(r.ap)}</b>`:r.ap<0?wonp(r.ap):'-'}</td><td>${ie(r.c,'tel','010-0000-0000')}</td><td>${ie(r.c,'manager')}</td><td class="em">${ie(r.c,'email')}</td>
+    <td class="wrapc">${ie(r.c,'addr')}</td><td class="wrapc mm">${r.c.chk?`<b style="color:#b45309">⚠️ ${esc(r.c.chk)}</b> `:''}${ie(r.c,'memo')}</td>
     <td class="acts"><button class="btn sm pri" onclick="lookClient('${r.c.id}')">조회</button><button class="btn sm" onclick="edit('clients','${r.c.id}')">수정</button><button class="btn sm red" onclick="delClient('${r.c.id}')">삭제</button></td></tr>`).join('');
   const nf = Object.keys(CL.f).length;
   return clTabs() + (CL.t==='확인 필요' ? '<p class="hint" style="color:#b45309">⚠️ 사업자인지 개인인지 애매하거나 확인할 내용이 있는 곳이에요. [수정]에서 \'사업자 / 개인\'을 고르고, 다 확인했으면 \'확인 필요 메모\'를 지우면 이 목록에서 빠져요.</p>' : '') + `
   <div class="bar">${searchBox('거래처명, 사업자번호, 대표자, 품목, 이메일, 주소, 메모, 다른 이름')}
     ${nf?`<button class="btn" onclick="CL.f={};render()">필터 지우기 (${nf})</button>`:''}
-    <span class="hint" style="margin:0">머리글 ▾ 로 필터, 머리글 글자를 누르면 정렬돼요.</span>
+    <span class="hint" style="margin:0">머리글 ▾ 로 필터, 머리글 글자를 누르면 정렬돼요. 칸을 누르면 바로 고칠 수 있어요.</span>
     <span class="grow"></span><button class="btn big" onclick="document.getElementById('htxFile').click()" title="홈택스 거래처 목록 또는 매입·매출 전자세금계산서 목록 엑셀 (여러 개 가능)">🏛️ 홈택스 파일로 거래처 정보 채우기</button>
     <input type="file" id="htxFile" accept=".xls,.xlsx,.csv" multiple style="display:none" onchange="htxFill(this)">
     <button class="btn pri big" onclick="edit('clients')">➕ 새 거래처</button></div>
@@ -1616,17 +1618,19 @@ function crpResolve(rows, commit){
     const ph = String(o.phone).replace(/\D/g,''), nk = coKey(o.name);
     if(ph.length >= 10 && made[ph]) return made[ph];
     let c = null, why = '';
-    if(ph.length >= 10){ const hit = db.clients.filter(x => [x.tel, x.tel2].some(t => String(t||'').replace(/\D/g,'')===ph)); if(hit.length===1){ c = hit[0]; why = '전화번호 같음'; } }
+    if(ph.length >= 10){ let hit = db.clients.filter(x => [x.tel, x.tel2].some(t => !isMaskTel(t) && telD(t)===ph));
+      if(!hit.length) hit = db.clients.filter(x => [x.tel, x.tel2].some(t => isMaskTel(t) && telFit(t, ph)) && (nk.length < 2 || coKey(x.name)===nk || aliasList(x).some(a => coKey(a)===nk)));
+      if(hit.length===1){ c = hit[0]; why = '전화번호 같음'; } }
     let sameName = [];
     if(!c && nk.length >= 2){
       sameName = db.clients.filter(x => coKey(x.name)===nk || aliasList(x).some(a => coKey(a)===nk));
-      const pick = sameName.filter(x => { const t = String(x.tel||'').replace(/\D/g,''); return !t || !ph || t===ph; });
+      const pick = sameName.filter(x => !telD(x.tel) || !ph || telFit(x.tel, ph));
       if(pick.length===1){ c = pick[0]; why = '이름 같음'; }
     }
     if(!c && nk.length < 2) return null;   // 이름 없음 → 거래처 없이 넣음
     let r;
     if(c){
-      if(commit){ if(!c.tel && ph.length >= 10) c.tel = o.phone; if(!c.addr && o.addr) c.addr = o.addr; }
+      if(commit){ if((!c.tel || isMaskTel(c.tel)) && ph.length >= 10) c.tel = o.phone; if(!c.addr && o.addr) c.addr = o.addr; }
       r = {c, why, isNew:false};
     } else {
       const nc = {id:uid(), ts:Date.now(), name:o.name, kind:'매출처(발주처)', ptype: CO_MARK.test(o.name) ? '사업자' : '개인', tel: ph.length >= 10 ? o.phone : '', addr:o.addr, since:o.date,
@@ -1704,7 +1708,7 @@ function crpRender(){
 }
 function crpSave(){
   const R = CRP.rows.filter(r => r.on);
-  if(!R.length){ toast('넣을 줄이 없어요'); return; }
+  if(!R.length && !CRP.rows.some(r => r.dup && telD(r.phone).length >= 10)){ toast('넣을 줄이 없어요'); return; }
   const bad = R.filter(crpBad);
   if(bad.length){ alert(`금액(공급가액 + 부가세 = 합계)이나 날짜가 안 맞는 줄이 ${bad.length}건 있어요.\n빨간 줄을 고치거나 '넣기'를 빼 주세요.`); return; }
   const seen = new Set(db.invoices.map(i => String(i.approval||'').trim()).filter(Boolean));
@@ -1718,11 +1722,20 @@ function crpSave(){
       o.ocr ? '홈택스 캡쳐로 입력' : '홈택스 발급내역 붙여넣기', !o.name ? '이름 확인 필요' : ''].filter(Boolean);
     db.invoices.push({id:uid(), ts:Date.now(), kind:'매출', doc:'현금영수증', date:o.date, client: z ? z.c.id : '', cname: z ? z.c.name : (o.name || '(개인 — 이름 입력)'),
       place: o.site || o.addr, desc: o.desc, supply: s*o.supply, vat: s*o.vat, total: s*o.total,
-      idno: ph.length >= 10 ? ph.slice(0,3)+'****'+ph.slice(-4) : o.phone, approval: o.key, nts:true, memo: notes.join(' / ')});
+      idno: o.phone, approval: o.key, nts:true, memo: notes.join(' / ')});
     n++;
   });
+  // 이미 있는 승인번호: 가려진 번호(010****1234)만 전체 번호로 바꿈
+  let fx = 0;
+  CRP.rows.filter(o => o.dup).forEach(o => {
+    const ph = telD(o.phone); if(ph.length < 10) return;
+    const inv = db.invoices.find(i => String(i.approval||'').trim()===o.key); if(!inv) return;
+    if(isMaskTel(inv.idno) && telFit(inv.idno, ph)){ inv.idno = o.phone; fx++; }
+    const c = inv.client && find('clients', inv.client);
+    if(c && (!c.tel || (isMaskTel(c.tel) && telFit(c.tel, ph)))){ c.tel = o.phone; fx++; }
+  });
   save(); closeM(); render();
-  toast(`현금영수증 ${n}건 넣었어요` + (nc ? ` · 새 거래처 ${nc}곳` : ''));
+  toast(`현금영수증 ${n}건 넣었어요` + (nc ? ` · 새 거래처 ${nc}곳` : '') + (fx ? ` · 연락처 ${fx}곳 전체 번호로 고침` : ''));
 }
 
 /* ===== 회계·장부 ===== */
@@ -3118,6 +3131,42 @@ function linkClientNames(){
   db.invoices.forEach(i => { if(i.client || !i.cname || i.noLink) return; const m = clientMatch(i.cname); if(!m || !m.c) return; i.client = m.c.id; i.link = m.why; n++; });
   return n;
 }
+/* 연락처 '010****9617'처럼 가려진 번호 → 같은 사람의 전체 번호를 찾아 바꿈 (화면을 열 때마다)
+   · 거래처 연락처가 가려져 있으면: 다른 연락처 칸 → 그 거래처 영수증의 전체 번호 → 같은 이름 거래처의 전체 번호 순서로 찾음
+     (현금영수증 붙여넣기로 같은 사람이 새로 등록됐으면 그 거래처는 원래 거래처로 합침)
+   · 현금영수증 식별번호가 가려져 있고 거래처 연락처가 맞으면 전체 번호로 */
+const telD = t => String(t||'').replace(/\D/g,'');
+const isMaskTel = t => /\*/.test(String(t||'')) && /\d/.test(String(t||''));
+function telFit(a, full){
+  const f = telD(full); if(f.length < 9) return false;
+  const m = String(a||'').replace(/[^\d*]/g,'');
+  if(!m.includes('*')) return telD(a)===f;
+  return m.length===f.length && new RegExp('^'+m.replace(/\*/g,'\\d')+'$').test(f);
+}
+const fullTel = t => !isMaskTel(t) && /^0\d{8,10}$/.test(telD(t)) ? t : '';
+function fixMaskedTels(){
+  if(syncState!=='ok' && syncState!=='dirty') return 0;
+  let n = 0;
+  db.clients.slice().forEach(c => {
+    if(!db.clients.includes(c) || !isMaskTel(c.tel)) return;
+    const fits = t => fullTel(t) && telFit(c.tel, t);
+    let got = fits(c.tel2) ? c.tel2 : '';
+    if(!got){ const v = [...new Set(db.invoices.filter(i => i.client===c.id && fits(i.idno)).map(i => crpPhone(i.idno)))]; if(v.length===1) got = v[0]; }
+    if(!got){
+      const k = coKey(c.name), tw = db.clients.filter(x => x!==c && k.length>=2 && (coKey(x.name)===k || aliasList(x).some(a => coKey(a)===k)) && (fits(x.tel) || fits(x.tel2)));
+      if(tw.length===1){ const t = tw[0]; got = fits(t.tel) ? t.tel : t.tel2;
+        if(/현금영수증 붙여넣기/.test(t.memo||'') && !t.bizno){ if(/같은 이름 거래처/.test(t.chk||'')) t.chk = ''; t.tel = ''; mergeClient(t, c); if(c.chk && /같은 이름 거래처/.test(c.chk)) c.chk = ''; } }
+    }
+    if(got){ c.tel = crpPhone(got); n++; }
+  });
+  db.invoices.forEach(i => {
+    if(!isMaskTel(i.idno)) return;
+    const c = i.client && find('clients', i.client); if(!c) return;
+    const t = [c.tel, c.tel2].find(x => fullTel(x) && telFit(i.idno, x));
+    if(t){ i.idno = crpPhone(t); n++; }
+  });
+  return n;
+}
 /* 거래처 합치기: from의 계산서·전표·현장 등을 to로 옮기고 빈 칸만 채운 뒤 from 삭제 */
 function mergeClient(from, to){
   if(!from || !to || from===to) return;
@@ -3252,6 +3301,17 @@ function cardFeeSync(){
   if(salesChanged){ n++; setTimeout(() => { try{ csReload(); }catch(e){} }, 0); }
   return n;
 }
+/* 거래처 목록에서 칸을 눌러 바로 고치기 (Enter 또는 다른 곳을 누르면 저장, Esc는 취소) */
+function ie(c, k, ph){ return `<input class="ie" value="${esc(c[k]||'')}" placeholder="${ph||''}" title="${esc(c[k]||'')}" onfocus="this._o=this.value" onkeydown="if(event.key==='Enter')this.blur();else if(event.key==='Escape'){this.value=this._o;this.blur();}" onchange="clSetF('${c.id}','${k}',this)">`; }
+function clSetF(id, k, el){
+  const c = find('clients', id); if(!c) return;
+  let v = el.value.trim();
+  if(k==='tel' || k==='tel2'){ const d = telD(v); if(/^0\d{8,10}$/.test(d)) v = /^01/.test(d) ? crpPhone(d) : d.length===9 ? d.slice(0,2)+'-'+d.slice(2,5)+'-'+d.slice(5) : d.startsWith('02') ? d.slice(0,2)+'-'+d.slice(2,d.length-4)+'-'+d.slice(-4) : d.slice(0,3)+'-'+d.slice(3,d.length-4)+'-'+d.slice(-4); }
+  if(k==='name' && !v){ el.value = c.name; toast('이름은 비울 수 없어요'); return; }
+  c[k] = v; el.value = v; el.title = v; save();
+  el.classList.add('okv'); setTimeout(() => el.classList.remove('okv'), 900);
+  toast('저장했어요');
+}
 /* 👤 개인 고객 목록 */
 const PL = {sort:'last', dir:-1};
 function plSort(k){ if(PL.sort===k) PL.dir = -PL.dir; else { PL.sort = k; PL.dir = (k==='last'||k==='sale'||k==='ar'||k==='cnt') ? -1 : 1; } render(); }
@@ -3267,14 +3327,14 @@ function vPersonList(list){
     .sort((a,b) => { const x = a[PL.sort], y = b[PL.sort]; if(typeof x==='number') return PL.dir*(x-y) || a.name.localeCompare(b.name,'ko'); if(!x && y) return 1; if(x && !y) return -1; return PL.dir*String(x).localeCompare(String(y),'ko') || a.name.localeCompare(b.name,'ko'); });
   const H = [['name','이름'],['tel','연락처'],['addr','공사 주소 (동·호수)'],['site','현장'],['cnt','건수',1],['first','첫 거래'],['last','최근 거래'],['sale','발행 금액',1],['got','입금 확인',1],['ar','미수금',1],['memo','메모']];
   const head = H.map(([k,l,n]) => `<th class="${n?'r':''}"><div class="hcell"><span class="hl" onclick="plSort('${k}')" title="눌러서 정렬">${l}${PL.sort===k?(PL.dir>0?' ▲':' ▼'):''}</span></div></th>`).join('') + '<th>관리</th>';
-  const body = rows.map(r => `<tr class="${r.ar>0?'ar':''}"><td class="nm"><a class="link" onclick="clientDetail('${r.c.id}')">${esc(r.name)}</a></td><td>${esc(r.tel)}</td>
-    <td class="wrapc" title="${esc(r.addr)}">${esc(r.addr)}</td><td class="wrapc">${esc(r.site)}</td><td class="r">${r.cnt||'-'}</td><td class="c">${esc(r.first)}</td><td class="c">${esc(r.last)}</td>
-    <td class="r">${r.sale?won(r.sale):'-'}</td><td class="r">${r.got?won(r.got):'-'}</td><td class="r">${r.ar>0?`<span class="neg">${won(r.ar)}</span>`:'-'}</td><td class="wrapc mm" title="${esc(r.memo)}">${esc(r.memo)}</td>
+  const body = rows.map(r => `<tr class="${r.ar>0?'ar':''}"><td class="nm"><a class="link" onclick="clientDetail('${r.c.id}')">${esc(r.name)}</a></td><td>${ie(r.c,'tel','010-0000-0000')}</td>
+    <td class="wrapc">${ie(r.c,'addr')}</td><td class="wrapc">${esc(r.site)}</td><td class="r">${r.cnt||'-'}</td><td class="c">${esc(r.first)}</td><td class="c">${esc(r.last)}</td>
+    <td class="r">${r.sale?won(r.sale):'-'}</td><td class="r">${r.got?won(r.got):'-'}</td><td class="r">${r.ar>0?`<span class="neg">${won(r.ar)}</span>`:'-'}</td><td class="wrapc mm">${r.c.chk?`<b style="color:#b45309">⚠️ ${esc(r.c.chk)}</b> `:''}${ie(r.c,'memo')}</td>
     <td class="acts"><button class="btn sm pri" onclick="lookClient('${r.c.id}')">조회</button><button class="btn sm" onclick="edit('clients','${r.c.id}')">수정</button></td></tr>`).join('');
   return `<div style="background:#fff;border-left:4px solid #0f766e;padding:6px 12px;margin:6px 0 10px;font-weight:700">👤 개인 고객 ${rows.length}명 &nbsp;|&nbsp; 발행 금액 ${won(sumBy(rows,'sale'))} &nbsp;|&nbsp; <span class="neg">미수금 ${won(sumBy(rows.filter(r => r.ar>0),'ar'))}</span></div>
   ${rows.length ? `<div class="tw cltw"><table class="cltab"><thead><tr>${head}</tr></thead><tbody>${body}</tbody>
     <tfoot><tr><td>합계</td><td colspan="3">${rows.length}명</td><td class="r">${sumBy(rows,'cnt')}</td><td colspan="2"></td><td class="r">${won(sumBy(rows,'sale'))}</td><td class="r">${won(sumBy(rows,'got'))}</td><td class="r">${won(sumBy(rows.filter(r => r.ar>0),'ar'))}</td><td colspan="2"></td></tr></tfoot></table></div>` : '<div class="empty">조건에 맞는 개인 고객이 없어요.</div>'}
-  <p class="hint">사업자번호가 없고 사람 이름인 거래처가 자동으로 여기에 들어와요. 다르면 [수정] → '사업자 / 개인'에서 바꾸세요. 통장에 다른 이름으로 찍히는 분은 '다른 이름' 칸에 적어 두면 입금이 자동으로 짝지어져요.</p>`;
+  <p class="hint">연락처·주소·메모 칸은 눌러서 바로 고칠 수 있어요 (Enter로 저장, Esc는 취소). 사업자번호가 없고 사람 이름인 거래처가 자동으로 여기에 들어와요. 다르면 [수정] → '사업자 / 개인'에서 바꾸세요. 통장에 다른 이름으로 찍히는 분은 '다른 이름' 칸에 적어 두면 입금이 자동으로 짝지어져요.</p>`;
 }
 function fixCashCancels(){
   let n = 0;
