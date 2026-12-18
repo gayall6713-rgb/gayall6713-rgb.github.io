@@ -250,6 +250,7 @@ nav button.on{background:linear-gradient(#ffffff,#dfe7f3);color:var(--navy);bord
     <button data-v="acct">세금계산서</button>
     <button data-v="book">전표·장부</button>
     <button data-v="payroll">급여관리</button>
+    <button data-v="expense">지출결의서</button>
     <button data-v="cards">카드매출</button>
     <button data-v="cardbuy">카드매입</button>
     <button data-v="report">보고서</button>
@@ -281,6 +282,7 @@ const KEY = 'worldnetworks_erp_v1';
 const emptyDB = () => ({clients:[],sites:[],billings:[],items:[],moves:[],orders:[],invoices:[],receipts:[],vouchers:[],statements:[],rules:[],accounts:[],wallets:[],company:{},cardRules:[],deductions:[],freight:[],cardSales:[],ceoDocs:[],issues:[],workers:[],workerPays:[]});
 const dbEmpty = () => ['clients','sites','invoices','items','vouchers'].every(k => !(db[k]||[]).length);
 let db = load();
+window.wnHostDb = () => db;   // 급여관리·지출결의서 화면(iframe)이 외주인력 지급을 읽어 갈 때 씀
 function load(){
   try{ const d = JSON.parse(localStorage.getItem(KEY)); if(d) return Object.assign(emptyDB(), d); }catch(e){}
   return emptyDB();
@@ -894,9 +896,10 @@ function render(){
   clientTypeFixOnce();
   document.querySelectorAll('#nav button').forEach(b => b.classList.toggle('on', b.dataset.v===view));
   if(view==='cards' && document.getElementById('csFrame')) return;   // 카드매출 화면은 그대로 둠
-  if(view==='payroll' && document.getElementById('payFrame')) return;   // 급여관리 화면은 그대로 둠 (작업 중 내용 유지)
+  if(view==='payroll' && document.getElementById('payFrame')) return;
+  if(view==='expense' && document.getElementById('expFrame')) return;   // 급여관리 화면은 그대로 둠 (작업 중 내용 유지)
   if(view==='acct' && sub.acct==='hometax' && document.getElementById('crFrame')) return;   // 현금영수증 일괄발급 화면은 그대로 둠 (작업 중 내용 유지)
-  $('#main').innerHTML = ({home:vHome, clients:vClients, sites:vSites, stock:vStock, acct:vAcct, book:vBook, payroll:vPayroll, cards:vCards, cardbuy:vCardBuy, report:vReport})[view]();
+  $('#main').innerHTML = ({home:vHome, clients:vClients, sites:vSites, stock:vStock, acct:vAcct, book:vBook, payroll:vPayroll, expense:vExpense, cards:vCards, cardbuy:vCardBuy, report:vReport})[view]();
   comboAll($('#main'));
 }
 
@@ -3455,9 +3458,13 @@ function vCardBuy(){
     <p class="hint">카드값 결제 = 통장에서 [카드대금] 계정으로 나간 출금. 카드사 결제일에는 보통 전달 사용분이 빠져나가요.</p></div>
   ${rCard()}`;
 }
+function vExpense(){
+  return `<h2 class="title">지출결의서 <span class="hint" style="margin:0 0 0 14px;font-weight:400">급여관리 대장의 지출결의서와 같은 자료 · 급여·4대보험 자동 + 외주인력 지급 가져오기 + 직접 항목 추가 — <a href="payroll.html#expense" target="_blank" rel="noopener">새 창으로 열기</a></span></h2>
+  <iframe id="expFrame" src="payroll.html?v=2#expense" style="width:100%;height:calc(100vh - 190px);min-height:640px;border:1px solid #c7d2e3;background:#fff"></iframe>`;
+}
 function vPayroll(){
   return `<h2 class="title">급여관리 대장 <span class="hint" style="margin:0 0 0 14px;font-weight:400">일정 · 급여대장(세무사 PDF 넣기) · 급여명세서 · 지출결의서 · 4대보험 · 직원 · 연차 · 퇴직금 — <a href="payroll.html" target="_blank" rel="noopener">새 창으로 열기</a></span></h2>
-  <iframe id="payFrame" src="payroll.html?v=1" style="width:100%;height:calc(100vh - 190px);min-height:640px;border:1px solid #c7d2e3;background:#fff"></iframe>`;
+  <iframe id="payFrame" src="payroll.html?v=2" style="width:100%;height:calc(100vh - 190px);min-height:640px;border:1px solid #c7d2e3;background:#fff"></iframe>`;
 }
 function vCards(){
   return `<h2 class="title">카드매출 관리 <span class="hint" style="margin:0 0 0 14px;font-weight:400">가맹점 카드매출 · 여신금융협회 엑셀 가져오기 · 입금 대조 · 월별·부가세</span></h2>
@@ -4205,10 +4212,10 @@ function oneTake(){ ONE.blocked = false; window.oneBlocked = false; const d = do
   beat(); setInterval(beat, 2000);
   addEventListener('beforeunload', () => { if(!ONE.blocked) try{ localStorage.removeItem('wnAlive:work'); }catch(e){} });
 })();
-addEventListener('hashchange', () => { const h = location.hash.slice(1); if(['home','clients','sites','stock','acct','book','payroll','cards','cardbuy','report'].includes(h) && h!==view) go(h); });
+addEventListener('hashchange', () => { const h = location.hash.slice(1); if(['home','clients','sites','stock','acct','book','payroll','expense','cards','cardbuy','report'].includes(h) && h!==view) go(h); });
 
 ensureDefaults();
-(() => { const h = location.hash.slice(1); if(['home','clients','sites','stock','acct','book','payroll','cards','cardbuy','report'].includes(h)) view = h; })();
+(() => { const h = location.hash.slice(1); if(['home','clients','sites','stock','acct','book','payroll','expense','cards','cardbuy','report'].includes(h)) view = h; })();
 render();
 cloudInit();
 syncUI();
