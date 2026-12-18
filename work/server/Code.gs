@@ -859,3 +859,83 @@ function app_backup_now() { bak_ensure_(); return bak_run(); }
 
 /** 편집기에서 실행: 스케줄러에서 보낸 거래처를 지금 합치기 */
 function 거래처공유_지금합치기() { Logger.log('합친 거래처: ' + erp_absorb_(erp_ss_()) + '곳'); }
+
+/* =====================================================================
+   급여관리 대장 (work/payroll.html) — 문서 하나(설정·직원·월별 급여대장 등)를 한 줄로 저장
+   탭: 업무관리 DB › '급여_문서' (A 경로 · B 고친 시각 · C~ JSON 조각). 새벽 6시 DB 백업에 함께 들어감
+   ===================================================================== */
+API_FNS.push('app_pay_load', 'app_pay_batch', 'app_pay_file', 'app_pay_mail', 'app_pay_lastBackup');
+const PAY_TAB = '급여_문서', PAY_CHUNK = 45000;
+function pay_sh_() {
+  const ss = erp_ss_(); let sh = ss.getSheetByName(PAY_TAB);
+  if (!sh) { sh = ss.insertSheet(PAY_TAB); sh.getRange(1, 1, 1, 3).setValues([['경로', '고친 시각', '내용(JSON)']]).setFontWeight('bold').setBackground('#e8eef7'); sh.setFrozenRows(1); }
+  return sh;
+}
+function app_pay_load() {
+  const sh = pay_sh_(), last = sh.getLastRow(), docs = {};
+  if (last < 2) return { docs: docs };
+  const vals = sh.getRange(2, 1, last - 1, Math.max(3, sh.getLastColumn())).getValues();
+  vals.forEach(function (r) {
+    const p = String(r[0] || ''); if (!p) return;
+    const txt = r.slice(2).map(function (c) { return String(c === null ? '' : c); }).join('');
+    try { docs[p] = JSON.parse(txt); } catch (e) {}
+  });
+  return { docs: docs };
+}
+/** ops: [{op:'put'|'del', path, body}] */
+function app_pay_batch(ops) {
+  const lock = LockService.getScriptLock(); lock.waitLock(20000);
+  try {
+    const sh = pay_sh_();
+    const last = sh.getLastRow();
+    const paths = last >= 2 ? sh.getRange(2, 1, last - 1, 1).getValues().map(function (r) { return String(r[0]); }) : [];
+    const now = Utilities.formatDate(new Date(), 'Asia/Seoul', 'yyyy-MM-dd HH:mm:ss');
+    const dels = [];
+    (ops || []).forEach(function (o) {
+      const p = String(o.path || ''); if (!/^[a-z]+\/[\w\-.]+$/i.test(p)) return;
+      let i = paths.indexOf(p);
+      if (o.op === 'del') { if (i >= 0) dels.push(i + 2); return; }
+      const txt = JSON.stringify(o.body === undefined ? null : o.body), parts = [];
+      for (let k = 0; k < txt.length; k += PAY_CHUNK) parts.push(txt.slice(k, k + PAY_CHUNK));
+      if (!parts.length) parts.push('null');
+      if (i < 0) { paths.push(p); i = paths.length - 1; }
+      const row = i + 2, width = Math.max(sh.getLastColumn(), 2 + parts.length);
+      if (sh.getMaxColumns() < width) sh.insertColumnsAfter(sh.getMaxColumns(), width - sh.getMaxColumns());
+      const line = [p, now].concat(parts); while (line.length < width) line.push('');
+      const rg = sh.getRange(row, 1, 1, width); rg.setNumberFormat('@'); rg.setValues([line]);
+    });
+    dels.sort(function (a, b) { return b - a; }).forEach(function (r) { sh.deleteRow(r); });
+    return { saved: (ops || []).length };
+  } finally { lock.releaseLock(); }
+}
+/** 파일 보관: folderId(기존 '급여관리 백업' 폴더 등)가 있으면 거기에, 없으면 업무관리 자료 / path */
+function app_pay_file(dataUrl, name, folderId, path) {
+  if (folderId) {
+    try {
+      const dir = DriveApp.getFolderById(folderId);
+      const m = String(dataUrl || '').match(/^data:([^;,]+)(?:;[^,]*)?;base64,(.*)$/);
+      if (!m) throw new Error('파일을 읽지 못했어요.');
+      const f = dir.createFile(Utilities.newBlob(Utilities.base64Decode(m[2]), m[1], String(name || '파일').replace(/[\\/:*?"<>|]/g, '_').slice(0, 120)));
+      return { id: f.getId(), url: f.getUrl(), name: f.getName(), folder: dir.getUrl(), viewUrl: f.getUrl() };
+    } catch (e) { if (/읽지 못했어요/.test(e.message)) throw e; }
+  }
+  const r = app_file_upload_to(dataUrl, path && path.length ? path : ['급여관리 백업'], name);
+  r.viewUrl = r.url; return r;
+}
+/** 급여명세서 메일: a = {to:[...], subject, body, attachments:[{content(base64), filename, mimeType}]} */
+function app_pay_mail(a, draft) {
+  a = a || {};
+  const to = (Array.isArray(a.to) ? a.to : [a.to]).filter(function (x) { return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(x || '').trim()); }).join(',');
+  if (!to) throw new Error('받는 사람 이메일이 없어요.');
+  const att = (a.attachments || []).map(function (x) { return Utilities.newBlob(Utilities.base64Decode(x.content), x.mimeType || 'application/pdf', x.filename || '첨부.pdf'); });
+  if (draft) { const d = GmailApp.createDraft(to, String(a.subject || ''), String(a.body || ''), { attachments: att }); return { draft: d.getId() }; }
+  MailApp.sendEmail({ to: to, subject: String(a.subject || ''), body: String(a.body || ''), attachments: att });
+  return { sent: to };
+}
+/** 드라이브에서 가장 최근 '급여관리_백업_*.json' (claude.ai 급여관리 대장에서 만든 백업) */
+function app_pay_lastBackup() {
+  const it = DriveApp.searchFiles("title contains '급여관리_백업_' and trashed = false"); let best = null;
+  while (it.hasNext()) { const f = it.next(); if (!/\.json$/i.test(f.getName())) continue; if (!best || f.getLastUpdated() > best.getLastUpdated()) best = f; }
+  if (!best) return null;
+  return { name: best.getName(), at: best.getLastUpdated().getTime(), text: best.getBlob().getDataAsString('UTF-8') };
+}

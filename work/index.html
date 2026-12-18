@@ -6,6 +6,7 @@
 <title>월드네트웍스 업무관리</title>
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
 <script src="ocr.js"></script>
+<script src="taxpdf.js?v=1"></script>
 <style>
 :root{--bg:#f3f5f8;--card:#fff;--line:#e2e6ec;--text:#1c2433;--muted:#6b7483;--pri:#1f5fbf;--pri2:#e9f1fd;--navy:#17305a;--red:#c62828;--red2:#fdecec;--green:#2e7d32;--green2:#e8f5e9;--orange:#b45309;--orange2:#fff4e5}
 *{box-sizing:border-box}
@@ -248,6 +249,7 @@ nav button.on{background:linear-gradient(#ffffff,#dfe7f3);color:var(--navy);bord
     <button data-v="stock">자재·발주</button>
     <button data-v="acct">세금계산서</button>
     <button data-v="book">전표·장부</button>
+    <button data-v="payroll">급여관리</button>
     <button data-v="cards">카드매출</button>
     <button data-v="cardbuy">카드매입</button>
     <button data-v="report">보고서</button>
@@ -892,8 +894,9 @@ function render(){
   clientTypeFixOnce();
   document.querySelectorAll('#nav button').forEach(b => b.classList.toggle('on', b.dataset.v===view));
   if(view==='cards' && document.getElementById('csFrame')) return;   // 카드매출 화면은 그대로 둠
+  if(view==='payroll' && document.getElementById('payFrame')) return;   // 급여관리 화면은 그대로 둠 (작업 중 내용 유지)
   if(view==='acct' && sub.acct==='hometax' && document.getElementById('crFrame')) return;   // 현금영수증 일괄발급 화면은 그대로 둠 (작업 중 내용 유지)
-  $('#main').innerHTML = ({home:vHome, clients:vClients, sites:vSites, stock:vStock, acct:vAcct, book:vBook, cards:vCards, cardbuy:vCardBuy, report:vReport})[view]();
+  $('#main').innerHTML = ({home:vHome, clients:vClients, sites:vSites, stock:vStock, acct:vAcct, book:vBook, payroll:vPayroll, cards:vCards, cardbuy:vCardBuy, report:vReport})[view]();
   comboAll($('#main'));
 }
 
@@ -2236,10 +2239,49 @@ function bWorkers(){
   const diffN = wkYearPays().filter(wkDiff).length;
   return `<div class="bar">${t.map(([k,l]) => `<button class="btn${WQ.tab===k?' pri':''}" onclick="WQ.tab='${k}';render()">${l}</button>`).join('')}
     <select onchange="WQ.year=this.value;WQ.month='';render()" style="font-weight:700">${years.map(y => `<option${y===WQ.year?' selected':''}>${y}</option>`).join('')}</select>
-    <span class="grow"></span><button class="btn pri" onclick="wkPayEdit()">➕ 지급 등록</button><button class="btn" onclick="wkEdit()">➕ 인력 등록</button><button class="btn" onclick="wkXlsx()" title="1년치 지급 내역과 신고 명의별 합계 (주민번호 포함)">📥 ${WQ.year}년 세무사용 엑셀</button></div>
+    <span class="grow"></span><button class="btn pri" onclick="wkPayEdit()">➕ 지급 등록</button><button class="btn" onclick="wkEdit()">➕ 인력 등록</button><input type="file" id="wkTpFile" accept="application/pdf,.pdf" multiple hidden onchange="const f=[...this.files];this.value='';if(f.length)wkTaxPdf(f)"><button class="btn" onclick="$('#wkTpFile').click()" title="세무사 사무실에서 받은 사업소득지급대장 PDF로 신고 여부를 맞춰 봐요">📄 세무사 사업소득대장 PDF</button><button class="btn" onclick="wkXlsx()" title="1년치 지급 내역과 신고 명의별 합계 (주민번호 포함)">📥 ${WQ.year}년 세무사용 엑셀</button></div>
   <p class="hint">회사에 직원으로 등재되지 않고 일하고, 사업소득 3.3%를 떼고 받는 분들을 관리해요. 보낸 돈에 자재값이 섞여 있으면 자재값은 따로 적어 주세요. 자재값은 3.3%를 떼지 않고, 회사 이름으로 받은 증빙(세금계산서 등)으로 처리해요.</p>
   ${diffN ? `<div style="background:#fff;border-left:4px solid #c62828;padding:8px 12px;margin:6px 0 10px;color:#c62828;font-weight:700">⚠ ${WQ.year}년에 실제로 일한 분과 3.3% 신고 명의가 다른 지급이 ${diffN}건 있어요. 다른 사람 이름으로 신고하면 명의대여로 보아 인건비가 비용으로 인정되지 않거나 가산세가 붙을 수 있어요. 이 건들은 세무사 사무실과 꼭 상의해 주세요.</div>` : ''}
   ${({pays:wkPays, people:wkPeople, tax:wkTax})[WQ.tab]()}`;
+}
+/* 세무사 사무실 '사업소득지급대장' PDF → 지급 내역과 맞춰 보기 (같은 달·같은 신고 명의·같은 지급액이면 '신고함' 표시) */
+async function wkTaxPdf(files){
+  if(!window.TaxPdf){ toast('PDF 읽기 도구를 불러오지 못했어요. 새로고침해 주세요.'); return; }
+  const all = [];
+  for(const f of files){
+    try{ const P = await TaxPdf.read(f); if(P.kind!=='사업소득'){ toast(`${f.name}: 급여대장은 💰 급여관리 메뉴에서 넣어 주세요`); continue; } P.rows.forEach(r => all.push(Object.assign(r, {file:f.name}))); }
+    catch(e){ toast(e.message || 'PDF를 읽지 못했어요'); }
+  }
+  if(!all.length) return;
+  const used = new Set();
+  const nm = p => [wkReport(p), p.wname].map(normNm);
+  const plan = all.map((r, i) => {
+    const same = db.workerPays.filter(p => !used.has(p.id) && String(p.date||'').startsWith(r.ym) && nm(p).includes(normNm(r.name)));
+    const hit = same.find(p => N(p.gross)===r.gross);
+    if(hit){ used.add(hit.id); return {i, r, p:hit, st:'ok'}; }
+    return {i, r, p:null, st: same.length ? 'diff' : 'none', same};
+  });
+  const cnt = s => plan.filter(x => x.st===s).length;
+  modal('📄 세무사 사업소득지급대장 맞춰 보기', `<p class="hint">같은 달에 같은 신고 명의(또는 일한 분)로 같은 지급액이 있으면 '신고함'으로 표시해요. 장부에 없는 건은 골라서 지급 내역에 새로 넣을 수 있어요 (통장 전표 연결은 나중에 지급 내역에서).</p>
+    ${LOOK_CSS}<div class="lk" style="max-width:none"><table class="tbl"><thead><tr><th>넣기</th><th>귀속</th><th>지급일</th><th>성명</th><th class="r">지급액</th><th class="r">소득세</th><th class="r">지방세</th><th class="r">차인지급액</th><th>장부</th></tr></thead><tbody>
+    ${plan.map(x => `<tr${x.st==='ok'?'':' style="background:#fff7e6"'}><td class="c">${x.st==='ok' ? '' : `<input type="checkbox" class="wkTpAdd" value="${x.i}" ${x.st==='none'?'checked':''}>`}</td><td>${esc(x.r.ym)}</td><td>${esc(x.r.date)}</td><td><b>${esc(x.r.name)}</b></td>
+      <td class="r">${won(x.r.gross)}</td><td class="r">${won(x.r.tax)}</td><td class="r">${won(x.r.local)}</td><td class="r">${won(x.r.net)}</td>
+      <td>${x.st==='ok' ? `<span class="ok">✔ ${esc(x.p.date)} ${esc(x.p.wname)}${x.p.filed?' (이미 신고 표시)':''}</span>` : x.st==='diff' ? `<span class="bad">금액 다름 — 장부: ${x.same.map(p => esc(p.date)+' '+won(p.gross)).join(', ')}</span>` : '<span class="bad">장부에 없음</span>'}</td></tr>`).join('')}
+    </tbody></table></div>
+    <p class="hint">맞음 ${cnt('ok')}건 · 금액 다름 ${cnt('diff')}건 · 장부에 없음 ${cnt('none')}건. 금액이 다른 건은 넣지 않고 그대로 두는 걸 권해요 (지급 내역에서 확인 후 고치기).</p>`, () => {
+    let ok = 0, add = 0;
+    plan.filter(x => x.st==='ok').forEach(x => { if(!x.p.filed){ x.p.filed = 1; ok++; } x.p.taxPdf = x.r.file; });
+    document.querySelectorAll('.wkTpAdd:checked').forEach(cb => {
+      const x = plan[+cb.value], r = x.r;
+      let w = db.workers.find(a => normNm(a.name)===normNm(r.name)) || db.workers.find(a => normNm(a.rname||'')===normNm(r.name));
+      if(!w){ w = {id:uid(), ts:Date.now(), name:r.name, memo:'세무사 사업소득지급대장에서 등록'}; db.workers.push(w); }
+      const rname = normNm(w.name)===normNm(r.name) ? '' : r.name;
+      db.workerPays.push({id:uid(), ts:Date.now(), date:r.date || (r.ym+'-28'), worker:w.id, wname:w.name, rname, mode:'gross', gross:r.gross, tax:r.tax, local:r.local, net:r.net || (r.gross-r.tax-r.local),
+        mat:0, wallet:'', memo:`세무사 사업소득지급대장 (${r.ym})`, filed:1, taxPdf:r.file, vid:''});
+      add++;
+    });
+    save(); closeM(); render(); toast(`신고함 표시 ${ok}건 · 새로 넣음 ${add}건`);
+  }, 'wide');
 }
 function wkRows(){
   const qn = WQ.q.replace(/[,\s원]/g,'');
@@ -3413,6 +3455,10 @@ function vCardBuy(){
     <p class="hint">카드값 결제 = 통장에서 [카드대금] 계정으로 나간 출금. 카드사 결제일에는 보통 전달 사용분이 빠져나가요.</p></div>
   ${rCard()}`;
 }
+function vPayroll(){
+  return `<h2 class="title">급여관리 대장 <span class="hint" style="margin:0 0 0 14px;font-weight:400">일정 · 급여대장(세무사 PDF 넣기) · 급여명세서 · 지출결의서 · 4대보험 · 직원 · 연차 · 퇴직금 — <a href="payroll.html" target="_blank" rel="noopener">새 창으로 열기</a></span></h2>
+  <iframe id="payFrame" src="payroll.html?v=1" style="width:100%;height:calc(100vh - 190px);min-height:640px;border:1px solid #c7d2e3;background:#fff"></iframe>`;
+}
 function vCards(){
   return `<h2 class="title">카드매출 관리 <span class="hint" style="margin:0 0 0 14px;font-weight:400">가맹점 카드매출 · 여신금융협회 엑셀 가져오기 · 입금 대조 · 월별·부가세</span></h2>
   <iframe id="csFrame" src="cardsales.html?v=1" style="width:100%;height:calc(100vh - 190px);min-height:640px;border:1px solid #c7d2e3;background:#fff"></iframe>`;
@@ -4159,10 +4205,10 @@ function oneTake(){ ONE.blocked = false; window.oneBlocked = false; const d = do
   beat(); setInterval(beat, 2000);
   addEventListener('beforeunload', () => { if(!ONE.blocked) try{ localStorage.removeItem('wnAlive:work'); }catch(e){} });
 })();
-addEventListener('hashchange', () => { const h = location.hash.slice(1); if(['home','clients','sites','stock','acct','book','cards','cardbuy','report'].includes(h) && h!==view) go(h); });
+addEventListener('hashchange', () => { const h = location.hash.slice(1); if(['home','clients','sites','stock','acct','book','payroll','cards','cardbuy','report'].includes(h) && h!==view) go(h); });
 
 ensureDefaults();
-(() => { const h = location.hash.slice(1); if(['home','clients','sites','stock','acct','book','cards','cardbuy','report'].includes(h)) view = h; })();
+(() => { const h = location.hash.slice(1); if(['home','clients','sites','stock','acct','book','payroll','cards','cardbuy','report'].includes(h)) view = h; })();
 render();
 cloudInit();
 syncUI();
