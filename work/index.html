@@ -403,7 +403,7 @@ function dtNorm(v, mon){
   d = String(d).padStart(2,'0'); const last = new Date(+y, +m, 0).getDate(); if(+d<1 || +d>last) return null;
   return y+'-'+m+'-'+d;
 }
-function dtMake(el){
+function dtMake(el){ if(el.id==='dtPick') return;
   const mon = el.type==='month'; el.dataset.dt = mon ? 'month' : 'date';
   el.type = 'text'; el.classList.add('dt'); el.setAttribute('inputmode','numeric'); el.setAttribute('autocomplete','off');
   el.maxLength = mon ? 7 : 10; if(!el.placeholder) el.placeholder = mon ? '2026-12' : '20261217';
