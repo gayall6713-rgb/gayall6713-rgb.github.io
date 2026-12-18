@@ -199,6 +199,35 @@
     document.querySelectorAll('section').forEach(function(s){s.classList.toggle('hidden',!s.querySelector('a.card:not(.hidden)'))});
   });
 
+  // 업무 프로그램은 하나만 열기 (2026-12-18): 이미 열려 있으면 경고하고 새로 열지 않음
+  (function(){
+    function key(u){ try{ return new URL(u).pathname.split('/').filter(Boolean)[0] || 'home'; }catch(e){ return u; } }
+    document.querySelectorAll('a.card.app').forEach(function(a){
+      a.removeAttribute('rel');   // 열린 창을 다시 찾으려면 창 이름이 필요해서 noopener를 뺌
+      a.addEventListener('click', function(e){
+        e.preventDefault();
+        var k = key(a.href), title = (a.querySelector('.t')||a).textContent.trim(), w = null, open = false;
+        try{ w = window.open('', 'wn_' + k); }catch(_){}
+        if(!w){ location.href = a.href; return; }   // 팝업이 막힌 경우
+        try{ open = w.location.href !== 'about:blank'; }catch(_){ open = true; }
+        var alive = 0; try{ alive = +localStorage.getItem('wnAlive:' + k) || 0; }catch(_){}
+        if(!open && Date.now() - alive < 6000){   // 포털 말고 다른 곳(즐겨찾기 등)에서 이미 열려 있음
+          try{ w.close(); }catch(_){}
+          alert('「' + title + '」 프로그램이 이미 다른 창에서 열려 있어요.\n\n열려 있는 창을 써 주세요. (새로 열지 않았어요)');
+          return;
+        }
+        if(open){
+          var h = (a.href.split('#')[1] || '');
+          try{ if(h && w.location.hash !== '#' + h) w.location.hash = h; }catch(_){}
+          alert('「' + title + '」 프로그램이 이미 열려 있어요.\n\n열려 있는 창으로 이동할게요. (새로 열지 않았어요)');
+          try{ w.focus(); }catch(_){}
+          return;
+        }
+        w.location.href = a.href;
+      });
+    });
+  })();
+
   // 외부 사이트: 추가한 사이트는 이 브라우저에 저장
   (function(){
     var KEY='portal-sites-v1', list=[], editId=null;

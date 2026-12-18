@@ -245,6 +245,7 @@ function load(){
   return emptyDB();
 }
 function save(){
+  if(window.oneBlocked) return;   // 다른 창이 쓰는 중이면 이 창은 저장 안 함
   cxCache.key = '';
   try{ localStorage.setItem(KEY, JSON.stringify(db)); }
   catch(e){ toast('저장하지 못했어요: '+e.message); }
@@ -296,6 +297,7 @@ function syncSchedule(){
   clearTimeout(syncTimer); syncTimer = setTimeout(syncPush, 1500);
 }
 async function syncPush(all){
+  if(window.oneBlocked) return;
   if(syncBusy){ syncAgain = true; return; }
   const parts = syncParts(all);
   if(!Object.keys(parts).length){ syncState='ok'; syncUI(); return; }
@@ -694,12 +696,16 @@ const SCHEMA = {
   clients:{title:'거래처', fields:[
     {k:'name',l:'상호',req:1},
     {k:'kind',l:'구분',t:'select',o:['매출처(발주처)','매입처(협력·자재)','매출·매입 모두'],def:'매출처(발주처)'},
+    {k:'ptype',l:'사업자 / 개인 (비워 두면 자동 판단)',t:'select',o:() => [['사업자','🏢 사업자'],['개인','👤 개인 고객']]},
     {k:'bizno',l:'사업자번호',t:'biz'},{k:'ceo',l:'대표자'},
     {k:'btype',l:'업태'},{k:'bizItem',l:'종목'},
     {k:'tel',l:'연락처'},{k:'email',l:'이메일 (세금계산서 받는 곳)'},
     {k:'manager',l:'담당자'},{k:'openDate',l:'개업일',t:'date'},
     {k:'item',l:'주요 거래 품목'},{k:'since',l:'거래 시작일',t:'date'},
-    {k:'addr',l:'주소',w:1},{k:'memo',l:'메모',t:'area',w:1}],
+    {k:'addr',l:'주소 (개인 고객은 공사한 집 주소·동·호수)',w:1},
+    {k:'alias',l:'다른 이름 (통장·영수증에 다르게 찍히는 이름, 쉼표로 구분 — 예: (주)한산, 한산창호)',w:1},
+    {k:'chk',l:'확인 필요 메모 (다 확인했으면 지우세요)',w:1},
+    {k:'memo',l:'메모',t:'area',w:1}],
     top:() => scanBox('cert'), afterSave:(r) => scanAfterSave(r)},
   sites:{title:'현장', fields:[
     {k:'name',l:'현장명',req:1},{k:'client',l:'발주처',t:'select',o:clientOpts},
@@ -839,7 +845,8 @@ function setF(k, el){
 document.querySelectorAll('#nav button').forEach(b => b.onclick = () => go(b.dataset.v));
 function render(){
   SX = null;
-  try{ const fx = fixCashCancels() + keepBankNames(); if(autoMatchPay() + fx) save(); }catch(e){ console.warn(e); }
+  try{ const fx = fixCashCancels() + keepBankNames() + cleanAutoClients() + linkClientNames(); if(autoMatchPay() + fx) save(); }catch(e){ console.warn(e); }
+  clientTypeFixOnce();
   document.querySelectorAll('#nav button').forEach(b => b.classList.toggle('on', b.dataset.v===view));
   if(view==='cards' && document.getElementById('csFrame')) return;   // 카드매출 화면은 그대로 둠
   $('#main').innerHTML = ({home:vHome, clients:vClients, sites:vSites, stock:vStock, acct:vAcct, book:vBook, cards:vCards, cardbuy:vCardBuy, report:vReport})[view]();
@@ -982,11 +989,12 @@ function vHome(){
 const kindTag = k => k==='매출' ? '<span class="tag t-blue">매출</span>' : '<span class="tag t-gray">매입</span>';
 
 /* ===== 거래처 ===== */
-const CL = {f:{}, sort:'since', dir:-1};
+const CL = {f:{}, sort:'since', dir:-1, t:''};
 const kShort = k => /모두/.test(k||'') ? '매출·매입' : /매입/.test(k||'') ? '매입처' : /매출/.test(k||'') ? '매출처' : (k||'');
 const CL_COLS = [
   {k:'name', l:'거래처명', v:c => c.name||''},
   {k:'kind', l:'구분', v:c => kShort(c.kind)},
+  {k:'pt', l:'사업자/개인', v:c => cType(c)},
   {k:'bizno', l:'사업자번호', v:c => c.bizno||''},
   {k:'ceo', l:'대표자', v:c => c.ceo||''},
   {k:'item', l:'주요 품목', v:c => c.item||''},
@@ -1062,9 +1070,16 @@ async function htxFill(inp){
     ${bad.length ? `<p style="color:#c62828">읽지 못한 파일: ${bad.map(esc).join(', ')} (홈택스 '전자세금계산서 목록' 또는 '거래처 목록' 엑셀인지 확인해 주세요)</p>` : ''}
     ${touched.size ? tbl([{l:'거래처',f:c => esc(c.name)},{l:'사업자번호',f:c => esc(c.bizno||'')},{l:'대표자',f:c => esc(c.ceo||'')},{l:'업태',f:c => esc(c.btype||'')},{l:'종목',f:c => esc(c.bizItem||'')},{l:'이메일',f:c => esc(c.email||'')},{l:'주소',f:c => esc(c.addr||'')}], [...touched].map(id => find('clients', id)).filter(Boolean)) : ''}`, null, true);
 }
+function clTabs(){
+  const n = t => db.clients.filter(c => t==='확인 필요' ? needChk(c) : cType(c)===t).length;
+  const b = (t, l) => `<button class="btn${CL.t===t?' pri':''}" onclick="CL.t='${t}';CL.f={};render()">${l}</button>`;
+  return `<div class="bar" style="gap:6px">${b('', '전체 '+db.clients.length)}${b('사업자', '🏢 사업자 '+n('사업자'))}${b('개인', '👤 개인 고객 '+n('개인'))}${b('확인 필요', '⚠️ 확인 필요 '+n('확인 필요'))}</div>`;
+}
 function vClientList(){
-  const all = db.clients.map(c => { const r = {c}; CL_COLS.forEach(col => r[col.k] = col.v(c)); return r; });
-  const pass = (r, skip) => matchQ(F.q, r.name, r.bizno, r.ceo, r.tel, r.item, r.email, r.addr, r.memo, r.manager) &&
+  const base = db.clients.filter(c => !CL.t || (CL.t==='확인 필요' ? needChk(c) : cType(c)===CL.t));
+  if(CL.t==='개인') return clTabs() + `<div class="bar">${searchBox('이름, 연락처, 주소, 현장, 메모')}<span class="grow"></span><button class="btn pri big" onclick="edit('clients',null,{ptype:'개인'})">➕ 새 개인 고객</button></div>` + vPersonList(base);
+  const all = base.map(c => { const r = {c}; CL_COLS.forEach(col => r[col.k] = col.v(c)); return r; });
+  const pass = (r, skip) => matchQ(F.q, r.name, r.bizno, r.ceo, r.tel, r.item, r.email, r.addr, r.memo, r.manager, r.c.alias, r.c.chk) &&
     Object.entries(CL.f).every(([k, v]) => { if(k===skip) return true; const col = CL_COLS.find(x => x.k===k);
       if(col.n) return v==='있음' ? r[k] > 0 : v==='없음' ? !(r[k] > 0) : true;
       return v==='(빈칸)' ? !r[k] : String(r[k])===v; });
@@ -1081,13 +1096,13 @@ function vClientList(){
   const head = CL_COLS.map(col => `<th class="${col.n?'r':''}${CL.f[col.k]!==undefined?' fon':''}"><div class="hcell"><span class="hl" onclick="clSort('${col.k}')" title="눌러서 정렬">${col.l}${CL.sort===col.k?(CL.dir>0?' ▲':' ▼'):''}</span>
     <span class="hf" title="필터">${CL.f[col.k]!==undefined?'⏷':'▾'}<select onchange="clFilt('${col.k}',this)"><option value="">(모두)</option>${opts(col).map(v => `<option${CL.f[col.k]===String(v)?' selected':''}>${esc(v)}</option>`).join('')}</select></span></div></th>`).join('') + '<th>관리</th>';
   const body = rows.map(r => `<tr class="${r.ar>0?'ar':''}">
-    <td class="nm" title="${esc(r.name)}"><a class="link" onclick="clientDetail('${r.c.id}')">${esc(r.name)}</a></td><td class="c">${esc(r.kind)}</td><td>${esc(r.bizno)}</td><td>${esc(r.ceo)}</td>
+    <td class="nm" title="${esc(r.name)}"><a class="link" onclick="clientDetail('${r.c.id}')">${esc(r.name)}</a></td><td class="c">${esc(r.kind)}</td><td class="c">${r.pt==='개인'?'👤 개인':r.pt==='사업자'?'🏢 사업자':'<span style="color:#b45309">⚠️ 확인</span>'}</td><td>${esc(r.bizno)}</td><td>${esc(r.ceo)}</td>
     <td class="wrapc" title="${esc(r.item)}">${esc(r.item)}</td><td class="c">${esc(r.since)}</td><td class="r">${r.ar>0?`<span class="neg">${won(r.ar)}</span>`:r.ar<0?wonp(r.ar):'-'}</td><td class="r">${r.ap>0?`<b style="color:#b45309">${won(r.ap)}</b>`:r.ap<0?wonp(r.ap):'-'}</td><td>${esc(r.tel)}</td><td>${esc(r.manager)}</td><td class="em" title="${esc(r.email)}">${esc(r.email)}</td>
-    <td class="wrapc" title="${esc(r.addr)}">${esc(r.addr)}</td><td class="wrapc mm" title="${esc(r.memo)}">${esc(r.memo)}</td>
+    <td class="wrapc" title="${esc(r.addr)}">${esc(r.addr)}</td><td class="wrapc mm" title="${esc(r.memo)}">${r.c.chk?`<b style="color:#b45309">⚠️ ${esc(r.c.chk)}</b> `:''}${esc(r.memo)}</td>
     <td class="acts"><button class="btn sm pri" onclick="lookClient('${r.c.id}')">조회</button><button class="btn sm" onclick="edit('clients','${r.c.id}')">수정</button><button class="btn sm red" onclick="delClient('${r.c.id}')">삭제</button></td></tr>`).join('');
   const nf = Object.keys(CL.f).length;
-  return `
-  <div class="bar">${searchBox('거래처명, 사업자번호, 대표자, 품목, 이메일, 주소, 메모')}
+  return clTabs() + (CL.t==='확인 필요' ? '<p class="hint" style="color:#b45309">⚠️ 사업자인지 개인인지 애매하거나 확인할 내용이 있는 곳이에요. [수정]에서 \'사업자 / 개인\'을 고르고, 다 확인했으면 \'확인 필요 메모\'를 지우면 이 목록에서 빠져요.</p>' : '') + `
+  <div class="bar">${searchBox('거래처명, 사업자번호, 대표자, 품목, 이메일, 주소, 메모, 다른 이름')}
     ${nf?`<button class="btn" onclick="CL.f={};render()">필터 지우기 (${nf})</button>`:''}
     <span class="hint" style="margin:0">머리글 ▾ 로 필터, 머리글 글자를 누르면 정렬돼요.</span>
     <span class="grow"></span><button class="btn big" onclick="document.getElementById('htxFile').click()" title="홈택스 거래처 목록 또는 매입·매출 전자세금계산서 목록 엑셀 (여러 개 가능)">🏛️ 홈택스 파일로 거래처 정보 채우기</button>
@@ -1095,7 +1110,7 @@ function vClientList(){
     <button class="btn pri big" onclick="edit('clients')">➕ 새 거래처</button></div>
   <div style="background:#fff;border-left:4px solid #1e3a6e;padding:6px 12px;margin:6px 0 10px;font-weight:700">🏢 ${rows.length}곳 ${rows.length!==all.length?`(전체 ${all.length}곳)`:''} &nbsp;|&nbsp; <span class="neg">미수금 ${won(sumBy(rows.filter(r => r.ar>0),'ar'))}</span> &nbsp;|&nbsp; <span style="color:#b45309">미지급금 ${won(sumBy(rows.filter(r => r.ap>0),'ap'))}</span></div>
   ${rows.length ? `<div class="tw cltw"><table class="cltab"><thead><tr>${head}</tr></thead><tbody>${body}</tbody>
-    <tfoot><tr><td>합계</td><td colspan="5">${rows.length}곳</td><td class="r">${won(sumBy(rows.filter(r => r.ar>0),'ar'))}</td><td class="r">${won(sumBy(rows.filter(r => r.ap>0),'ap'))}</td><td colspan="6"></td></tr></tfoot></table></div>`
+    <tfoot><tr><td>합계</td><td colspan="6">${rows.length}곳</td><td class="r">${won(sumBy(rows.filter(r => r.ar>0),'ar'))}</td><td class="r">${won(sumBy(rows.filter(r => r.ap>0),'ap'))}</td><td colspan="6"></td></tr></tfoot></table></div>`
     : (all.length ? '<div class="empty">조건에 맞는 거래처가 없어요. [필터 지우기]를 눌러 보세요.</div>' : '<div class="empty">거래처가 없어요. 오른쪽 위 [➕ 새 거래처]를 눌러 등록하세요.</div>')}`;
 }
 function delClient(id){
@@ -1111,7 +1126,7 @@ function clientDetail(id){
   window._after = after;
   modal('🏢 '+esc(c.name), `
     <div class="info">
-      <div><span>구분</span>${esc(c.kind)||'-'}</div><div><span>사업자번호</span>${esc(c.bizno)||'-'}</div><div><span>대표자</span>${esc(c.ceo)||'-'}</div>
+      <div><span>구분</span>${esc(c.kind)||'-'} · ${esc(cType(c))}</div>${c.alias?`<div><span>다른 이름</span>${esc(c.alias)}</div>`:''}${c.chk?`<div><span>확인 필요</span><b style="color:#b45309">${esc(c.chk)}</b></div>`:''}<div><span>사업자번호</span>${esc(c.bizno)||'-'}</div><div><span>대표자</span>${esc(c.ceo)||'-'}</div>
       <div><span>연락처</span>${esc(c.tel)||'-'}</div><div><span>이메일</span>${esc(c.email)||'-'}</div><div><span>주소</span>${esc(c.addr)||'-'}</div>
       ${c.btype||c.bizItem?`<div><span>업태·종목</span>${esc([c.btype,c.bizItem].filter(Boolean).join(' / '))}</div>`:''}${c.manager?`<div><span>담당자</span>${esc(c.manager)}</div>`:''}${c.fileUrl?`<div><span>사업자등록증</span><a class="link" href="${esc(c.fileUrl)}" target="_blank">🖼️ 보기</a></div>`:''}
     </div>
@@ -1814,7 +1829,9 @@ SCHEMA.vouchers = {title:'전표', fields:[
   afterSave:(v,isNew) => { learnRule(v.desc, v.type, v.account, v.client); if(isNew) payHook(v,true); bankFixSame(v); save(); }};
 /* 거래처를 고치면: 메모에 '통장 표기: 원본'을 남겨 자동입력이 다음부터 알아서 바꾸게 하고, 같은 통장 표기의 다른 전표도 한 번에 바꿀지 물어봄 */
 function bankFixSame(v){
+  if(!v.client && v.link){ v.noLink = 1; delete v.link; }   // 자동 연결을 손으로 지웠으면 다시 연결하지 않음
   const raw = v.bankName, fixed = cNm(v); if(!raw || !fixed || normNm(fixed)===normNm(raw)) return;
+  if(v.client) addAlias(find('clients', v.client), raw);   // 고친 통장 표기를 거래처 '다른 이름'에 기억 → 다음부터 자동 연결
   if(!/통장 표기:/.test(v.memo||'')) v.memo = [v.memo, '통장 표기: '+raw].filter(Boolean).join(' / ');
   const same = db.vouchers.filter(x => x!==v && x.type===v.type && x.bankName && normNm(x.bankName)===normNm(raw) && !x.client && normNm(x.cname||x.bankName)===normNm(raw));
   if(!same.length || !confirm(`통장 표기가 '${raw}'인 ${v.type} 전표가 ${same.length}건 더 있어요.\n모두 '${fixed}'(으)로 바꿀까요?`)) return;
@@ -2819,13 +2836,32 @@ function lookData(c, side){
   // 통장에 대표자 이름으로 찍힌 경우도 이 거래처로 봄 (그 대표자 이름이 거래처 한 곳에만 있고, 우리 회사 대표가 아닐 때)
   const ceo = String(c.ceo||'').trim(), ceoOk = ceo.length >= 2 && ceo!==String(db.company.ceo||'').trim() && db.clients.filter(x => String(x.ceo||'').trim()===ceo).length===1 && !db.clients.some(x => x.name===ceo);
   const mySites = new Set(invs.map(siteOfInv).filter(Boolean));   // 이 거래처 계산서·영수증의 현장으로 들어온 입금도 이 거래처 돈으로 봄
-  const vs = db.vouchers.filter(v => v.src!=='법인카드' && v.wallet!=='법인카드' && (v.client===c.id || (side==='매출' && v.type==='입금' && v.site && mySites.has(v.site) && (!v.client || v.client===c.id)) || (!v.client && ((sameName && (v.cname===c.name || inParen(v.cname)===c.name || nmTok(v).includes(siteKey(c.name)))) || (ceoOk && (v.cname===ceo || v.bankName===ceo || inParen(v.cname)===ceo || nmTok(v).includes(siteKey(ceo)))))))).sort(byDateAsc);
+  const vs = db.vouchers.filter(v => v.src!=='법인카드' && v.wallet!=='법인카드' && (v.client===c.id || (side==='매출' && v.type==='입금' && v.site && mySites.has(v.site) && (!v.client || v.client===c.id)) || (!v.client && ((sameName && (coKey(v.cname)===coKey(c.name) || coKey(inParen(v.cname))===coKey(c.name) || nmTok(v).includes(siteKey(c.name)))) || (ceoOk && (v.cname===ceo || v.bankName===ceo || inParen(v.cname)===ceo || nmTok(v).includes(siteKey(ceo)))))))).sort(byDateAsc);
   // 입금 확인 (회계장부 방식): 계산서 합계와 같은 금액의 통장 입금·지급을 짝지음
   const used = new Set(), pd = {}, pv = {};
   const vsT = vs.filter(v => v.type===vt);   // 매출은 입금, 매입은 출금만 짝지음
   invs.forEach(i => { const tot = invTotal(i); if(tot <= 0) return;
     const v = vsT.find(v => !used.has(v.id) && N(v.amount)===tot && v.date >= i.date) || vsT.find(v => !used.has(v.id) && N(v.amount)===tot);
     if(v){ used.add(v.id); pd[i.id] = v.date; pv[i.id] = v; } else if(i.pdate && invBal(i)<=0) pd[i.id] = i.pdate; });
+  // 나눠 낸 돈 (2026-12-18): 공급가·부가세를 따로 보내는 등 2~3건 합이 계산서 합계와 같으면 짝지음 (발행일 3일 전 ~ 45일 뒤, 같은 날 묶음 먼저)
+  const dd = (a, b) => (new Date(b) - new Date(a)) / 864e5;
+  invs.forEach(i => { const tot = invTotal(i); if(tot <= 0 || pv[i.id]) return;
+    const pool = vsT.filter(v => !used.has(v.id) && N(v.amount) < tot && dd(i.date, v.date) >= -3 && dd(i.date, v.date) <= 45).sort(byDateAsc).slice(0, 25);
+    let best = null;
+    for(let a=0; a<pool.length; a++) for(let b=a+1; b<pool.length; b++){
+      const s2 = N(pool[a].amount)+N(pool[b].amount);
+      const sc = g => Math.abs(dd(g[0].date, g[g.length-1].date)) + Math.abs(dd(i.date, g[0].date))/100;
+      if(s2===tot){ const g=[pool[a],pool[b]]; if(!best || sc(g) < sc(best)) best = g; }
+      else if(s2 < tot) for(let c=b+1; c<pool.length; c++) if(s2+N(pool[c].amount)===tot){ const g=[pool[a],pool[b],pool[c]]; if(!best || sc(g) < sc(best)) best = g; }
+    }
+    if(best && Math.abs(dd(best[0].date, best[best.length-1].date)) <= 7){ best.forEach(v => used.add(v.id)); const last = best[best.length-1]; pd[i.id] = last.date; pv[i.id] = last; } });
+  // 한 번에 여러 장 낸 돈: 입금 1건 = 아직 짝 없는 계산서 2~3장의 합계 (입금일 기준 60일 안의 계산서)
+  vsT.filter(v => !used.has(v.id)).forEach(v => { const amt = N(v.amount);
+    const open = invs.filter(i => !pv[i.id] && invTotal(i) > 0 && invTotal(i) < amt && dd(i.date, v.date) >= -3 && dd(i.date, v.date) <= 60);
+    let g = null;
+    for(let a=0; a<open.length && !g; a++) for(let b=a+1; b<open.length && !g; b++){ const s2 = invTotal(open[a])+invTotal(open[b]);
+      if(s2===amt) g = [open[a],open[b]]; else if(s2 < amt) for(let c=b+1; c<open.length && !g; c++) if(s2+invTotal(open[c])===amt) g = [open[a],open[b],open[c]]; }
+    if(g){ used.add(v.id); g.forEach(i => { pd[i.id] = v.date; pv[i.id] = v; }); } });
   const billed = sumBy(invs, invTotal), paid = sumBy(invs, i => N(i.paid)), bal = billed - paid;
   const st = bal>0 ? (side==='매출'?'미수':'미지급') : bal<0 ? (side==='매출'?'선수금':'선급금') : '완료';
   return {invs, vs, pd, pv, billed, paid, bal, st, vsum: sumBy(vs.filter(v => v.type===vt),'amount')};
@@ -2842,7 +2878,143 @@ function keepBankNames(){
   db.vouchers.forEach(v => { if(v.bankName || !v.src || v.src==='법인카드' || isCardV(v)) return; const raw = bankRaw(v) || String(v.cname||'').trim(); if(raw){ v.bankName = raw; n++; } });
   return n;
 }
-const normNm = x => String(x||'').replace(/[\s()（）㈜]|주식회사/g,'').toLowerCase();
+const normNm = x => coKey(x);
+/* ===== 거래처 이름 매칭 (2026-12-18) =====
+   통장·영수증에 찍힌 이름을 거래처와 짝지음. 맞는 거래처가 딱 한 곳일 때만 연결 (두 곳 이상이면 건드리지 않음).
+   ① 회사 표기 무시: 주식회사·(주)·㈜·주)·유한회사…와 띄어쓰기·기호를 빼고 비교 → '(주)한산' = '주식회사한산' = '한산 (주)'
+   ② 나눠 보기: '대성하우징 / 한상선', '변옥연(나음건설)' → 대성하우징·한상선·변옥연·나음건설을 각각 비교
+   ③ 다른 이름: 거래처의 '다른 이름' 칸 (전표 거래처를 손으로 고치면 그 통장 표기가 여기에 자동으로 쌓임)
+   ④ 통장 글자수 잘림: 4글자 이상이 거래처 이름 앞부분과 같으면 ('이승재(용현365튼튼' → 용현365튼튼의원)
+   ⑤ 대표자 이름 입금은 거래처 조회의 기존 규칙 그대로 */
+function coKey(x){
+  return String(x||'').normalize('NFKC')
+    .replace(/주식회사|유한회사|유한책임회사|합자회사|합명회사|사단법인|재단법인|농업회사법인|영농조합법인|\(\s*[주유합사재]\s*\)|^\s*주\)|\(\s*주\s*$/g,'')
+    .replace(/[\s()\[\]{}<>.,·・\-_/\\&'"`~:;!?*+]/g,'').toLowerCase();
+}
+function nameToks(s){ s = String(s||'').trim(); if(!s) return []; return [...new Set([s, ...s.split(/[\/,|·]|\s-\s|[()（）]/)].map(t => t.trim()).filter(t => coKey(t).length >= 2))]; }
+const aliasList = c => String((c && c.alias) || '').split(/[,\n]/).map(x => x.trim()).filter(Boolean);
+function addAlias(c, raw){ raw = String(raw||'').trim(); if(!c || !raw) return; const k = coKey(raw); if(k.length<2 || coKey(c.name)===k || aliasList(c).some(a => coKey(a)===k)) return; c.alias = aliasList(c).concat(raw).join(', '); }
+let CMX = {sig:'', idx:null, keys:null};
+function cmIndex(){
+  const sig = db.clients.length + '|' + db.clients.reduce((a,c) => a + (c.name||'').length + (c.alias||'').length, 0);
+  if(CMX.sig===sig && CMX.cl===db.clients) return CMX;
+  const idx = new Map(), keys = [];
+  db.clients.forEach(c => [c.name, ...aliasList(c)].forEach(n => { const k = coKey(n); if(k.length<2) return; if(!idx.has(k)) idx.set(k, new Set()); idx.get(k).add(c.id); keys.push([k, c.id]); }));
+  CMX = {sig, cl:db.clients, idx, keys}; return CMX;
+}
+function clientMatch(...raws){
+  const ix = cmIndex(), own = coKey(db.company.name||'월드네트웍스') || '월드네트웍스';
+  if(raws.some(r => coKey(r).includes(own.slice(0,4)))) return null;   // 우리 회사 이름이 찍힌 통장 표기(계좌 간 이체·충전 등)는 연결 안 함
+  const toks = raws.flatMap(nameToks);
+  const hit = new Set();
+  toks.forEach(t => { const s = ix.idx.get(coKey(t)); if(s && s.size===1) hit.add([...s][0]); });
+  if(hit.size===1) return {c:find('clients',[...hit][0]), why:'이름 같음 (회사 표기·띄어쓰기 무시)'};
+  if(hit.size>1) return null;   // 두 거래처가 같이 나오면 사람이 정함
+  toks.forEach(t => { const k = coKey(t); if(k.length < 4) return; const ids = new Set(ix.keys.filter(([kk]) => kk.length > k.length && kk.startsWith(k)).map(x => x[1])); if(ids.size===1) hit.add([...ids][0]); });
+  if(hit.size===1) return {c:find('clients',[...hit][0]), why:'통장 글자수 잘림'};
+  return null;
+}
+/* 거래처가 비어 있는 통장 전표·영수증을 위 규칙으로 거래처에 연결 (화면을 열 때마다) */
+function linkClientNames(){
+  if(syncState!=='ok' && syncState!=='dirty') return 0;
+  let n = 0;
+  db.vouchers.forEach(v => { if(v.client || v.noLink || isCardV(v)) return; const raw = v.bankName || v.cname; if(!raw) return;
+    const m = clientMatch(v.bankName, v.cname); if(!m || !m.c) return;
+    v.client = m.c.id; v.link = m.why; if(!v.bankName && v.src) v.bankName = raw; n++; });
+  db.invoices.forEach(i => { if(i.client || !i.cname || i.noLink) return; const m = clientMatch(i.cname); if(!m || !m.c) return; i.client = m.c.id; i.link = m.why; n++; });
+  return n;
+}
+/* 거래처 합치기: from의 계산서·전표·현장 등을 to로 옮기고 빈 칸만 채운 뒤 from 삭제 */
+function mergeClient(from, to){
+  if(!from || !to || from===to) return;
+  Object.keys(db).forEach(k => { if(Array.isArray(db[k])) db[k].forEach(r => { if(r && r.client===from.id) r.client = to.id; }); });
+  ['bizno','ceo','tel','email','addr','btype','bizItem','manager','since','ptype'].forEach(f => { if(from[f] && !to[f]) to[f] = from[f]; });
+  if(from.memo && from.memo!==to.memo && !/자동 (등록|추가)/.test(from.memo)) to.memo = [to.memo, from.memo].filter(Boolean).join(' / ');
+  db.clients = db.clients.filter(c => c!==from);
+}
+/* 자동입력으로 이상하게 등록된 거래처 정리 (화면을 열 때마다, 자동 등록된 곳만)
+   · 'OO로 세금계산서 발급' 같은 메모가 이름이 된 곳 → OO 거래처로 합침
+   · 영수증 메모 '이름/주소'에서 주소가 이름이 된 곳 → 이름은 사람 이름, 주소는 주소 칸으로
+   · '조한일1403호', '유미란404' → 이름 조한일·유미란, 호수는 주소 칸으로 */
+function cleanAutoClients(){
+  if(syncState!=='ok' && syncState!=='dirty') return 0;
+  let n = 0;
+  db.clients.slice().forEach(c => {
+    if(!/자동 (등록|추가)/.test(c.memo||'') || c.bizno) return;
+    const nm = String(c.name||'').trim();
+    let m = nm.match(/^(.+?)\s*(?:으로|로)\s*(?:세금\s*계산서\s*)?발급/);
+    if(m){ const t = clientMatch(m[1]); if(t && t.c && t.c!==c){ mergeClient(c, t.c); n++; } return; }
+    const parts = String(c.item||'').split('/').map(x => x.trim());
+    if(parts.length>=2 && /^[가-힣]{2,4}$/.test(parts[0]) && coKey(parts.slice(1).join('/'))===coKey(nm)){
+      const t = db.clients.find(x => x!==c && coKey(x.name)===coKey(parts[0]) && cType(x)==='개인' && (!x.addr || coKey(x.addr)===coKey(nm)));
+      if(t){ mergeClient(c, t); n++; return; }
+      c.addr = c.addr || nm; addAlias(c, nm); c.name = parts[0]; c.item = ''; c.ptype = '개인'; n++; return; }
+    m = nm.match(/^([가-힣]{2,4})\s*(\d{2,4})\s*호?$/);
+    if(m){ const ho = m[2]+'호';
+      const t = db.clients.find(x => x!==c && x.name===m[1] && cType(x)==='개인' && (x.addr||'').includes(ho));
+      if(t){ addAlias(t, nm); mergeClient(c, t); n++; return; }
+      addAlias(c, nm); c.name = m[1]; if(!(c.addr||'').includes(ho)) c.addr = [c.addr, ho].filter(Boolean).join(' '); c.ptype = '개인'; n++; }
+  });
+  return n;
+}
+/* 사업자 / 개인 구분: 직접 고른 값 → 사업자번호 → 이름 모양 순서로 판단 */
+const CO_MARK = /주식회사|유한회사|\(주\)|㈜|\(유\)|법인|협회|조합|센터|본부|교회|성당|학교|학원|병원|의원|약국|상사|산업|건설|종합|창호|샷시|유리|하우징|인테리어|디자인|스튜디오|시스템|테크|과학|연구소|마트|은행|카드|공사|사무소|사무실|물류|화물|상회|목재|철물|알미늄|알루미늄|윈|홀딩스|코리아|커머스|파티룸|스터디/;
+function cType(c){
+  if(c.ptype) return c.ptype;
+  if(bizD(c.bizno).length===10) return '사업자';
+  const n = String(c.name||'').trim();
+  if(CO_MARK.test(n)) return '사업자';
+  if(/^[가-힣]{2,4}$/.test(n)) return '개인';
+  return '확인 필요';
+}
+const needChk = c => cType(c)==='확인 필요' || !!String(c.chk||'').trim();
+/* 한 번만: 기존 거래처 사업자/개인 정리 (2026-12-18 가얄 님 요청 "그냥 정리해줘") — 시작 전에 DB를 BACK UP 폴더에 백업 */
+let ptFixRun = false;
+async function clientTypeFixOnce(){
+  if(ptFixRun || window.oneBlocked || syncState!=='ok' || (db.company||{}).ptypeFix==='2026-12-18') return;
+  ptFixRun = true;
+  try{ await call('app_backup_now'); }catch(e){ ptFixRun = false; console.warn('정리 전 백업 실패 — 다음에 다시 시도', e); return; }
+  const byN = n => db.clients.find(c => c.name===n);
+  const setC = (n, o) => { const c = byN(n); if(c) Object.keys(o).forEach(k => { if(k==='alias') o.alias.split(',').forEach(a => addAlias(c, a)); else if(!c[k]) c[k] = o[k]; }); };
+  [['짱구엄마 - 당근',{ptype:'개인',chk:'실명 확인 (당근마켓 이름)'}],['(개인 — 이름 입력)',{ptype:'개인',chk:'이름 확인 — 현금영수증에 이름이 없었어요'}],
+   ['Lee23',{ptype:'개인',chk:'실명 확인 (아이디로 들어옴)'}],['봄바다. 신경희',{ptype:'개인',alias:'신경희, 봄바다'}],['장철원(세영과학)',{ptype:'개인',alias:'장철원, 세영과학'}],
+   ['이경남(다올저축)',{ptype:'개인',alias:'이경남'}],
+   ['국제유러브유',{ptype:'사업자',chk:'국제위러브유운동본부(215-82-06072)와 같은 곳인지 확인'}],
+   ['베니키아',{ptype:'사업자',chk:'사업자번호 없음'}],['브라운스타일',{ptype:'사업자',chk:'사업자번호 없음'}],['서교시스템창수리',{ptype:'사업자',chk:'사업자번호 없음'}],['(주)로엔스튜디오',{ptype:'사업자',chk:'사업자번호 없음',alias:'로앤스튜디오'}],
+   ['크리아트',{ptype:'사업자',chk:'사업자번호 없음'}],['일반거래',{ptype:'개인',chk:'현금영수증 \'일반거래\' — 실제 고객 확인'}],['신경',{chk:'이름이 잘렸는지 확인'}]
+  ].forEach(([n,o]) => setC(n,o));
+  // 개인 고객: 주소가 비어 있으면 영수증·계산서에 적힌 공사 주소로 채움
+  db.clients.forEach(c => { if(cType(c)!=='개인' || c.addr) return;
+    const pl = db.invoices.filter(i => i.client===c.id && /[동로길읍면리]|아파트|\d+호/.test(i.place||'')).sort(byDateDesc)[0];
+    if(pl) c.addr = pl.place; });
+  cleanAutoClients(); linkClientNames(); autoMatchPay();
+  db.company.ptypeFix = '2026-12-18';
+  save(); render(); toast('거래처를 사업자·개인으로 정리했어요 (정리 전 자료는 BACK UP 폴더에 백업)');
+}
+/* 👤 개인 고객 목록 */
+const PL = {sort:'last', dir:-1};
+function plSort(k){ if(PL.sort===k) PL.dir = -PL.dir; else { PL.sort = k; PL.dir = (k==='last'||k==='sale'||k==='ar'||k==='cnt') ? -1 : 1; } render(); }
+function vPersonList(list){
+  const rows = list.map(c => {
+    const inv = db.invoices.filter(i => i.client===c.id && i.kind==='매출' && !isCx(i));
+    const vs = db.vouchers.filter(v => v.client===c.id && v.type==='입금');
+    const sites = [...new Set(db.sites.filter(s => s.client===c.id).map(s => s.name).concat(inv.map(i => sName(siteOfInv(i))).filter(Boolean)))];
+    const dates = inv.map(i => i.date).concat(vs.map(v => v.date)).filter(Boolean).sort();
+    return {c, name:c.name||'', tel:c.tel||'', addr:c.addr||'', site:sites.join(', '), cnt:inv.length, first:dates[0]||'', last:dates[dates.length-1]||'',
+      sale:sumBy(inv, invTotal), got:sumBy(vs,'amount'), ar:clientBal(c.id,'매출'), memo:[c.chk ? '⚠️ '+c.chk : '', c.memo && !/자동 (등록|추가)/.test(c.memo) ? c.memo : ''].filter(Boolean).join(' / ')};
+  }).filter(r => matchQ(F.q, r.name, r.tel, r.addr, r.site, r.memo, r.c.alias))
+    .sort((a,b) => { const x = a[PL.sort], y = b[PL.sort]; if(typeof x==='number') return PL.dir*(x-y) || a.name.localeCompare(b.name,'ko'); if(!x && y) return 1; if(x && !y) return -1; return PL.dir*String(x).localeCompare(String(y),'ko') || a.name.localeCompare(b.name,'ko'); });
+  const H = [['name','이름'],['tel','연락처'],['addr','공사 주소 (동·호수)'],['site','현장'],['cnt','건수',1],['first','첫 거래'],['last','최근 거래'],['sale','발행 금액',1],['got','입금 확인',1],['ar','미수금',1],['memo','메모']];
+  const head = H.map(([k,l,n]) => `<th class="${n?'r':''}"><div class="hcell"><span class="hl" onclick="plSort('${k}')" title="눌러서 정렬">${l}${PL.sort===k?(PL.dir>0?' ▲':' ▼'):''}</span></div></th>`).join('') + '<th>관리</th>';
+  const body = rows.map(r => `<tr class="${r.ar>0?'ar':''}"><td class="nm"><a class="link" onclick="clientDetail('${r.c.id}')">${esc(r.name)}</a></td><td>${esc(r.tel)}</td>
+    <td class="wrapc" title="${esc(r.addr)}">${esc(r.addr)}</td><td class="wrapc">${esc(r.site)}</td><td class="r">${r.cnt||'-'}</td><td class="c">${esc(r.first)}</td><td class="c">${esc(r.last)}</td>
+    <td class="r">${r.sale?won(r.sale):'-'}</td><td class="r">${r.got?won(r.got):'-'}</td><td class="r">${r.ar>0?`<span class="neg">${won(r.ar)}</span>`:'-'}</td><td class="wrapc mm" title="${esc(r.memo)}">${esc(r.memo)}</td>
+    <td class="acts"><button class="btn sm pri" onclick="lookClient('${r.c.id}')">조회</button><button class="btn sm" onclick="edit('clients','${r.c.id}')">수정</button></td></tr>`).join('');
+  return `<div style="background:#fff;border-left:4px solid #0f766e;padding:6px 12px;margin:6px 0 10px;font-weight:700">👤 개인 고객 ${rows.length}명 &nbsp;|&nbsp; 발행 금액 ${won(sumBy(rows,'sale'))} &nbsp;|&nbsp; <span class="neg">미수금 ${won(sumBy(rows.filter(r => r.ar>0),'ar'))}</span></div>
+  ${rows.length ? `<div class="tw cltw"><table class="cltab"><thead><tr>${head}</tr></thead><tbody>${body}</tbody>
+    <tfoot><tr><td>합계</td><td colspan="3">${rows.length}명</td><td class="r">${sumBy(rows,'cnt')}</td><td colspan="2"></td><td class="r">${won(sumBy(rows,'sale'))}</td><td class="r">${won(sumBy(rows,'got'))}</td><td class="r">${won(sumBy(rows.filter(r => r.ar>0),'ar'))}</td><td colspan="2"></td></tr></tfoot></table></div>` : '<div class="empty">조건에 맞는 개인 고객이 없어요.</div>'}
+  <p class="hint">사업자번호가 없고 사람 이름인 거래처가 자동으로 여기에 들어와요. 다르면 [수정] → '사업자 / 개인'에서 바꾸세요. 통장에 다른 이름으로 찍히는 분은 '다른 이름' 칸에 적어 두면 입금이 자동으로 짝지어져요.</p>`;
+}
 function fixCashCancels(){
   let n = 0;
   const CR = db.invoices.filter(i => /현금영수증/.test(i.doc||''));
@@ -3188,6 +3360,34 @@ function printStmt(id){
     ${copy('공급받는자 보관용')}${copy('공급자 보관용')}<script>window.onload=()=>window.print()<\/script></body></html>`);
   w.document.close();
 }
+
+/* ===== 업무관리는 한 창에서만 (2026-12-18) =====
+   두 창에서 같이 고치면 자료가 엇갈릴 수 있어서, 이미 열린 창이 있으면 이 창은 막고 알려 줌 */
+const ONE = {id: Math.random().toString(36).slice(2), ch: null, blocked: false};
+function oneBlock(msg){
+  ONE.blocked = true; window.oneBlocked = true;
+  let d = document.getElementById('oneWin');
+  if(!d){ d = document.createElement('div'); d.id = 'oneWin';
+    d.style.cssText = 'position:fixed;inset:0;background:rgba(15,23,42,.82);z-index:99999;display:flex;align-items:center;justify-content:center';
+    document.body.appendChild(d); }
+  d.innerHTML = `<div style="background:#fff;border-radius:12px;padding:26px 30px;max-width:440px;text-align:center;font-size:16px;line-height:1.6">
+    <div style="font-size:40px">⚠️</div><b style="font-size:19px">업무관리가 이미 다른 창에서 열려 있어요</b><p>${msg}</p>
+    <button class="btn" onclick="window.close()">이 창 닫기</button> <button class="btn pri" onclick="oneTake()">여기서 쓰기 (다른 창은 멈춤)</button></div>`;
+}
+function oneTake(){ ONE.blocked = false; window.oneBlocked = false; const d = document.getElementById('oneWin'); if(d) d.remove(); try{ ONE.ch.postMessage({t:'take', id:ONE.id}); }catch(e){} location.reload(); }
+(() => {
+  try{ ONE.ch = new BroadcastChannel('wn_work'); }catch(e){ return; }
+  ONE.ch.onmessage = e => { const m = e.data || {}; if(m.id===ONE.id) return;
+    if(m.t==='hello' && !ONE.blocked) ONE.ch.postMessage({t:'here', id:ONE.id});
+    if(m.t==='here' && !ONE.ready) oneBlock('같은 자료를 두 창에서 고치면 엇갈릴 수 있어요. 먼저 열린 창을 써 주세요.');
+    if(m.t==='take') oneBlock('다른 창에서 [여기서 쓰기]를 눌렀어요. 그 창을 써 주세요.'); };
+  ONE.ch.postMessage({t:'hello', id:ONE.id});
+  setTimeout(() => { ONE.ready = true; }, 700);
+  const beat = () => { if(!ONE.blocked) try{ localStorage.setItem('wnAlive:work', String(Date.now())); }catch(e){} };
+  beat(); setInterval(beat, 2000);
+  addEventListener('beforeunload', () => { if(!ONE.blocked) try{ localStorage.removeItem('wnAlive:work'); }catch(e){} });
+})();
+addEventListener('hashchange', () => { const h = location.hash.slice(1); if(['home','clients','sites','stock','acct','book','cards','cardbuy','report'].includes(h) && h!==view) go(h); });
 
 ensureDefaults();
 (() => { const h = location.hash.slice(1); if(['home','clients','sites','stock','acct','book','cards','cardbuy','report'].includes(h)) view = h; })();
