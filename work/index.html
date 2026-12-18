@@ -1305,6 +1305,7 @@ function invLedger(fixedDoc){
     ${fixedDoc ? '' : `<label>증빙종류${sel('doc', [['','전체'],['세금계산서','세금계산서'],['현금영수증','현금영수증'],['계산서','계산서']])}</label>`}
     ${any ? `<button class="btn" onclick="Object.assign(IF,{from:'',to:'',kind:'',client:'',site:'',kw:'',doc:''});render()">조건 지우기</button>` : ''}
     <span class="grow" style="flex:1"></span>
+    ${fixedDoc==='현금영수증' ? `<button class="btn big" onclick="crpOpen()">📋 홈택스 내역 붙여넣기·캡쳐</button>` : ''}
     <button class="btn pri big" onclick="edit('invoices',null,{doc:'${fixedDoc||'세금계산서'}'})">➕ ${fixedDoc||'세금계산서'} 입력</button></div>
   <div style="background:#fff;border-left:4px solid #c62828;padding:6px 12px;margin:6px 0 10px;font-weight:700;color:#c62828">
     🔍 일치 ${rows.length}건 &nbsp;|&nbsp; 공급가액 ${won(sumBy(rows,'supply'))} &nbsp;|&nbsp; 세액 ${won(sumBy(rows,'vat'))} &nbsp;|&nbsp; 합계 ${won(sumBy(rows,invTotal))}</div>
@@ -1533,6 +1534,195 @@ function printOrder(id){
   <script>window.onload=()=>window.print()<\/script></body></html>`);
   w.document.close();
   if(o.status==='작성'){ o.status='발주완료'; save(); render(); }
+}
+
+/* ===== 현금영수증: 홈택스 발급내역 붙여넣기 · 캡쳐 입력 (2026-12-18) =====
+   홈택스 화면이나 옮겨 둔 엑셀에서 표를 복사해 붙여넣거나, 캡쳐 이미지를 글자 인식으로 읽어 매출 현금영수증으로 넣음.
+   · 같은 승인번호는 건너뜀 (나중에 홈택스 자동입력으로 같은 건이 와도 두 번 안 들어감)
+   · 공급가액 + 부가세 = 총액 검산, 안 맞으면 빨간 줄
+   · 메모 '이름/이름/주소/공사내용' → 이름·같이 적힌 이름·주소(현장명)·공사 내용, 끝의 '잔금·계약금…'은 메모로
+   · 거래처: 전화번호 같은 곳 → 이름 같은 개인 고객 → 없으면 개인 고객으로 새로 등록 */
+let CRP = {rows:[]};
+const CR_HEAD = {date:['거래일시','거래일자','발행일자','매출일시','일시'], appr:['승인번호'], phone:['발급수단','신분확인','식별'], use:['용도'], deal:['거래구분','승인구분'],
+  supply:['공급가액'], vat:['부가세','세액'], total:['총거래금액','총금액','거래금액','합계'], memo:['메모','비고']};
+const CR_PAY = /^(잔금|계약금|중도금|선금|선수금|추가금|추가|입금)$/;
+const crpNum = v => { const s = String(v ?? '').trim(); const n = Number(s.replace(/\D/g,'')) || 0; return /^[-−]/.test(s) ? -n : n; };
+function crpPhone(v){
+  let d = String(v||'').replace(/\D/g,''); if(d.length===10 && d[0]==='1') d = '0'+d;
+  if(/^01\d{9}$/.test(d)) return d.slice(0,3)+'-'+d.slice(3,7)+'-'+d.slice(7);
+  if(/^01\d{8}$/.test(d)) return d.slice(0,3)+'-'+d.slice(3,6)+'-'+d.slice(6);
+  return String(v||'').trim();
+}
+const crpAddrLike = s => /^(서울|경기|인천|부산|대구|광주|대전|울산|세종|강원|충북|충남|충청|전북|전남|전라|경북|경남|경상|제주)/.test(s)
+  || (/\d/.test(s) && /(시|도|구|군|동|읍|면|리|로|길|아파트|빌라|타워|오피스텔|호|층)/.test(s));
+function crpMemo(memo){
+  memo = String(memo||'').trim();
+  const up = memo.indexOf('_'), site = up >= 0 ? memo.slice(up+1).trim() : '', pre = up >= 0 ? memo.slice(0, up) : memo;
+  const names = [], other = [], notes = []; let addr = '';
+  pre.split('/').map(s => s.trim()).filter(Boolean).forEach(s => {
+    if(CR_PAY.test(s)) notes.push(s);
+    else if(!addr && /^[가-힣]{2,4}$/.test(s) && !CO_MARK.test(s)) names.push(s);
+    else if(!addr && crpAddrLike(s)) addr = s;
+    else if(!names.length && !addr && s.length <= 20) names.push(s);   // 회사 이름 등
+    else other.push(s);
+  });
+  // 주소 끝의 '잔금'·'(203호입금)' 같은 덧붙임은 메모로
+  const m = addr.match(/\s+(잔금|계약금|중도금|선금|추가금|추가)\s*$/);
+  if(m){ notes.push(m[1]); addr = addr.slice(0, m.index).trim(); }
+  addr = addr.replace(/입금\s*\)?\s*$/, '').trim();
+  if((addr.match(/\)/g)||[]).length > (addr.match(/\(/g)||[]).length) addr = addr.replace(/\)\s*$/, '').trim();
+  return {name: names[0] || '', more: names.slice(1).join(', '), addr, site, desc: other.join(', '), note: notes.join(', ')};
+}
+/* 탭으로 나뉜 글(엑셀·홈택스 표 복사) → 제목줄로 칸 찾기. 탭이 없으면(캡쳐 글자 인식) 한 줄씩 모양으로 */
+function crpParseText(text){
+  const lines = String(text||'').replace(/\r/g,'').split('\n').map(l => l.split('\t').map(x => x.trim())).filter(r => r.some(Boolean));
+  const hi = lines.findIndex(r => r.length > 3 && r.some(c => /승인번호/.test(c)));
+  const out = [];
+  if(hi >= 0){
+    const h = lines[hi].map(c => c.replace(/\s/g,'')), C = {};
+    Object.keys(CR_HEAD).forEach(k => { C[k] = h.findIndex(c => CR_HEAD[k].some(w => c.includes(w))); });
+    lines.slice(hi+1).forEach(r => { const g = k => C[k] >= 0 ? (r[C[k]] || '') : '';
+      if(!g('appr') || /승인번호/.test(g('appr'))) return;
+      out.push({date:g('date'), appr:g('appr'), phone:g('phone'), use:g('use'), deal:g('deal'), supply:g('supply'), vat:g('vat'), total:g('total'), memo:g('memo')}); });
+  }
+  if(!out.length) lines.forEach(r => { const o = crpLine(r.join(' ')); if(o) out.push(o); });
+  return out;
+}
+function crpLine(l){
+  l = l.replace(/[|｜]/g,' ').replace(/\s+/g,' ').trim();
+  const m = l.match(/(20\d{2})\s*[-.\/]\s*(\d{1,2})\s*[-.\/]\s*(\d{1,2})(?:\s+\d{1,2}\s*[:.]\s*\d{2}(?:\s*[:.]\s*\d{2})?)?\s+([A-Za-z0-9]{6,12})\s+(\S+)\s+(\S+)\s+(\S+)\s+(-?[\d,.]+)\s+(-?[\d,.]+)\s+(-?[\d,.]+)\s*(.*)$/);
+  if(!m) return null;
+  return {date:`${m[1]}-${m[2]}-${m[3]}`, appr:m[4], phone:m[5], use:m[6], deal:m[7], supply:m[8], vat:m[9], total:m[10], memo:m[11]};
+}
+function crpBuild(raw, fromImg){
+  const seen = new Set(db.invoices.map(i => String(i.approval||'').trim()).filter(Boolean)), batch = new Set();
+  return raw.map(r => {
+    const cancel = /취소/.test(r.deal), appr = String(r.appr||'').replace(/\s/g,'').toUpperCase(), key = appr + (cancel ? '-취소' : '');
+    const total = Math.abs(crpNum(r.total)), vat = String(r.vat).trim()!=='' ? Math.abs(crpNum(r.vat)) : Math.round(total/11);
+    const supply = String(r.supply).trim()!=='' ? Math.abs(crpNum(r.supply)) : total - vat;
+    const dm = String(r.date||'').match(/(20\d{2})\D*(\d{1,2})\D*(\d{1,2})/), mm = crpMemo(r.memo);
+    const o = Object.assign({on:true, date: dm ? `${dm[1]}-${dm[2].padStart(2,'0')}-${dm[3].padStart(2,'0')}` : '', appr, cancel, key,
+      phone: crpPhone(r.phone), use: r.use||'', supply, vat, total, raw: r.memo||'', ocr: !!fromImg}, mm);
+    o.dup = !!appr && (seen.has(key) || batch.has(key)); batch.add(key); if(o.dup || !appr) o.on = false;
+    return o;
+  });
+}
+const crpBad = o => !o.date || !o.appr || !o.total || o.supply + o.vat !== o.total;
+/* 거래처 찾기 (commit이면 새 거래처를 실제로 만들고 빈 칸 채움) */
+function crpResolve(rows, commit){
+  const made = {};
+  return rows.map(o => {
+    if(!o.on) return null;
+    const ph = String(o.phone).replace(/\D/g,''), nk = coKey(o.name);
+    if(ph.length >= 10 && made[ph]) return made[ph];
+    let c = null, why = '';
+    if(ph.length >= 10){ const hit = db.clients.filter(x => [x.tel, x.tel2].some(t => String(t||'').replace(/\D/g,'')===ph)); if(hit.length===1){ c = hit[0]; why = '전화번호 같음'; } }
+    let sameName = [];
+    if(!c && nk.length >= 2){
+      sameName = db.clients.filter(x => coKey(x.name)===nk || aliasList(x).some(a => coKey(a)===nk));
+      const pick = sameName.filter(x => { const t = String(x.tel||'').replace(/\D/g,''); return !t || !ph || t===ph; });
+      if(pick.length===1){ c = pick[0]; why = '이름 같음'; }
+    }
+    if(!c && nk.length < 2) return null;   // 이름 없음 → 거래처 없이 넣음
+    let r;
+    if(c){
+      if(commit){ if(!c.tel && ph.length >= 10) c.tel = o.phone; if(!c.addr && o.addr) c.addr = o.addr; }
+      r = {c, why, isNew:false};
+    } else {
+      const nc = {id:uid(), ts:Date.now(), name:o.name, kind:'매출처(발주처)', ptype: CO_MARK.test(o.name) ? '사업자' : '개인', tel: ph.length >= 10 ? o.phone : '', addr:o.addr, since:o.date,
+        memo:'자동 등록 (현금영수증 붙여넣기)', chk: sameName.length ? '같은 이름 거래처가 이미 있어요 (전화번호 다름) — 같은 사람인지 확인' : ''};
+      if(commit) db.clients.push(nc);
+      r = {c:nc, why: sameName.length ? '새로 등록 (같은 이름 있음 — 확인)' : '새로 등록', isNew:true};
+    }
+    if(ph.length >= 10) made[ph] = r;
+    return r;
+  });
+}
+function crpOpen(){
+  CRP = {rows:[]};
+  modal('📋 홈택스 현금영수증 발급내역 넣기', `<p class="hint">홈택스 화면(또는 옮겨 둔 엑셀)에서 표를 <b>제목줄째</b> 잡아 <b>Ctrl+C</b> → 아래 칸에 <b>Ctrl+V</b> 하면 바로 읽어요.
+      캡쳐 이미지밖에 없으면 이미지를 이 칸에 붙여넣거나 [📷 캡쳐 이미지 고르기]를 누르세요 (글자 인식이라 숫자를 꼭 확인해 주세요).
+      같은 승인번호는 두 번 들어가지 않아요. 매출 현금영수증으로 들어가요.</p>
+    <textarea id="crpText" rows="4" style="width:100%;font-family:inherit;font-size:14px" placeholder="여기에 붙여넣기 (Ctrl+V)"></textarea>
+    <div class="bar" style="margin:8px 0;display:flex;gap:8px;align-items:center;flex-wrap:wrap"><button class="btn pri" onclick="crpRead()">다시 읽기</button>
+      <label class="btn" style="cursor:pointer">📷 캡쳐 이미지 고르기<input type="file" accept="image/*" style="display:none" onchange="crpImage(this.files[0]);this.value=''"></label>
+      <span id="crpSay" class="hint" style="margin:0"></span></div>
+    <div id="crpPrev"></div>`, crpSave, 'full');
+  const ta = $('#crpText');
+  ta.addEventListener('paste', e => {
+    const cd = e.clipboardData; if(!cd) return;
+    const txt = cd.getData('text/plain') || '', img = [...(cd.items||[])].find(x => x.type && x.type.startsWith('image/'));
+    if(!txt.trim() && img){ e.preventDefault(); crpImage(img.getAsFile()); return; }   // 엑셀 복사는 글자+그림이 같이 오므로 글자를 우선
+    setTimeout(crpRead, 0);
+  });
+  ta.focus();
+}
+function crpRead(fromImg){
+  const t = ($('#crpText')||{}).value || '';
+  CRP.rows = crpBuild(crpParseText(t), fromImg===true || CRP.img);
+  crpRender();
+}
+async function crpImage(file){
+  if(!file) return;
+  const say = m => { const s = $('#crpSay'); if(s) s.textContent = m; };
+  try{
+    say('🔎 글자 인식 준비 중... (처음 한 번은 1분 정도 걸려요)');
+    await ensureTess();
+    const url = URL.createObjectURL(file), img = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = url; });
+    const sc = Math.min(3, Math.max(1.5, 2400 / img.width)), c = document.createElement('canvas');
+    c.width = Math.round(img.width*sc); c.height = Math.round(img.height*sc);
+    const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0,0,c.width,c.height); x.filter = 'grayscale(1) contrast(1.4)'; x.drawImage(img, 0, 0, c.width, c.height);
+    URL.revokeObjectURL(url);
+    const r = await Tesseract.recognize(c, 'kor+eng', {logger: m => { if(m.status==='recognizing text') say(`🔎 글자 읽는 중... ${Math.round(m.progress*100)}%`); }});
+    $('#crpText').value = r.data.text; CRP.img = true;
+    crpRead(true);
+    say(CRP.rows.length ? `캡쳐에서 ${CRP.rows.length}줄 읽었어요 — 승인번호·금액을 꼭 확인해 주세요` : '캡쳐에서 표를 찾지 못했어요. 엑셀에서 복사해 붙여넣는 쪽이 정확해요.');
+  }catch(e){ say('⚠ ' + (e.message || e)); }
+}
+function crpSet(i, k, el, num){ const o = CRP.rows[i]; if(!o) return; o[k] = num ? N(el.value) : el.value.trim(); if(k==='appr'){ o.key = o.appr.toUpperCase() + (o.cancel ? '-취소' : ''); } crpRender(); }
+function crpRender(){
+  const box = $('#crpPrev'); if(!box) return;
+  const R = CRP.rows;
+  if(!R.length){ box.innerHTML = ($('#crpText')||{}).value ? '<p class="hint" style="color:#c62828">읽은 줄이 없어요. 제목줄(거래일시·승인번호·…·메모)까지 같이 복사했는지 확인해 주세요.</p>' : ''; return; }
+  const res = crpResolve(R, false), on = R.filter(r => r.on), sg = r => r.cancel ? -1 : 1;
+  const inp = (i, k, w, num) => `<input value="${esc(num ? won(R[i][k]) : R[i][k])}" style="width:${w}px;${num?'text-align:right':''}" onchange="crpSet(${i},'${k}',this,${num?1:0})">`;
+  const rows = R.map((r, i) => Object.assign({_i:i}, r));
+  box.innerHTML = `<div style="background:#fff;border-left:4px solid #c62828;padding:6px 12px;margin:4px 0 8px;font-weight:700;color:#c62828">
+      넣을 ${on.length}건 &nbsp;|&nbsp; 공급가액 ${won(on.reduce((a,r) => a + sg(r)*r.supply, 0))} &nbsp;|&nbsp; 부가세 ${won(on.reduce((a,r) => a + sg(r)*r.vat, 0))} &nbsp;|&nbsp; 합계 ${won(on.reduce((a,r) => a + sg(r)*r.total, 0))}
+      ${R.some(r => r.dup) ? ` &nbsp;·&nbsp; 이미 있는 승인번호 ${R.filter(r => r.dup).length}건 건너뜀` : ''}</div>
+    <p class="hint" style="margin:0 0 6px">이름·주소·공사 내용·금액 칸은 고칠 수 있어요. 주소는 영수증 '현장명'과 거래처 주소(빈 칸일 때)에 들어가요.</p>
+    <style>.crp td,.crp th{padding:5px 6px!important;font-size:13px}.crp input:not([type=checkbox]){padding:3px 5px!important;font-size:13px!important;height:28px!important;min-height:0!important;border-radius:4px}.crp td:nth-last-child(-n+2){white-space:nowrap}</style>
+    <div class="ledger crp">${tbl([
+      {l:'넣기',f:x => `<input type="checkbox" ${x.on?'checked':''} ${x.dup?'disabled':''} onchange="CRP.rows[${x._i}].on=this.checked;crpRender()">`},
+      {l:'확인',f:x => x.dup ? '<span class="tag t-gray">이미 있음</span>' : !x.appr ? '<span class="tag t-red">승인번호 없음</span>'
+        : crpBad(x) ? '<span class="tag t-red">금액·날짜 확인</span>' : [x.cancel ? '<span class="tag t-orange">취소</span>' : '', x.ocr ? '<span class="tag t-orange">캡쳐 — 숫자 확인</span>' : '', !x.name ? '<span class="tag t-orange">이름 입력</span>' : ''].filter(Boolean).join(' ') || '<span class="tag t-green">OK</span>'},
+      {l:'거래일',f:x => esc(x.date)},{l:'승인번호',f:x => x.ocr ? inp(x._i,'appr',95) : esc(x.key)},{l:'휴대폰',f:x => esc(x.phone)},
+      {l:'이름',f:x => inp(x._i,'name',62)},{l:'같이 적힌 이름',f:x => inp(x._i,'more',55)},{l:'주소 (현장명)',f:x => inp(x._i,'addr',220)},{l:'공사 내용',f:x => inp(x._i,'desc',55)},{l:'메모',f:x => inp(x._i,'note',45)},
+      {l:'공급가액',n:1,f:x => inp(x._i,'supply',80,1)},{l:'부가세',n:1,f:x => inp(x._i,'vat',68,1)},{l:'합계',n:1,f:x => inp(x._i,'total',80,1)},
+      {l:'거래처',f:x => { const z = res[x._i]; return !x.on ? '' : z ? `${esc(z.c.name)} <small style="color:#666">(${esc(z.why)})</small>` : '<small style="color:#666">이름 없음 — 거래처 없이</small>'; }},
+    ], rows, '')}</div>`;
+}
+function crpSave(){
+  const R = CRP.rows.filter(r => r.on);
+  if(!R.length){ toast('넣을 줄이 없어요'); return; }
+  const bad = R.filter(crpBad);
+  if(bad.length){ alert(`금액(공급가액 + 부가세 = 합계)이나 날짜가 안 맞는 줄이 ${bad.length}건 있어요.\n빨간 줄을 고치거나 '넣기'를 빼 주세요.`); return; }
+  const seen = new Set(db.invoices.map(i => String(i.approval||'').trim()).filter(Boolean));
+  const res = crpResolve(CRP.rows, true);
+  let n = 0, nc = 0;
+  CRP.rows.forEach((o, i) => {
+    if(!o.on || seen.has(o.key)) return; seen.add(o.key);
+    const z = res[i], s = o.cancel ? -1 : 1, ph = String(o.phone).replace(/\D/g,'');
+    if(z && z.isNew) nc++;
+    const notes = [/지출/.test(o.use) ? '지출증빙용' : o.use ? '소비자소득공제용' : '', o.note, o.more ? '같이 적힌 이름: '+o.more : '', o.cancel ? '취소 거래' : '',
+      o.ocr ? '홈택스 캡쳐로 입력' : '홈택스 발급내역 붙여넣기', !o.name ? '이름 확인 필요' : ''].filter(Boolean);
+    db.invoices.push({id:uid(), ts:Date.now(), kind:'매출', doc:'현금영수증', date:o.date, client: z ? z.c.id : '', cname: z ? z.c.name : (o.name || '(개인 — 이름 입력)'),
+      place: o.site || o.addr, desc: o.desc, supply: s*o.supply, vat: s*o.vat, total: s*o.total,
+      idno: ph.length >= 10 ? ph.slice(0,3)+'****'+ph.slice(-4) : o.phone, approval: o.key, nts:true, memo: notes.join(' / ')});
+    n++;
+  });
+  save(); closeM(); render();
+  toast(`현금영수증 ${n}건 넣었어요` + (nc ? ` · 새 거래처 ${nc}곳` : ''));
 }
 
 /* ===== 회계·장부 ===== */
