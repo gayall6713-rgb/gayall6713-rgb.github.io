@@ -1395,7 +1395,7 @@ function invLedger(fixedDoc){
     ${fixedDoc ? '' : `<label>증빙종류${sel('doc', [['','전체'],['세금계산서','세금계산서'],['현금영수증','현금영수증'],['계산서','계산서']])}</label>`}
     ${any ? `<button class="btn" onclick="Object.assign(IF,{from:'',to:'',kind:'',client:'',site:'',kw:'',doc:''});render()">조건 지우기</button>` : ''}
     <span class="grow" style="flex:1"></span>
-    ${fixedDoc==='현금영수증' ? `<button class="btn big" onclick="crpOpen()">📋 홈택스 내역 붙여넣기·캡쳐</button>` : ''}
+    ${fixedDoc==='현금영수증' ? `<button class="btn big" onclick="crpOpen()">📋 홈택스 엑셀 파일·붙여넣기·캡쳐</button>` : ''}
     <button class="btn pri big" onclick="edit('invoices',null,{doc:'${fixedDoc||'세금계산서'}'})">➕ ${fixedDoc||'세금계산서'} 입력</button></div>
   <div style="background:#fff;border-left:4px solid #c62828;padding:6px 12px;margin:6px 0 10px;font-weight:700;color:#c62828">
     🔍 일치 ${rows.length}건 &nbsp;|&nbsp; 공급가액 ${won(sumBy(rows,'supply'))} &nbsp;|&nbsp; 세액 ${won(sumBy(rows,'vat'))} &nbsp;|&nbsp; 합계 ${won(sumBy(rows,invTotal))}</div>
@@ -1634,7 +1634,7 @@ function printOrder(id){
    · 거래처: 전화번호 같은 곳 → 이름 같은 개인 고객 → 없으면 개인 고객으로 새로 등록 */
 let CRP = {rows:[]};
 const CR_HEAD = {date:['거래일시','거래일자','발행일자','매출일시','일시'], appr:['승인번호'], phone:['발급수단','신분확인','식별'], use:['용도'], deal:['거래구분','승인구분'],
-  supply:['공급가액'], vat:['부가세','세액'], total:['총거래금액','총금액','거래금액','합계'], memo:['메모','비고']};
+  supply:['공급가액'], vat:['부가세','세액'], total:['총거래금액','총금액','거래금액','합계'], memo:['메모','비고'], result:['발급결과','처리결과']};
 const CR_PAY = /^(잔금|계약금|중도금|선금|선수금|추가금|추가|입금)$/;
 const crpNum = v => { const s = String(v ?? '').trim(); const n = Number(s.replace(/\D/g,'')) || 0; return /^[-−]/.test(s) ? -n : n; };
 function crpPhone(v){
@@ -1673,7 +1673,7 @@ function crpParseText(text){
     Object.keys(CR_HEAD).forEach(k => { C[k] = h.findIndex(c => CR_HEAD[k].some(w => c.includes(w))); });
     lines.slice(hi+1).forEach(r => { const g = k => C[k] >= 0 ? (r[C[k]] || '') : '';
       if(!g('appr') || /승인번호/.test(g('appr'))) return;
-      out.push({date:g('date'), appr:g('appr'), phone:g('phone'), use:g('use'), deal:g('deal'), supply:g('supply'), vat:g('vat'), total:g('total'), memo:g('memo')}); });
+      out.push({date:g('date'), appr:g('appr'), phone:g('phone'), use:g('use'), deal:g('deal'), supply:g('supply'), vat:g('vat'), total:g('total'), memo:g('memo'), result:g('result')}); });
   }
   if(!out.length) lines.forEach(r => { const o = crpLine(r.join(' ')); if(o) out.push(o); });
   return out;
@@ -1693,7 +1693,8 @@ function crpBuild(raw, fromImg){
     const dm = String(r.date||'').match(/(20\d{2})\D*(\d{1,2})\D*(\d{1,2})/), mm = crpMemo(r.memo);
     const o = Object.assign({on:true, date: dm ? `${dm[1]}-${dm[2].padStart(2,'0')}-${dm[3].padStart(2,'0')}` : '', appr, cancel, key,
       phone: crpPhone(r.phone), use: r.use||'', supply, vat, total, raw: r.memo||'', ocr: !!fromImg}, mm);
-    o.dup = !!appr && (seen.has(key) || batch.has(key)); batch.add(key); if(o.dup || !appr) o.on = false;
+    o.fail = /실패|오류/.test(r.result||'');
+    o.dup = !!appr && (seen.has(key) || batch.has(key)); batch.add(key); if(o.dup || !appr || o.fail) o.on = false;
     return o;
   });
 }
@@ -1732,22 +1733,50 @@ function crpResolve(rows, commit){
 }
 function crpOpen(){
   CRP = {rows:[]};
-  modal('📋 홈택스 현금영수증 발급내역 넣기', `<p class="hint">홈택스 화면(또는 옮겨 둔 엑셀)에서 표를 <b>제목줄째</b> 잡아 <b>Ctrl+C</b> → 아래 칸에 <b>Ctrl+V</b> 하면 바로 읽어요.
+  modal('📋 홈택스 현금영수증 발급내역 넣기', `<p class="hint"><b>홈택스에서 내려받은 엑셀 파일</b>(현금영수증 발급결과 상세조회 .xls·.xlsx)은 [📂 엑셀 파일 고르기]를 누르거나, 파일을 아래 칸에 <b>끌어다 놓거나</b>, 탐색기에서 파일을 복사(Ctrl+C)해 아래 칸에 <b>Ctrl+V</b> 하면 바로 읽어요.
+      홈택스 화면(또는 옮겨 둔 엑셀)에서 표를 <b>제목줄째</b> 잡아 <b>Ctrl+C</b> → 아래 칸에 <b>Ctrl+V</b> 해도 돼요.
       캡쳐 이미지밖에 없으면 이미지를 이 칸에 붙여넣거나 [📷 캡쳐 이미지 고르기]를 누르세요 (글자 인식이라 숫자를 꼭 확인해 주세요).
       같은 승인번호는 두 번 들어가지 않아요. 매출 현금영수증으로 들어가요.</p>
-    <textarea id="crpText" rows="4" style="width:100%;font-family:inherit;font-size:14px" placeholder="여기에 붙여넣기 (Ctrl+V)"></textarea>
+    <textarea id="crpText" rows="4" style="width:100%;font-family:inherit;font-size:14px" placeholder="여기에 붙여넣기 (Ctrl+V) · 엑셀 파일·캡쳐 이미지를 끌어다 놓아도 돼요"></textarea>
     <div class="bar" style="margin:8px 0;display:flex;gap:8px;align-items:center;flex-wrap:wrap"><button class="btn pri" onclick="crpRead()">다시 읽기</button>
+      <label class="btn pri" style="cursor:pointer">📂 엑셀 파일 고르기<input type="file" accept=".xls,.xlsx,.csv,.txt" multiple style="display:none" onchange="crpFiles([...this.files]);this.value=''"></label>
       <label class="btn" style="cursor:pointer">📷 캡쳐 이미지 고르기<input type="file" accept="image/*" style="display:none" onchange="crpImage(this.files[0]);this.value=''"></label>
       <span id="crpSay" class="hint" style="margin:0"></span></div>
     <div id="crpPrev"></div>`, crpSave, 'full');
   const ta = $('#crpText');
   ta.addEventListener('paste', e => {
     const cd = e.clipboardData; if(!cd) return;
+    const fl = [...(cd.files||[])].filter(f => !/^image\//.test(f.type));
+    if(fl.length){ e.preventDefault(); crpFiles(fl); return; }   // 탐색기에서 복사한 엑셀 파일
     const txt = cd.getData('text/plain') || '', img = [...(cd.items||[])].find(x => x.type && x.type.startsWith('image/'));
     if(!txt.trim() && img){ e.preventDefault(); crpImage(img.getAsFile()); return; }   // 엑셀 복사는 글자+그림이 같이 오므로 글자를 우선
     setTimeout(crpRead, 0);
   });
+  ta.addEventListener('dragover', e => { e.preventDefault(); ta.style.outline = '3px dashed #1565c0'; });
+  ta.addEventListener('dragleave', () => { ta.style.outline = ''; });
+  ta.addEventListener('drop', e => { const fl = [...((e.dataTransfer||{}).files||[])]; ta.style.outline = ''; if(!fl.length) return; e.preventDefault(); crpFiles(fl); });
   ta.focus();
+}
+/* 엑셀·CSV 파일(여러 개 가능) → 표를 탭 글자로 바꿔 붙여넣기와 같은 방식으로 읽음. 이미지는 글자 인식으로 */
+async function crpFiles(files){
+  const say = m => { const s = $('#crpSay'); if(s) s.textContent = m; };
+  const img = files.find(f => /^image\//.test(f.type)), docs = files.filter(f => !/^image\//.test(f.type));
+  if(!docs.length){ if(img) crpImage(img); return; }
+  if(docs.some(f => /\.xlsx?$/i.test(f.name)) && !window.XLSX){ say('⚠ 엑셀 파일을 읽으려면 인터넷 연결이 필요해요'); return; }
+  const parts = [], bad = [];
+  for(const f of docs){
+    try{
+      if(/\.(csv|txt)$/i.test(f.name) && !window.XLSX){ parts.push((await f.text()).split(/\r?\n/).map(l => l.split(',').join('\t')).join('\n')); continue; }
+      const wb = XLSX.read(await f.arrayBuffer(), {type:'array', raw:false});
+      const A = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], {header:1, raw:false, defval:''});
+      if(!A.some(r => r.some(c => /승인번호/.test(String(c))))){ bad.push(f.name); continue; }
+      parts.push(A.map(r => r.map(c => String(c).replace(/[\t\r\n]+/g,' ').trim()).join('\t')).join('\n'));
+    }catch(e){ bad.push(f.name); }
+  }
+  CRP.img = false;
+  const ta = $('#crpText'); if(ta) ta.value = parts.join('\n');
+  crpRead();
+  say((CRP.rows.length ? `📂 파일 ${parts.length}개에서 ${CRP.rows.length}줄 읽었어요` : '파일에서 현금영수증 표를 찾지 못했어요') + (bad.length ? ` · ⚠ 읽지 못한 파일: ${bad.join(', ')}` : ''));
 }
 function crpRead(fromImg){
   const t = ($('#crpText')||{}).value || '';
@@ -1786,7 +1815,7 @@ function crpRender(){
     <style>.crp td,.crp th{padding:5px 6px!important;font-size:13px}.crp input:not([type=checkbox]){padding:3px 5px!important;font-size:13px!important;height:28px!important;min-height:0!important;border-radius:4px}.crp td:nth-last-child(-n+2){white-space:nowrap}</style>
     <div class="ledger crp">${tbl([
       {l:'넣기',f:x => `<input type="checkbox" ${x.on?'checked':''} ${x.dup?'disabled':''} onchange="CRP.rows[${x._i}].on=this.checked;crpRender()">`},
-      {l:'확인',f:x => x.dup ? '<span class="tag t-gray">이미 있음</span>' : !x.appr ? '<span class="tag t-red">승인번호 없음</span>'
+      {l:'확인',f:x => x.fail ? '<span class="tag t-gray">발급 실패 — 안 넣음</span>' : x.dup ? '<span class="tag t-gray">이미 있음</span>' : !x.appr ? '<span class="tag t-red">승인번호 없음</span>'
         : crpBad(x) ? '<span class="tag t-red">금액·날짜 확인</span>' : [x.cancel ? '<span class="tag t-orange">취소</span>' : '', x.ocr ? '<span class="tag t-orange">캡쳐 — 숫자 확인</span>' : '', !x.name ? '<span class="tag t-orange">이름 입력</span>' : ''].filter(Boolean).join(' ') || '<span class="tag t-green">OK</span>'},
       {l:'거래일',f:x => esc(x.date)},{l:'승인번호',f:x => x.ocr ? inp(x._i,'appr',95) : esc(x.key)},{l:'휴대폰',f:x => esc(x.phone)},
       {l:'이름',f:x => inp(x._i,'name',62)},{l:'같이 적힌 이름',f:x => inp(x._i,'more',55)},{l:'주소 (현장명)',f:x => inp(x._i,'addr',220)},{l:'공사 내용',f:x => inp(x._i,'desc',55)},{l:'메모',f:x => inp(x._i,'note',45)},
@@ -1807,7 +1836,7 @@ function crpSave(){
     const z = res[i], s = o.cancel ? -1 : 1, ph = String(o.phone).replace(/\D/g,'');
     if(z && z.isNew) nc++;
     const notes = [/지출/.test(o.use) ? '지출증빙용' : o.use ? '소비자소득공제용' : '', o.note, o.more ? '같이 적힌 이름: '+o.more : '', o.cancel ? '취소 거래' : '',
-      o.ocr ? '홈택스 캡쳐로 입력' : '홈택스 발급내역 붙여넣기', !o.name ? '이름 확인 필요' : ''].filter(Boolean);
+      o.ocr ? '홈택스 캡쳐로 입력' : '홈택스 발급내역 넣기', !o.name ? '이름 확인 필요' : ''].filter(Boolean);
     db.invoices.push({id:uid(), ts:Date.now(), kind:'매출', doc:'현금영수증', date:o.date, client: z ? z.c.id : '', cname: z ? z.c.name : (o.name || '(개인 — 이름 입력)'),
       place: o.site || o.addr, desc: o.desc, supply: s*o.supply, vat: s*o.vat, total: s*o.total,
       idno: o.phone, approval: o.key, nts:true, memo: notes.join(' / ')});
