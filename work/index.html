@@ -1257,7 +1257,7 @@ function vSites(){
   return `<h2 class="title">현장·공사 관리</h2>
   <div class="bar">${searchBox('현장명, 발주처, 담당자')}
     <select id="st_s" onchange="setF('status',this)"><option value="">전체 상태</option>${['진행','대기','준공','하자보수'].map(k => `<option${F.status===k?' selected':''}>${k}</option>`).join('')}</select>
-    <span class="grow"></span><button class="btn big" onclick="SV.review=true;render()">🔎 현장명 검토·합치기</button><button class="btn pri big" onclick="edit('sites')">➕ 새 현장</button></div>
+    <span class="grow"></span><button class="btn big" onclick="SV.review=true;render()">🔎 현장명 검토·합치기</button><label class="btn big" style="cursor:pointer" title="스케줄러 '현금영수증 발급목록' 또는 홈택스 '현금영수증 발급결과 상세조회' 엑셀">📂 현금영수증 파일로 거래처·현장 등록<input type="file" accept=".xls,.xlsx,.csv" multiple style="display:none" onchange="siteImpFiles(this)"></label><button class="btn pri big" onclick="edit('sites')">➕ 새 현장</button></div>
   <div class="bar">
     <span class="gs-chip${!SV.chk?' on':''}" onclick="SV.chk='';render()">전체 ${st0.length}</span>
     <span class="gs-chip${SV.chk==='bad'?' on':''}" onclick="SV.chk='bad';render()">⚠️ 발행·입금 안 맞음 ${bad.length}</span>
@@ -1284,6 +1284,82 @@ function siteFillAmt(){
   if(!confirm(`계약금액이 비어 있는 현장 ${L.length}곳에 이 현장으로 들어온 입금 합계를 계약금액으로 넣을까요?\n(단발 공사용 — 이미 계약금액이 있는 현장은 그대로 둬요)`)) return;
   L.forEach(r => { r.s.amount = r.x.recv; if(!r.s.memo || !/계약금액=입금액/.test(r.s.memo)) r.s.memo = [r.s.memo, '계약금액=입금액(단발)'].filter(Boolean).join(' / '); });
   save(); render(); toast(`${L.length}곳의 계약금액을 채웠어요`);
+}
+/* 현금영수증 파일(스케줄러 '현금영수증 발급목록' 또는 홈택스 '발급결과 상세조회') → 거래처(고객)·현장 등록. 미리 보고 [저장]을 눌러야 실제로 넣음 */
+let SIMP = null;
+async function siteImpFiles(inp){
+  const files = [...inp.files]; inp.value = ''; if(!files.length) return;
+  if(!window.XLSX){ toast('엑셀 파일을 읽으려면 인터넷 연결이 필요해요'); return; }
+  const rows = [], bad = [];
+  for(const f of files){
+    try{
+      const wb = XLSX.read(await f.arrayBuffer(), {type:'array', raw:false});
+      const A = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], {header:1, raw:false, defval:''});
+      const sp = x => String(x).replace(/\s/g,'');
+      const hi = A.findIndex(r => r.some(x => sp(x)==='고객명') && r.some(x => sp(x)==='발급번호'));
+      if(hi >= 0){   // ① 스케줄러 현금영수증 발급목록
+        const H = A[hi].map(sp), col = k => H.findIndex(x => x.includes(k));
+        const C = {date:col('입금일'), name:col('고객명'), no:col('발급번호'), src:col('번호출처'), amt:col('금액'), addr:col('현장주소'), st:col('상태')};
+        A.slice(hi+1).forEach(r => {
+          const g = k => C[k] >= 0 ? String(r[C[k]]||'').trim() : '';
+          const name = g('name'); if(!name || /^합계$/.test(name)) return;
+          const d = telD(g('no')), own = !/따로/.test(g('src')) && /^01\d{8,9}$/.test(d);
+          rows.push({on:true, name, phone: own ? crpPhone(d) : '', addr:g('addr'), site:'', date:g('date').slice(0,10), total:N(g('amt')), src:'발급목록'});
+        });
+        continue;
+      }
+      if(A.some(r => r.some(c => /승인번호/.test(String(c))))){   // ② 홈택스 발급결과 상세조회 (메모 칸: 이름/주소_현장명)
+        const raw = crpParseText(A.map(r => r.map(c => String(c).replace(/[\t\r\n]+/g,' ').trim()).join('\t')).join('\n'));
+        crpBuild(raw).forEach(o => { if(o.fail || o.cancel || !o.name) return;
+          rows.push({on:true, name:o.name, phone: isMaskTel(o.phone) ? '' : o.phone, addr:o.addr, site:o.site, date:o.date, total:o.total, src:'홈택스'}); });
+        continue;
+      }
+      bad.push(f.name);
+    }catch(e){ bad.push(f.name); }
+  }
+  SIMP = {rows, bad};
+  siteImpShow();
+}
+/* 한 줄 → 거래처·현장 계획 (commit이면 실제로 만들고 빈 칸 채움) */
+function siteImpPlan(commit){
+  const R = SIMP.rows, res = crpResolve(R, commit), made = {}, out = [];
+  R.forEach((o, i) => {
+    if(!o.on) return;
+    const z = res[i], nm = (o.site || o.addr || '').trim();
+    let s = null;
+    if(nm){
+      const k = siteKey(nm), ka = siteKey(o.addr);
+      s = made[k] || db.sites.find(x => [x.name, x.addr].some(n => { const kk = siteKey(n); return kk && (kk===k || (ka && kk===ka)); }));
+      if(!s){ s = {id:uid(), name:nm, client: z ? z.c.id : '', status:'진행', start:o.date || '', addr:o.addr || '', memo:'현금영수증 파일로 자동 등록'}; if(commit) db.sites.push(s); made[k] = s; }
+      else if(commit){ if(!s.client && z) s.client = z.c.id; if(!s.addr && o.addr) s.addr = o.addr; if(!s.start && o.date) s.start = o.date; }
+    }
+    out.push({o, z, s, sNew: !!s && Object.values(made).includes(s)});
+  });
+  return out;
+}
+function siteImpShow(){
+  if(!SIMP) return;
+  const P = siteImpPlan(false), nc = new Set(P.filter(p => p.z && p.z.isNew).map(p => coKey(p.z.c.name))).size, ns = new Set(P.filter(p => p.s && p.sNew).map(p => p.s)).size;
+  const tag = (on, t1, t2) => on ? `<span class="tag t-green">${t1}</span>` : `<span class="tag t-gray">${t2}</span>`;
+  modal('🏗️ 현금영수증 파일로 거래처·현장 등록', `<p>읽은 줄 <b>${SIMP.rows.length}줄</b> · 새로 등록할 거래처 <b>${nc}곳</b> · 새로 등록할 현장 <b>${ns}곳</b></p>
+    <p class="hint">고객은 전화번호 → 이름 순으로 이미 있는 거래처를 찾고, 없으면 개인 고객으로 새로 등록해요. 현장은 '_현장명'이 있으면 그 이름, 없으면 <b>현장 주소</b>를 현장명으로 써요. 같은 이름·주소의 현장이 이미 있으면 새로 만들지 않고 빈 칸(발주처·주소·착공일)만 채워요. 주소가 없는 줄은 거래처만 등록해요. 넣지 않을 줄은 체크를 빼세요.</p>
+    ${SIMP.bad.length ? `<p style="color:#c62828">읽지 못한 파일: ${SIMP.bad.map(esc).join(', ')} (스케줄러 '현금영수증 발급목록' 또는 홈택스 '현금영수증 발급결과 상세조회' 엑셀인지 확인해 주세요)</p>` : ''}
+    ${tbl([
+      {l:'넣기',f:o => `<input type="checkbox"${o.on?' checked':''} onchange="SIMP.rows[${SIMP.rows.indexOf(o)}].on=this.checked;siteImpShow()">`},
+      {l:'날짜',f:o => esc(o.date)},{l:'고객명 (고칠 수 있어요)',f:o => `<input value="${esc(o.name)}" style="width:90px" onchange="SIMP.rows[${SIMP.rows.indexOf(o)}].name=this.value.trim();siteImpShow()">`},{l:'연락처',f:o => esc(o.phone)},
+      {l:'금액',n:1,f:o => o.total ? won(o.total) : ''},
+      {l:'거래처',f:o => { const p = P.find(x => x.o===o); return !p ? '' : !p.z ? '<span class="tag">이름 없음</span>' : tag(p.z.isNew, '새로 등록', esc(p.z.c.name) + ' (있음)') + (p.z.isNew && p.z.c.chk ? ' <small style="color:#c62828">같은 이름 있음</small>' : ''); }},
+      {l:'현장명 (고칠 수 있어요)',f:o => { const p = P.find(x => x.o===o); return (!p || !p.s ? '<small style="color:#999">주소 없음</small> ' : tag(p.sNew, '새 현장', '있음') + ' ') + `<input value="${esc(o.site || o.addr)}" style="width:260px" placeholder="현장명 (비우면 거래처만)" onchange="const o=SIMP.rows[${SIMP.rows.indexOf(o)}];o.site=this.value.trim();if(!o.site){o.addr='';}siteImpShow()">`; }}
+    ], SIMP.rows, '읽은 줄이 없어요')}`, siteImpSave, true);
+  const b = $('#mSave'); if(b) b.textContent = '등록하기';
+}
+function siteImpSave(){
+  if(!SIMP || !SIMP.rows.some(o => o.on)){ toast('넣을 줄이 없어요'); return; }
+  const before = {c:db.clients.length, s:db.sites.length};
+  siteImpPlan(true);
+  const nc = db.clients.length - before.c, ns = db.sites.length - before.s;
+  SIMP = null; SX = null; save(); closeM(); render();
+  toast(`새 거래처 ${nc}곳 · 새 현장 ${ns}곳 등록했어요`);
 }
 function siteRename(id){
   const s = find('sites', id), el = document.getElementById('sr_'+id); if(!s || !el) return;
