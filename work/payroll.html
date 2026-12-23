@@ -1567,6 +1567,27 @@ function settleEstimate(empId, ym, curRow){
 /* ---------- 지출결의서 ---------- */
 /* 업무관리 안에서 열렸을 때: 전표·장부 > 외주인력 3.3% 지급을 지출 항목으로 가져오기 */
 function wkHostDb(){ try { const d = window.parent !== window && window.parent.wnHostDb && window.parent.wnHostDb(); return d && Array.isArray(d.workerPays) ? d : null; } catch (e) { return null; } }
+/* 업무관리 전표·장부의 출금 전표와 지출 줄을 맞춰 '처리'와 처리일을 자동으로 채움
+   - 금액이 같고, 지출 날짜 10일 전 ~ 25일 뒤 사이의 출금 전표 (전표 하나는 한 줄에만)
+   - 4대보험을 한 번에 냈으면 4대보험 줄 합계, 소득세+지방소득세를 한 번에 냈으면 그 합계로도 맞춤 */
+const EXP_HINT = {np: /연금/, hi: /건강|장기요양|건보/, ei: /고용/, ia: /산재/, tax: /국세|소득세|홈택스|세무서/, local: /지방|위택스|구청|시청/};
+function expLinkVouchers(rows, items){
+  const H = wkHostDb(); if (!H || !Array.isArray(H.vouchers)) return;
+  const day = s => { const p = pd(s); return p ? Date.UTC(p.y, p.m - 1, p.d) / 864e5 : NaN; };
+  const used = new Set(), outs = H.vouchers.filter(v => v.type === "출금" && num(v.amount) > 0);
+  const label = v => `전표 ${v.date} ${v.desc || v.cname || v.account || ""}`.trim();
+  const pick = (amt, date, hint) => { const d0 = day(date); let best = null, bs = -Infinity;
+    outs.forEach(v => { if (used.has(v.id) || num(v.amount) !== amt) return; const dv = day(v.date); if (!(dv >= d0 - 10 && dv <= d0 + 25)) return;
+      const t = `${v.desc || ""} ${v.cname || ""} ${v.account || ""} ${v.memo || ""}`, sc = (hint && hint.test(t) ? 100 : 0) - Math.abs(dv - d0); if (sc > bs){ bs = sc; best = v; } });
+    if (best) used.add(best.id); return best; };
+  const mark = (r, v) => { r.done = true; if (!r.doneDate) r.doneDate = v.date; r.vlink = label(v); };
+  const all = rows.concat(items);
+  all.forEach(r => { if (r.vlink) return; const amt = num(r.amount); if (!amt) return;
+    const nm = r.group === "pay" ? new RegExp((r.desc || "").split(" ")[0].replace(/[^가-힣A-Za-z]/g, "") || "급여") : EXP_HINT[r.key] || null;
+    const v = pick(amt, r.date, nm); if (v) mark(r, v); });
+  [["np", "hi", "ei", "ia"], ["tax", "local"]].forEach(ks => { const g = rows.filter(r => ks.includes(r.key) && !r.vlink); if (g.length < 2) return;
+    const v = pick(g.reduce((a, r) => a + num(r.amount), 0), g[0].date, null); if (v) g.forEach(r => mark(r, v)); });
+}
 function expWkItems(ym, have){
   const H = wkHostDb(); if (!H) return [];
   const key = i => `${i.date}|${(i.desc || "").trim()}|${num(i.amount)}`, seen = new Set((have || []).map(key));
@@ -1621,7 +1642,9 @@ function expDoc(ym){
     return Object.assign({}, r, {off: !!o.off, autoAmt: r.amount, autoNote: r.note, amount: has(o.amount) ? num(o.amount) : r.amount, note: has(o.note) ? o.note : r.note, done: !!o.done || !!r.paid, doneDate: o.doneDate || r.paidDate || ""}); });
   const ents = S.expEntities || [c.name || "월드네트웍스 주식회사", "월드윈 서비스"];
   const old = Array.isArray(saved.approvers) && saved.approvers.join() === "담당,팀장,이사,대표이사";
-  return {ym, prevBasis, withIns, autoRows, base: auto.base, hasBase: auto.hasBase, items: saved.items || [],
+  const items = (saved.items || []).map(i => Object.assign({}, i));
+  expLinkVouchers(autoRows.filter(r => !r.off), items);
+  return {ym, prevBasis, withIns, autoRows, base: auto.base, hasBase: auto.hasBase, items,
     date: saved.date || todayStr(), resolveDate: saved.resolveDate || saved.date || todayStr(), payDate: saved.payDate || auto.pdate,
     writer: saved.writer || "", dept: saved.dept || "관리부", title: saved.title || `${+ym.slice(5)}월 급여 지급`,
     attach: saved.attach || [], entities: ents, entity: saved.entity || ents[0],
@@ -1672,8 +1695,8 @@ function viewExpense(){
     <div class="scroll"><table class="grid"><thead><tr><th>포함</th><th>월/일</th><th>적요</th><th class="num">금액</th><th>비고 (계좌번호 등)</th><th>처리</th><th>처리일</th><th></th></tr></thead><tbody>
     ${D.autoRows.map(r => `<tr data-auto="${r.key}"><td><input type="checkbox" name="on" ${r.off ? "" : "checked"}></td><td>${mdDate(r.date)}</td><td>${esc(r.desc)}</td>
       <td><input class="n" name="amount" inputmode="numeric" placeholder="${won(r.autoAmt)}" value="${r.amount !== r.autoAmt ? won(r.amount) : ""}" style="width:120px"></td>
-      <td><input name="note" placeholder="${esc(r.autoNote)}" value="${r.note !== r.autoNote ? esc(r.note) : ""}" style="width:230px"></td><td><input type="checkbox" name="done" ${r.done ? "checked" : ""} aria-label="처리 완료"></td><td><input type="date" name="doneDate" value="${esc(r.doneDate)}"></td><td class="small muted">자동</td></tr>`).join("")}
-    ${D.items.map((it, i) => `<tr data-item="${i}"><td></td><td>${inp("date", it.date, 'type="date"')}</td><td>${inp("desc", it.desc, 'style="min-width:200px;width:100%"')}</td><td>${inp("amount", it.amount ? won(it.amount) : "", 'class="n" inputmode="numeric" style="width:120px"')}</td><td>${inp("note", it.note, 'style="width:230px"')}</td><td><input type="checkbox" name="done" ${it.done ? "checked" : ""} aria-label="처리 완료"></td><td>${inp("doneDate", it.doneDate, 'type="date"')}</td><td><button type="button" class="ghost" data-rmitem="${i}">삭제</button></td></tr>`).join("")}
+      <td><input name="note" placeholder="${esc(r.autoNote)}" value="${r.note !== r.autoNote ? esc(r.note) : ""}" style="width:230px"></td><td><input type="checkbox" name="done" ${r.done ? "checked" : ""} aria-label="처리 완료"></td><td><input type="date" name="doneDate" value="${esc(r.doneDate)}"></td><td class="small muted">${r.vlink ? `<span title="${esc(r.vlink)}" style="color:#1a7f37">전표 연결</span>` : "자동"}</td></tr>`).join("")}
+    ${D.items.map((it, i) => `<tr data-item="${i}"><td></td><td>${inp("date", it.date, 'type="date"')}</td><td>${inp("desc", it.desc, 'style="min-width:200px;width:100%"')}</td><td>${inp("amount", it.amount ? won(it.amount) : "", 'class="n" inputmode="numeric" style="width:120px"')}</td><td>${inp("note", it.note, 'style="width:230px"')}</td><td><input type="checkbox" name="done" ${it.done ? "checked" : ""} aria-label="처리 완료"></td><td>${inp("doneDate", it.doneDate, 'type="date"')}</td><td>${it.vlink ? `<span class="small" title="${esc(it.vlink)}" style="color:#1a7f37">전표 연결</span> ` : ""}<button type="button" class="ghost" data-rmitem="${i}">삭제</button></td></tr>`).join("")}
     </tbody></table></div>
     <div><button type="button" id="expAdd">지출 항목 추가</button>${wkHostDb() ? ` <button type="button" id="expWk">📥 업무관리 외주인력 지급 가져오기</button>` : ""} <span class="muted small">직원별 급여 줄의 비고에는 직원관리의 은행·계좌번호가 자동으로 들어가요. 다르면 직접 고치세요.</span></div>
   </div></form>
