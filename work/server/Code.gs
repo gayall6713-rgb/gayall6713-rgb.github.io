@@ -274,6 +274,7 @@ function imp2_run() {
         if (j.err) throw new Error(j.err);
         if (j.kind === 'bank') { label = '통장 거래내역'; res = imp2_bank_(D, j.rows); sum.bank += res.added; }
         else if (j.kind === 'tax') { label = '홈택스 세금계산서'; res = imp2_tax_(D, j.rows, j.file.getName()); sum.tax += res.added; }
+        else if (j.kind === 'cashform') { label = '현금영수증 일괄발급 양식'; res = { added: 0, dup: 0, memo: '발급 전 업로드 양식이라 넣지 않았어요. 홈택스에서 발급한 뒤 내려받은 검증발급내역·발급결과 파일을 넣어 주세요' }; }
         else if (j.kind === 'cash') { label = '홈택스 현금영수증'; res = imp2_cash_(D, j.rows, j.file.getName()); sum.cash += res.added; }
         else if (j.kind === 'card') { label = '국민카드 승인내역'; res = imp2_card_(D, j.rows); sum.card += res.added; }
         else if (j.kind === 'freight') { label = '화물 운송료 지급내역'; res = imp2_freight_(D, j.rows, j.file.getName()); sum.freight += res.added; }
@@ -436,7 +437,7 @@ function imp2_cash_(D, rows, fileName) {
     name: imp2_col_(h, ['가맹점명', '상호']), biz: imp2_col_(h, ['가맹점사업자', '사업자등록번호', '사업자번호']), id4: imp2_col_(h, ['신분확인', '뒷4자리', '식별']),
     supply: imp2_col_(h, ['공급가액']), vat: imp2_col_(h, ['부가세', '세액']), total: imp2_col_(h, ['총금액', '합계', '거래금액']),
     cancel: imp2_col_(h, ['거래구분', '승인구분']), use: imp2_col_(h, ['용도']), deduct: imp2_col_(h, ['공제여부', '공제'], ['용도']),
-    item: imp2_col_(h, ['업종', '품목']), memo: imp2_col_(h, ['메모', '비고']), phone: imp2_col_(h, ['발급수단']) };
+    item: imp2_col_(h, ['업종', '품목']), memo: imp2_col_(h, ['메모', '비고']), phone: imp2_col_(h, ['발급수단']), result: imp2_col_(h, ['발급결과', '검증결과', '처리결과']) };
   const title = rows.slice(0, hi).map(function (r) { return r.join(' '); }).join(' ') + ' ' + fileName;
   const sale = /매출/.test(title) ? true : /매입/.test(title) ? false : c.name < 0;
   const seen = imp2_seenAppr_(D), deposits = {};
@@ -444,17 +445,23 @@ function imp2_cash_(D, rows, fileName) {
   let added = 0, dup = 0;
   rows.slice(hi + 1).forEach(function (r) {
     const appr = String(r[c.appr] || '').trim(); if (!appr) return;
+    if (c.result >= 0 && /실패|오류/.test(String(r[c.result]))) return;   // 발급 실패·검증 오류 줄은 안 넣음
     const cancel = c.cancel >= 0 && /취소/.test(String(r[c.cancel])), key = appr + (cancel ? '-취소' : '');
     if (seen[key]) { dup++; return; } seen[key] = 1;
     const sg = cancel ? -1 : 1, total = Math.abs(imp2_num_(r[c.total])), vat = c.vat >= 0 ? Math.abs(imp2_num_(r[c.vat])) : Math.round(total / 11);
     const supply = c.supply >= 0 ? Math.abs(imp2_num_(r[c.supply])) : total - vat, d = imp2_date_(r[c.date]);
-    let vend = '', id = '', site = '', item = '', mname = ''; const notes = [];
+    let vend = '', id = '', site = '', item = '', mname = '', mm = null; const notes = [];
     if (sale) {
       id = c.id4 >= 0 && r[c.id4] ? '뒷4자리 ' + String(r[c.id4]).trim() : '';
-      if (c.use >= 0 && r[c.use]) notes.push(/지출/.test(r[c.use]) ? '지출증빙용' : '소비자소득공제용');
-      if (!id && c.phone >= 0 && r[c.phone]) { let ph = String(r[c.phone]).replace(/\D/g, ''); if (ph.length === 10 && ph.charAt(0) === '1') ph = '0' + ph; if (ph.length >= 8) id = ph.slice(0, 3) + '****' + ph.slice(-4); }
-      const mm = c.memo >= 0 ? String(r[c.memo] || '').trim() : '';
-      if (mm) { const up = mm.indexOf('_'), pre = up >= 0 ? mm.slice(0, up) : mm; site = up >= 0 ? mm.slice(up + 1).trim() : ''; item = pre.trim(); const segs = pre.split('/'); mname = segs[segs.length - 1].trim(); }
+      if (c.use >= 0 && String(r[c.use]).trim() !== '') notes.push(/지출|^1$/.test(String(r[c.use]).trim()) ? '지출증빙용' : '소비자소득공제용');
+      if (!id && c.phone >= 0 && r[c.phone]) {   // 전체 번호가 있으면 그대로, 가려진 번호(010****1234)는 가려진 대로
+        const raw = String(r[c.phone]).trim(); let ph = raw.replace(/\D/g, ''); if (ph.length === 10 && ph.charAt(0) === '1') ph = '0' + ph;
+        if (/\*/.test(raw)) id = raw; else if (/^01\d{9}$/.test(ph)) id = ph.slice(0, 3) + '-' + ph.slice(3, 7) + '-' + ph.slice(7); else if (ph.length >= 8) id = ph; }
+      mm = c.memo >= 0 ? imp2_crMemo_(r[c.memo]) : null;
+      if (mm && (mm.name || mm.addr || mm.desc)) {
+        mname = mm.name; site = mm.site || mm.addr; item = mm.desc;
+        if (mm.more) notes.push('같이 적힌 이름: ' + mm.more); if (mm.note) notes.push(mm.note);
+      }
       const who = deposits[d + '|' + total];
       if (mname) { vend = mname; notes.push('이름·현장은 영수증 메모에서'); }
       else if (who && who.length === 1) { vend = who[0]; notes.push('이름은 같은 날 같은 금액 통장 입금으로 추정 — 확인 필요'); }
@@ -465,13 +472,36 @@ function imp2_cash_(D, rows, fileName) {
       item = c.item >= 0 ? String(r[c.item] || '').trim() : '';
     }
     if (cancel) notes.push('취소 거래');
-    const cl = (!sale || mname) ? imp2_client_(D, vend, id, sale ? '매출' : '매입', item, d) : D.byName[vend];
+    const tel = /^01\d-\d{3,4}-\d{4}$/.test(id) ? id : '';
+    const cl = (!sale || mname) ? imp2_client_(D, vend, sale ? '' : id, sale ? '매출' : '매입', sale ? '' : item, d, sale ? { tel: tel, addr: mm ? mm.addr : '' } : null) : D.byName[vend];
     D.invoices.push(imp2_clean_({ id: imp2_id_(D, 'i'), kind: sale ? '매출' : '매입', doc: '현금영수증', date: d, client: cl ? cl.id : '', cname: vend, place: site,
       desc: item, supply: sg * supply, vat: sg * vat, total: sg * total, idno: id, approval: key, nts: true, memo: notes.join(' / '), auto: 1 }));
     added++;
   });
   if (added) D.dirty.invoices = 1;
   return { added: added, dup: dup, memo: sale ? '매출' : '매입' };
+}
+
+/* 현금영수증 메모 '이름/같이 적힌 이름/주소 잔금_현장명' 나누기 (화면 crpMemo와 같은 방식) */
+const IMP2_CO = /주식회사|유한회사|\(주\)|㈜|\(유\)|법인|협회|조합|센터|본부|교회|성당|학교|학원|병원|의원|약국|상사|산업|건설|종합|창호|샷시|유리|하우징|인테리어|디자인|스튜디오|시스템|테크|과학|연구소|마트|은행|카드|공사|사무소|사무실|물류|화물|상회|목재|철물|알미늄|알루미늄|윈|홀딩스|코리아|커머스|파티룸|스터디|아카데미/;
+function imp2_crMemo_(memo) {
+  memo = String(memo == null ? '' : memo).trim();
+  const PAY = /^(잔금|계약금|중도금|선금|선수금|추가금|추가|입금)$/;
+  const addrLike = function (s) { return /^(서울|경기|인천|부산|대구|광주|대전|울산|세종|강원|충북|충남|충청|전북|전남|전라|경북|경남|경상|제주)/.test(s) || (/\d/.test(s) && /(시|도|구|군|동|읍|면|리|로|길|아파트|빌라|타워|오피스텔|호|층)/.test(s)); };
+  const up = memo.indexOf('_'), site = up >= 0 ? memo.slice(up + 1).trim() : '', pre = up >= 0 ? memo.slice(0, up) : memo;
+  const names = [], other = [], notes = []; let addr = '';
+  pre.split('/').map(function (x) { return x.trim(); }).filter(Boolean).forEach(function (x) {
+    if (PAY.test(x)) notes.push(x);
+    else if (!addr && /^[가-힣]{2,4}$/.test(x) && !IMP2_CO.test(x)) names.push(x);
+    else if (!addr && addrLike(x)) addr = x;
+    else if (!names.length && !addr && x.length <= 20) names.push(x);
+    else other.push(x);
+  });
+  const m = addr.match(/\s+(잔금|계약금|중도금|선금|추가금|추가)\s*$/);
+  if (m) { notes.push(m[1]); addr = addr.slice(0, m.index).trim(); }
+  addr = addr.replace(/입금\s*\)?\s*$/, '').trim();
+  if ((addr.match(/\)/g) || []).length > (addr.match(/\(/g) || []).length) addr = addr.replace(/\)\s*$/, '').trim();
+  return { name: names[0] || '', more: names.slice(1).join(', '), addr: addr, site: site, desc: other.join(', '), note: notes.join(', ') };
 }
 
 /* ── 국민카드 승인내역 → 전표(법인카드), 분류 규칙으로 계정과목·공제여부 ── */
@@ -613,6 +643,11 @@ function imp2_detect_(rows) {
     if (/승인번호/.test(t) && /공급받는자/.test(t)) return 'tax';
     if (/가맹점명/.test(t) && /승인금액/.test(t) && /(카드번호|승인일)/.test(t)) return 'card';
     if (/승인번호/.test(t) && /(총금액|합계|거래금액|공급가액)/.test(t)) return 'cash';
+  }
+  // 홈택스 현금영수증 '일괄발급 엑셀 업로드 양식' (발급 전 파일, 승인번호 없음) — 넣지 않고 건너뜀
+  for (let i = 0; i < Math.min(rows.length, 40); i++) {
+    const t = rows[i].map(imp2_h_).join('|');
+    if (/엑셀업로드양식\(현금영수증\)|총거래금액을입력하면/.test(t) || (/용도구분/.test(t) && /발급수단번호/.test(t) && !/승인번호/.test(t))) return 'cashform';
   }
   return '';
 }
