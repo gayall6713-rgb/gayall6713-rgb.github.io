@@ -1710,7 +1710,7 @@ function printOrder(id){
    · 거래처: 전화번호 같은 곳 → 이름 같은 개인 고객 → 없으면 개인 고객으로 새로 등록 */
 let CRP = {rows:[]};
 const CR_HEAD = {date:['거래일시','거래일자','발행일자','매출일시','일시'], appr:['승인번호'], phone:['발급수단','신분확인','식별'], use:['용도'], deal:['거래구분','승인구분'],
-  supply:['공급가액'], vat:['부가세','세액'], total:['총거래금액','총금액','거래금액','합계'], memo:['메모','비고'], result:['발급결과','처리결과']};
+  supply:['공급가액'], vat:['부가세','세액'], total:['총거래금액','총금액','거래금액','합계'], memo:['메모','비고'], result:['발급결과','검증결과','처리결과']};
 const CR_PAY = /^(잔금|계약금|중도금|선금|선수금|추가금|추가|입금)$/;
 const crpNum = v => { const s = String(v ?? '').trim(); const n = Number(s.replace(/\D/g,'')) || 0; return /^[-−]/.test(s) ? -n : n; };
 function crpPhone(v){
@@ -1911,7 +1911,7 @@ function crpSave(){
     if(!o.on || seen.has(o.key)) return; seen.add(o.key);
     const z = res[i], s = o.cancel ? -1 : 1, ph = String(o.phone).replace(/\D/g,'');
     if(z && z.isNew) nc++;
-    const notes = [/지출/.test(o.use) ? '지출증빙용' : o.use ? '소비자소득공제용' : '', o.note, o.more ? '같이 적힌 이름: '+o.more : '', o.cancel ? '취소 거래' : '',
+    const notes = [/지출|^1$/.test(String(o.use).trim()) ? '지출증빙용' : String(o.use).trim() ? '소비자소득공제용' : '', o.note, o.more ? '같이 적힌 이름: '+o.more : '', o.cancel ? '취소 거래' : '',
       o.ocr ? '홈택스 캡쳐로 입력' : '홈택스 발급내역 넣기', !o.name ? '이름 확인 필요' : ''].filter(Boolean);
     db.invoices.push({id:uid(), ts:Date.now(), kind:'매출', doc:'현금영수증', date:o.date, client: z ? z.c.id : '', cname: z ? z.c.name : (o.name || '(개인 — 이름 입력)'),
       place: o.site || o.addr, desc: o.desc, supply: s*o.supply, vat: s*o.vat, total: s*o.total,
