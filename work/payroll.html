@@ -1726,13 +1726,22 @@ function expSaveNow(){
   const st = $("#expSaved"); if (st && state.expMonth === p.ym) st.textContent = "저장 중…";
   return Store.put(`expenses/${p.ym}`, o).then(() => {
     const st2 = $("#expSaved"); if (st2 && state.expMonth === p.ym) st2.textContent = `자동 저장됨 · ${stampText(o.updatedAt)}`;
-    const h = $("#expHist"); if (h && state.tab === "expense") { h.innerHTML = expHistHTML(); bindExpHist(); }
+    const h = $("#expHist"); if (h && state.tab === "expense") expHistRefresh();
   }).catch(() => { const st3 = $("#expSaved"); if (st3) st3.textContent = "저장하지 못했어요. 연결을 확인해 주세요."; });
 }
 function expQueue(ym, o){ expPending = {ym, o}; clearTimeout(expTimer); expTimer = setTimeout(expSaveNow, 1200); const st = $("#expSaved"); if (st) st.textContent = "입력 중…"; }
 function expFlush(){ if (expPending && $("#expForm") && state.expMonth === expPending.ym) expPending.o = readExpForm(expPending.ym); return expSaveNow(); }
 function bindExpHist(){
-  const q = $("#expQ"); if (q) q.addEventListener("input", () => { state.expQ = q.value; const pos = q.selectionStart; $("#expHist").innerHTML = expHistHTML(); bindExpHist(); const q2 = $("#expQ"); q2.focus(); q2.setSelectionRange(pos, pos); });
+  const q = $("#expQ"); if (q) q.addEventListener("input", () => { state.expQ = q.value; expHistRefresh(); });
+  bindExpRows();
+}
+// 검색 칸은 그대로 두고 건수·목록만 바꿈 (칸을 새로 만들면 한글 조합이 끊김)
+function expHistRefresh(){
+  const h = $("#expHist"), t = document.createElement("template"); t.innerHTML = expHistHTML();
+  [".ph .muted", ".scroll"].forEach(c => h.querySelector(c).replaceWith(t.content.querySelector(c)));
+  bindExpRows();
+}
+function bindExpRows(){
   document.querySelectorAll("[data-expgo]").forEach(tr => { const go = () => { expFlush(); state.expMonth = tr.dataset.expgo; state.dirty = false; render(); window.scrollTo(0, 0); }; tr.addEventListener("click", go); tr.addEventListener("keydown", e => { if (e.key === "Enter") go(); }); });
 }
 function readExpForm(ym){
