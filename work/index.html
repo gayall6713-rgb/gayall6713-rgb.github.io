@@ -886,10 +886,32 @@ const F = {q:'', kind:'', month:'', status:'', year: String(new Date().getFullYe
 function go(v, s){ view=v; if(s) sub[v]=s; F.q=''; F.kind=''; F.status=''; F.month=''; closeM(); render(); window.scrollTo(0,0); }
 function setF(k, el){
   F[k] = el.value; const id = el.id, pos = el.selectionStart;
-  render();
+  render(); if(el.isConnected) return;   // 검색 칸은 그대로 남아 있음 (한글 조합 유지)
   const e = document.getElementById(id); if(e){ e.focus(); try{ e.setSelectionRange(pos,pos); }catch(_){} }
 }
 document.querySelectorAll('#nav button').forEach(b => b.onclick = () => go(b.dataset.v));
+/* 화면을 다시 그릴 때, 글자를 치고 있는 검색 칸은 떼어내지 않고 나머지만 바꿈.
+   검색 칸을 새로 만들면 한글 조합이 끊겨 'ㅎㅗㅏㅇ'처럼 낱자로 들어감 */
+function setMain(html){
+  const main = $('#main'), old = document.activeElement;
+  if(old && old.matches('input.search[id]') && main.contains(old)){
+    const t = document.createElement('template'); t.innerHTML = html;
+    const neo = t.content.getElementById(old.id);
+    const path = (n, top) => { const a = []; for(; n !== top; n = n.parentNode) a.unshift(n); return a; };
+    const a = path(old, main), b = neo ? path(neo, t.content) : [];
+    if(a.length === b.length && a.every((n, i) => n.tagName === b[i].tagName)){
+      a.forEach((n, i) => {
+        while(n.previousSibling) n.previousSibling.remove();
+        while(n.nextSibling) n.nextSibling.remove();
+        const kids = [...b[i].parentNode.childNodes], k = kids.indexOf(b[i]);
+        n.before(...kids.slice(0, k)); n.after(...kids.slice(k + 1));
+      });
+      old.placeholder = neo.placeholder; if(old.value !== neo.value) old.value = neo.value;
+      return;
+    }
+  }
+  main.innerHTML = html;
+}
 function render(){
   SX = null;
   try{ const fx = fixCashCancels() + keepBankNames() + cleanAutoClients() + fixMaskedTels() + linkClientNames() + cardFeeSync(); if(autoMatchPay() + fx) save(); }catch(e){ console.warn(e); }
@@ -899,7 +921,7 @@ function render(){
   if(view==='payroll' && document.getElementById('payFrame')) return;
   if(view==='expense' && document.getElementById('expFrame')) return;   // 급여관리 화면은 그대로 둠 (작업 중 내용 유지)
   if(view==='acct' && sub.acct==='hometax' && document.getElementById('crFrame')) return;   // 현금영수증 일괄발급 화면은 그대로 둠 (작업 중 내용 유지)
-  $('#main').innerHTML = ({home:vHome, clients:vClients, sites:vSites, stock:vStock, acct:vAcct, book:vBook, payroll:vPayroll, expense:vExpense, cards:vCards, cardbuy:vCardBuy, report:vReport})[view]();
+  setMain(({home:vHome, clients:vClients, sites:vSites, stock:vStock, acct:vAcct, book:vBook, payroll:vPayroll, expense:vExpense, cards:vCards, cardbuy:vCardBuy, report:vReport})[view]());
   comboAll($('#main'));
 }
 
