@@ -1752,7 +1752,30 @@ function crpParseText(text){
       out.push({date:g('date'), appr:g('appr'), phone:g('phone'), use:g('use'), deal:g('deal'), supply:g('supply'), vat:g('vat'), total:g('total'), memo:g('memo'), result:g('result')}); });
   }
   if(!out.length) lines.forEach(r => { const o = crpLine(r.join(' ')); if(o) out.push(o); });
+  if(!out.length){ const o = crpSlip(text); if(o) out.push(o); }
   return out;
+}
+/* 홈택스 현금영수증 한 장(세로 영수증 모양) 캡쳐 → 한 줄. 글자 인식은 한글 사이에 띄어쓰기가 끼므로 칸 이름은 띄어쓰기를 빼고 찾음 */
+function crpSlip(text){
+  const L = String(text||'').replace(/\r/g,'').split('\n').map(l => l.trim()).filter(Boolean), K = L.map(l => l.replace(/\s/g,''));
+  if(!K.some(k => /승인번호/.test(k)) || !K.some(k => /거래일시|거래일자/.test(k))) return null;
+  const at = re => K.findIndex(k => re.test(k)), val = (re, cut) => { const i = at(re); return i < 0 ? '' : K[i].replace(cut, ''); };
+  const dm = (val(/거래일시|거래일자/, /^.*?(거래일시|거래일자)/) || K.join(' ')).match(/(20\d{2})[-.\/]?(\d{2})[-.\/]?(\d{2})/);
+  let appr = (val(/승인번호/, /^.*?승인번호/).match(/[A-Za-z0-9]{6,12}/) || [''])[0].toUpperCase();
+  if(/^[72]\d{8}$/.test(appr)) appr = 'Z' + appr.slice(1);   // 글자 인식이 'Z'를 7·2로 읽는 경우 (홈택스 승인번호는 Z + 숫자 8자리)
+  const ph = (val(/발급수단/, /^.*?발급수단(번호)?/).match(/01\d-?[\d*]{3,4}-?\d{4}|\d[\d*-]{7,}/) || [''])[0];
+  // 금액: '공급가액 부가세 봉사료 총거래금액' 제목 다음 줄의 숫자들
+  let supply = '', vat = '', total = '';
+  const hi = at(/공급가액/);
+  if(hi >= 0) for(let j = hi; j < Math.min(L.length, hi + 3); j++){
+    const nums = (L[j].match(/\d[\d,.]*/g) || []).map(x => x.replace(/[.,](?=\d{3}(\D|$))/g, '').replace(/[^\d]/g,'')).filter(Boolean);
+    if(nums.length >= 3){ supply = nums[0]; vat = nums[1]; total = nums[nums.length-1]; break; }
+  }
+  const mi = L.findIndex(l => /^메\s*모/.test(l));
+  const memo = mi < 0 ? '' : L[mi].replace(/^메\s*모\s*/, '').replace(/([가-힣])\s+(?=[가-힣])/g, '$1').replace(/\s*\/\s*/g, '/').replace(/\s+(?=(번길|동|호|층)(\s|$))/g, '').trim();
+  if(!dm || !appr || !total) return null;
+  return {date:`${dm[1]}-${dm[2]}-${dm[3]}`, appr, phone:ph, use: /지출/.test(val(/거래용도|용도/, '')) ? '지출증빙' : '소득공제', deal: /취소/.test(val(/거래구분/, '')) ? '취소' : '승인',
+    supply, vat, total, memo, result:''};
 }
 function crpLine(l){
   l = l.replace(/[|｜]/g,' ').replace(/\s+/g,' ').trim();
