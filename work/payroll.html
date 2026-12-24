@@ -1715,7 +1715,7 @@ function expDoc(key){
 function expLines(D){ return D.autoRows.filter(r => !r.off).concat(D.items.filter(i => num(i.amount) || (i.desc || "").trim())); }
 /* 붓으로 그은 모양의 체크 표시 (색은 fill — 저장 파일에서는 검정으로 바꿈) */
 const CHECK_SVG = `<span class="ck"><svg width="22" height="22" viewBox="0 0 24 24" fill="#d3222a" aria-hidden="true"><path d="M2 13C3.5 11.5 5.2 11.4 6.4 12.6 7.4 13.6 8.1 15.2 8.7 17 11.5 10 16 4.5 22.6 1.2 16.8 6.8 12.6 13.5 10.1 22.2 9.8 23.1 8 23.1 7.6 22.2 6.2 18.6 4.6 15.4 2 13Z"/></svg></span>`;   // 여백은 바깥 span에 (svg에 주면 PDF에서 자리가 밀림)
-/* live: 화면 미리보기 — 첨부사항을 눌러 고를 수 있음 (저장 파일에는 쓰지 않음) */
+/* live: 화면 미리보기 — 첨부사항·회사를 눌러 고를 수 있음 (저장 파일에는 쓰지 않음) */
 function expPaperHTML(D, live){
   const lines = expLines(D), total = lines.reduce((a, l) => a + num(l.amount), 0), ap = D.approvers.filter(Boolean);
   const blank = Math.max(0, 12 - lines.length);
@@ -1733,7 +1733,7 @@ function expPaperHTML(D, live){
       ${`<tr><td class="c">/</td><td colspan="3"></td><td colspan="2"></td><td colspan="3"></td><td></td></tr>`.repeat(blank)}
       <tr class="tot"><td colspan="4" class="c b">합 계</td><td colspan="2" class="a big">${won(total)}</td><td colspan="4" class="c note">${lines.length ? `처리 ${lines.filter(l => l.done).length} / ${lines.length}건` : ""}</td></tr>
       <tr><td colspan="10" class="c b">첨부사항 : ${ATTACH.map(a => { const on = D.attach.includes(a), t = `${a}( ${on ? CHECK_SVG : "&nbsp;&nbsp;"} )`; return live ? `<span class="pick" role="checkbox" tabindex="0" aria-checked="${on}" aria-label="첨부사항 ${a}" title="누르면 표시하거나 지워요" data-attach="${a}">${t}</span>` : t; }).join("&nbsp;&nbsp;")}</td></tr>
-      <tr><td colspan="10" class="foot2"><div class="req">위 금액을 청구하오니 결재 바랍니다.</div><div class="ent">${D.entities.map(e => `<span class="${e === D.entity ? "on" : ""}">${esc(e)}</span>( ${e === D.entity ? `<span class="o">○</span>` : "&nbsp;&nbsp;&nbsp;"} )`).join(" &nbsp;/&nbsp; ")}</div></td></tr>
+      <tr><td colspan="10" class="foot2"><div class="req">위 금액을 청구하오니 결재 바랍니다.</div><div class="ent">${D.entities.map(e => { const on = e === D.entity, t = `<span class="${on ? "on" : ""}">${esc(e)}</span>( ${on ? CHECK_SVG : "&nbsp;&nbsp;&nbsp;"} )`; return live ? `<span class="pick" role="radio" tabindex="0" aria-checked="${on}" aria-label="회사 ${esc(e)}" title="누르면 이 회사로 바꿔요" data-entity="${esc(e)}">${t}</span>` : t; }).join(" &nbsp;/&nbsp; ")}</div></td></tr>
     </table></div>`;
 }
 function expNewBar(){
@@ -1839,7 +1839,9 @@ function bindExpense(){
   f.addEventListener("change", ev => { const t = ev.target, tr = t.closest("tr[data-item]"); if (t.name !== "desc" || !tr) return; const nt = tr.querySelector("[name=note]"); if (!nt.value.trim()) nt.value = expAcctFor(t.value); });
   // 양식의 첨부사항을 누르면 위쪽 첨부사항 칸과 함께 바뀜
   const pick = ev => { const t = ev.target.closest("[data-attach]"); if (!t) return; ev.preventDefault(); const v = t.dataset.attach, c = f.querySelector(`[name=attach][value="${v}"]`); c.checked = !c.checked; c.dispatchEvent(new Event("change", {bubbles: true})); if (ev.type === "keydown") $(`#expPreview [data-attach="${v}"]`).focus(); };
-  $("#expPreview").addEventListener("click", pick); $("#expPreview").addEventListener("keydown", ev => { if (ev.key === " " || ev.key === "Enter") pick(ev); });
+  const pickEnt = ev => { const t = ev.target.closest("[data-entity]"); if (!t) return; ev.preventDefault(); const v = t.dataset.entity, c = f.querySelector("[name=entity]"); if (c.value !== v){ c.value = v; c.dispatchEvent(new Event("change", {bubbles: true})); }
+    if (ev.type === "keydown") [...document.querySelectorAll("#expPreview [data-entity]")].find(x => x.dataset.entity === v).focus(); };
+  $("#expPreview").addEventListener("click", ev => { pick(ev); pickEnt(ev); }); $("#expPreview").addEventListener("keydown", ev => { if (ev.key === " " || ev.key === "Enter"){ pick(ev); pickEnt(ev); } });
   f.addEventListener("input", preview); f.addEventListener("change", preview);
   const back = $("#expList"); if (back) back.addEventListener("click", () => expOpen(null));
   const pay = $("#expPay"); if (pay) pay.addEventListener("click", () => expOpen(state.month));
@@ -1899,7 +1901,7 @@ async function expXlsxBlob(ym){
   put(rT, 1, 4, "합 계", HD); put(rT, 5, 6, {formula: `SUM(E${r0}:E${rT - 1})`, result: total}, {b: 1, h: "right", f: won0, size: 12}); put(rT, 7, N, lines.length ? `처리 ${lines.filter(l => l.done).length} / ${lines.length}건` : "");
   put(6, 7, N, {formula: `E${rT}`, result: total}, {b: 1, size: 13, f: '"₩ "#,##0'});
   put(rT + 1, 1, N, `첨부사항 : ${ATTACH.map(a => `${a}( ${D.attach.includes(a) ? "✓" : "  "} )`).join("  ")}`, {b: 1});
-  put(rT + 2, 1, N, `위 금액을 청구하오니 결재 바랍니다.\n\n\n${D.entities.map(e => `${e}( ${e === D.entity ? "○" : "  "} )`).join("  /  ")}`, {b: 1});
+  put(rT + 2, 1, N, `위 금액을 청구하오니 결재 바랍니다.\n\n\n${D.entities.map(e => `${e}( ${e === D.entity ? "✓" : "  "} )`).join("  /  ")}`, {b: 1});
   [6, 7, 8, rT, rT + 1].forEach(r => { ws.getRow(r).height = 26; }); ws.getRow(5).height = 24; ws.getRow(rT + 2).height = 120;
   return new Blob([await wb.xlsx.writeBuffer()], {type: EXP_FMT.xlsx.mime});
 }
