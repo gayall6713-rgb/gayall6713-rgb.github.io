@@ -290,6 +290,13 @@ function tenureText(a, b){ const m = fullMonths(a, b); return `${Math.floor(m/12
 const monthLabel = ym => { const [y, m] = ym.split("-"); return `${y}년 ${+m}월`; };
 const monthEnd = ym => { const [y, m] = ym.split("-").map(Number); return ds(y, m, dim(y, m)); };
 
+/* 업무관리 '지출결의서' 메뉴: 급여관리 탭 없이 지출결의서만 따로 보여 줌 (payroll.html?solo=expense) */
+const SOLO = new URLSearchParams(location.search).get("solo") === "expense";
+if (SOLO){
+  document.title = "지출결의서 - 월드네트웍스 업무관리"; $("#tabs").hidden = true; $("#tabs").style.display = "none";
+  const h = $(".brand h1"); h.textContent = "지출결의서"; if (window.parent !== window) h.style.display = "none"; $(".brand").style.paddingBottom = "12px";
+}
+
 /* ====================== 상태 ====================== */
 const state = {
   settings: clone(DEFAULT_SETTINGS), emps: [], payroll: {}, leaves: [], taxTable: null,
@@ -653,7 +660,7 @@ function render(){
     + (state.mode === "srv" && state.srvEmpty && !state.emps.length ? `<div class="banner info">아직 업무관리 DB에 급여 자료가 없어요. 지금까지 쓰던 급여관리 대장의 자료를 옮겨 올까요? <button id="pullDrive" class="primary">구글 드라이브 '급여관리 백업'의 최신 백업 불러오기</button></div>` : "") + fn();
   bindView();
 }
-function route(){ expFlush(); insFlush(); const h = (location.hash || "#calendar").slice(1); state.tab = ["calendar","ledger","slips","expense","insurance","staff","leave","severance","config"].includes(h) ? h : "calendar"; state.dirty = false; render(); }
+function route(){ expFlush(); insFlush(); const h = (location.hash || "#calendar").slice(1); state.tab = SOLO ? "expense" : ["calendar","ledger","slips","expense","insurance","staff","leave","severance","config"].includes(h) ? h : "calendar"; state.dirty = false; render(); }
 window.addEventListener("hashchange", route);
 
 /* ---------- 급여대장 ---------- */
@@ -1731,14 +1738,18 @@ function expPaperHTML(D){
       <tr><td colspan="10" class="foot2"><div class="req">위 금액을 청구하오니 결재 바랍니다.</div><div class="ent">${D.entities.map(e => `<span class="${e === D.entity ? "on" : ""}">${esc(e)}</span>( ${e === D.entity ? `<span class="o">○</span>` : "&nbsp;&nbsp;&nbsp;"} )`).join(" &nbsp;/&nbsp; ")}</div></td></tr>
     </table></div>`;
 }
+function expNewBar(){
+  return `<div class="toolbar" style="align-items:center"><b>새 지출결의서</b>${EXP_CATS.map(c => `<button type="button" data-expnew="${c}">＋ ${c}</button>`).join("")}${SOLO ? `<button type="button" data-exppay>＋ 급여</button>` : ""}<button type="button" data-expnew="">＋ 직접 입력</button><span class="muted small">필요할 때마다 몇 건이든 따로 만들 수 있어요</span></div>`;
+}
 function viewExpense(){
   if (expIsFree(state.expMonth) && !expRaw(state.expMonth).kind) state.expMonth = null;   // 지워진 결의서
+  if (SOLO && !state.expMonth) return `${expNewBar()}<div class="panel" id="expHist">${expHistHTML()}</div>`;   // 첫 화면은 결의서 목록
   const ym = state.expMonth || state.month; state.expMonth = ym;
   const D = expDoc(ym), free = D.free, payees = expPayees();
   const inp = (n, v, extra = "") => `<input name="${n}" value="${esc(v ?? "")}" ${extra}>`;
-  return `<div class="toolbar" style="align-items:center"><b>새 지출결의서</b>${EXP_CATS.map(c => `<button type="button" data-expnew="${c}">＋ ${c}</button>`).join("")}<button type="button" data-expnew="">＋ 직접 입력</button><span class="muted small">필요할 때마다 몇 건이든 따로 만들 수 있어요</span></div>
+  return `${expNewBar()}
   <div class="toolbar">
-    ${free ? `<button type="button" id="expPay">← 급여 지출결의서</button><button type="button" id="expCopy">복사해서 새로 만들기</button><button type="button" class="danger" id="expDel">삭제</button>` : `<label class="field"><span>급여 지출 월</span><input type="month" id="expMonth" value="${esc(ym)}"></label>
+    ${SOLO ? `<button type="button" id="expList">← 목록</button>` : free ? `<button type="button" id="expPay">← 급여 지출결의서</button>` : ""}${free ? `<button type="button" id="expCopy">복사해서 새로 만들기</button><button type="button" class="danger" id="expDel">삭제</button>` : `<label class="field"><span>급여 지출 월</span><input type="month" id="expMonth" value="${esc(ym)}"></label>
     <label class="check" style="align-self:center"><input type="checkbox" id="expIns" ${D.withIns ? "checked" : ""}> 4대보험·원천세 포함</label>
     <label class="check" style="align-self:center"><input type="checkbox" id="expPrev" ${D.prevBasis ? "checked" : ""} ${D.withIns ? "" : "disabled"}> 전월 급여분 (이번 달 10일 납부)</label>
     <label class="check" style="align-self:center"><input type="checkbox" id="expSlips" ${D.withSlips ? "checked" : ""} ${state.payroll[ym] ? "" : "disabled"}> 급여명세서 한 장 첨부</label>`}
@@ -1819,16 +1830,18 @@ function readExpForm(ym){
 }
 function expRerender(k, o){ o.updatedAt = expRaw(k).updatedAt; state.expenses[k] = o; state.dirty = true; $("#main").innerHTML = viewExpense(); bindView(); expQueue(k, o); }
 function bindExpense(){
-  const f = $("#expForm"); if (!f) return; const ym = state.expMonth;
+  document.querySelectorAll("[data-expnew]").forEach(b => b.addEventListener("click", () => expNew(b.dataset.expnew)));
+  document.querySelectorAll("[data-exppay]").forEach(b => b.addEventListener("click", () => expOpen(thisMonth())));
+  const f = $("#expForm"); if (!f){ if ($("#expHist")) bindExpHist(); return; } const ym = state.expMonth;
   const free = expIsFree(ym), rerender = o => expRerender(ym, o);
   bindExpHist();
   const preview = () => { const o = readExpForm(ym); const keep = state.expenses[ym]; state.expenses[ym] = o; $("#expPreview").innerHTML = expPaperHTML(expDoc(ym)); if (keep) state.expenses[ym] = keep; else delete state.expenses[ym]; state.dirty = true; expQueue(ym, o); };
   f.addEventListener("change", ev => { const t = ev.target; if (t.name === "done"){ const d = t.closest("tr").querySelector("[name=doneDate]"); if (t.checked && !d.value) d.value = todayStr(); if (!t.checked) d.value = ""; } });
   f.addEventListener("change", ev => { const t = ev.target, tr = t.closest("tr[data-item]"); if (t.name !== "desc" || !tr) return; const nt = tr.querySelector("[name=note]"); if (!nt.value.trim()) nt.value = expAcctFor(t.value); });
   f.addEventListener("input", preview); f.addEventListener("change", preview);
-  document.querySelectorAll("[data-expnew]").forEach(b => b.addEventListener("click", () => expNew(b.dataset.expnew)));
+  const back = $("#expList"); if (back) back.addEventListener("click", () => expOpen(null));
+  const pay = $("#expPay"); if (pay) pay.addEventListener("click", () => expOpen(state.month));
   if (free){
-    $("#expPay").addEventListener("click", () => expOpen(state.month));
     $("#expCopy").addEventListener("click", () => expNew("", readExpForm(ym)));
     armDanger($("#expDel"), () => { clearTimeout(expTimer); expTimer = null; expPending = null; const had = !!state.expenses[ym]; state.expDraft = null; delete state.expenses[ym]; state.expMonth = null; state.dirty = false;
       if (had) Store.del(`expenses/${ym}`); render(); toast("지출결의서를 지웠어요"); });
