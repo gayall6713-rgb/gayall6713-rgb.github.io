@@ -1638,7 +1638,7 @@ function expNew(cat, from){
   expFlush();
   const last = Object.values(state.expenses).filter(Boolean).sort((a, b) => String(b.updatedAt || "").localeCompare(String(a.updatedAt || "")))[0] || {}, b = from || last, t = todayStr();
   const o = {kind: "free", cat: from ? from.cat || "" : cat, title: from ? from.title || "" : cat ? `${cat} 지급` : "", date: t, resolveDate: t, payDate: t,
-    writer: b.writer || "", dept: b.dept || "", attach: from ? from.attach || [] : [], items: from ? (from.items || []).map(i => ({date: t, desc: i.desc, amount: i.amount, note: i.note, done: false, doneDate: ""})) : [{date: t, desc: "", amount: 0, note: ""}]};
+    writer: b.writer || "", dept: b.dept || "", attach: from ? (from.attach || []).filter(a => a !== EXP_LATER) : [], items: from ? (from.items || []).map(i => ({date: t, desc: i.desc, amount: i.amount, note: i.note, done: false, doneDate: ""})) : [{date: t, desc: "", amount: 0, note: ""}]};
   if (b.entity) o.entity = b.entity; if (b.approvers) o.approvers = b.approvers;
   const k = "x-" + uid(); state.expDraft = {k, o}; expOpen(k);   // 처음 입력할 때 저장됨 (빈 결의서는 남지 않음)
   const el = $("#expForm [name=title]"); if (el && !o.title) el.focus();
@@ -1718,7 +1718,9 @@ function hangulWon(n){
 }
 const prevYm = ym => addMonths(ym + "-01", -1).slice(0, 7);
 const nextYm = ym => addMonths(ym + "-01", 1).slice(0, 7);
-const ATTACH = ["세금계산서","계산서","법인카드","영수증","기타"];
+const ATTACH = ["세금계산서","계산서","법인카드","영수증","기타", "계산서 추후 수령"];
+/* 계산서를 나중에 받기로 하고 먼저 지급: 세금계산서·계산서를 체크하면 받은 것으로 봄 */
+const EXP_LATER = "계산서 추후 수령", expWaitInv = a => (a || []).includes(EXP_LATER) && !a.includes("세금계산서") && !a.includes("계산서");
 const krDate = s => { const p = pd(s); return p ? `${p.y} 년 ${p.m} 월 ${p.d} 일` : "년 월 일"; };
 const mdDate = s => { const p = pd(s); return p ? `${p.m}월 ${p.d}일` : "/"; };
 function expAutoRows(ym, prevBasis, opts){
@@ -1815,6 +1817,7 @@ function viewExpense(){
       <label class="field"><span>회사</span><select name="entity">${D.entities.map(e => `<option ${e === D.entity ? "selected" : ""}>${esc(e)}</option>`).join("")}</select></label>
     </div>
     <div style="display:flex;gap:14px;flex-wrap:wrap;align-items:center"><span class="muted small">첨부사항</span>${ATTACH.map(a => `<label class="check"><input type="checkbox" name="attach" value="${a}" ${D.attach.includes(a) ? "checked" : ""}> ${a}</label>`).join("")}</div>
+    <p class="muted small" style="margin:0">계산서를 나중에 받기로 하고 먼저 지급하면 '계산서 추후 수령'을 체크해 두세요. 받은 뒤 세금계산서나 계산서를 체크하면 목록의 '계산서 받을 것' 표시가 없어져요.</p>
     <div class="scroll"><table class="grid"><thead><tr><th>포함</th><th>월/일</th><th>적요</th><th class="num">금액</th><th>비고 (계좌번호 등)</th><th>처리</th><th>처리일</th><th></th></tr></thead><tbody>
     ${D.autoRows.map(r => `<tr data-auto="${r.key}"><td><input type="checkbox" name="on" ${r.off ? "" : "checked"}></td><td>${mdDate(r.date)}</td><td>${esc(r.desc)}</td>
       <td><input class="n" name="amount" inputmode="numeric" placeholder="${won(r.autoAmt)}" value="${r.amount !== r.autoAmt ? won(r.amount) : ""}" style="width:120px"></td>
@@ -1839,7 +1842,7 @@ function expHistHTML(){
   return `<div class="ph" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><b>지난 지출결의서</b><span class="muted small">${Object.keys(state.expenses).length}건 보관 중 · 누르면 그 결의서가 열려요</span><span class="grow"></span>
     <input id="expQ" type="search" placeholder="종류·제목·적요·비고·월 검색" value="${esc(state.expQ || "")}" style="width:220px"></div>
     <div class="scroll"><table class="grid"><thead><tr><th>지출 월</th><th>종류</th><th>제목</th><th class="num">합계</th><th>처리</th><th>지출예정일</th><th>마지막 저장</th><th>드라이브</th></tr></thead><tbody>
-    ${list.length ? list.map(r => `<tr class="click${r.m === state.expMonth ? " sel" : ""}" data-expgo="${r.m}" tabindex="0" style="cursor:pointer${r.m === state.expMonth ? ";background:var(--accent-soft,rgba(31,78,140,.08))" : ""}"><td>${monthLabel(r.D.ym)}</td><td>${r.D.free ? esc(r.D.cat || "기타") : "급여"}</td><td>${esc(r.D.title || "(제목 없음)")}</td><td class="num">${won(r.total)}</td><td>${r.lines.length ? `${r.done} / ${r.lines.length}건${r.done === r.lines.length ? " 완료" : ""}` : "-"}</td><td>${esc(r.D.payDate || "")}</td><td class="small muted">${r.o.updatedAt ? stampText(r.o.updatedAt) : "-"}</td><td class="small">${expDriveLinks(r.o.drive) || `<span class="muted">-</span>`}</td></tr>`).join("")
+    ${list.length ? list.map(r => `<tr class="click${r.m === state.expMonth ? " sel" : ""}" data-expgo="${r.m}" tabindex="0" style="cursor:pointer${r.m === state.expMonth ? ";background:var(--accent-soft,rgba(31,78,140,.08))" : ""}"><td>${monthLabel(r.D.ym)}</td><td>${r.D.free ? esc(r.D.cat || "기타") : "급여"}</td><td>${esc(r.D.title || "(제목 없음)")}${expWaitInv(r.o.attach) ? ` <span class="small" style="color:var(--warn);white-space:nowrap">계산서 받을 것</span>` : ""}</td><td class="num">${won(r.total)}</td><td>${r.lines.length ? `${r.done} / ${r.lines.length}건${r.done === r.lines.length ? " 완료" : ""}` : "-"}</td><td>${esc(r.D.payDate || "")}</td><td class="small muted">${r.o.updatedAt ? stampText(r.o.updatedAt) : "-"}</td><td class="small">${expDriveLinks(r.o.drive) || `<span class="muted">-</span>`}</td></tr>`).join("")
       : `<tr><td colspan="8" class="muted">${q ? "검색 결과가 없어요" : "아직 저장된 지출결의서가 없어요"}</td></tr>`}
     </tbody></table></div>`;
 }
