@@ -153,6 +153,9 @@ legend{padding:0 6px;font-weight:600;font-size:13px}
 .exf.mono .sec{background:#fff;color:#141b24} .exf.mono .lb,.exf.mono .colh td{font-weight:400;color:#141b24}
 .exf.mono .amt,.exf.mono .tot .a,.exf.mono .ent .on,.exf.mono .o{color:#141b24} .exf.mono .amt{font-weight:400} .exf.mono .big{font-size:19px}
 .exf.mono tr:has(+ .tot) td{border-bottom-width:1px} .exf.mono{border-width:2px}
+/* 저장하는 파일(PDF)은 흑백 인쇄에 맞춘 검정·회색, 화면은 남색 그대로 */
+.exf.bw{--n:#1a1a1a;--ln:#7d7d7d;--hd:#efefef;--tot:#efefef;--ink:#111;--mu:#222}
+.exf.bw .hd th,.exf.bw .sec{background:#d6d6d6;color:#111;border-color:var(--ln)} .exf.bw .lb,.exf.bw .colh td,.exf.bw .o{color:#111}
 .sss{--n:#1f4e8c;--ln:#c3ccd9;--hd:#eef2f7;--ink:#141b24;--mu:#5b6573;width:794px;min-height:1123px;box-sizing:border-box;margin:0 auto;background:#fff;color:var(--ink);font-family:"IBM Plex Sans KR","Malgun Gothic",sans-serif;padding:34px 34px 28px;display:flex;flex-direction:column;gap:14px}
 .sss .top{display:flex;align-items:flex-end;justify-content:space-between;border-bottom:2px solid var(--n);padding-bottom:10px}
 .sss .top b{font-size:30px;letter-spacing:.25em;color:var(--n)} .sss .top .sub{color:var(--mu);font-size:12.5px;margin-top:4px}
@@ -1857,24 +1860,24 @@ function bindExpense(){
 const expFileBase = D => D.free ? `지출결의서_${D.payDate}_${(D.title || D.cat || "기타").replace(/[\\/:*?"<>|]/g, " ").trim()}` : `지출결의서_${D.key}_급여`;
 async function expPdfBlob(ym){
   if (!window.html2canvas || !window.jspdf) throw new Error("PDF 도구를 불러오지 못했어요");
-  const stage = $("#pdfStage"), D = expDoc(ym); stage.innerHTML = expPaperHTML(D);
+  const stage = $("#pdfStage"), D = expDoc(ym); stage.innerHTML = expPaperHTML(D); stage.firstElementChild.classList.add("bw");
   const pdf = new window.jspdf.jsPDF({unit: "mm", format: "a4"}); await canvasToPage(pdf, stage.firstElementChild, true);
   if (D.withSlips){ stage.innerHTML = slipSheetHTML(ym); await canvasToPage(pdf, stage.firstElementChild, false); }
   stage.innerHTML = ""; return pdf.output("blob");
 }
 let excelLib = null;
 const loadExcel = () => window.ExcelJS ? Promise.resolve() : excelLib = excelLib || new Promise((res, rej) => { const s = document.createElement("script"); s.src = "https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js"; s.onload = res; s.onerror = () => { excelLib = null; rej(new Error("엑셀 도구를 불러오지 못했어요")); }; document.head.appendChild(s); });
-/* 종이 양식과 같은 모양의 엑셀 (A4 한 장 너비, 합계는 수식) */
+/* 종이 양식과 같은 모양의 흑백 엑셀 (A4 한 장 너비, 합계는 수식) */
 async function expXlsxBlob(ym){
   await loadExcel();
   const D = expDoc(ym), lines = expLines(D), total = lines.reduce((a, l) => a + num(l.amount), 0), ap = D.approvers.filter(Boolean);
   const wb = new window.ExcelJS.Workbook(), ws = wb.addWorksheet("지출결의서", {pageSetup: {paperSize: 9, orientation: "portrait", fitToPage: true, fitToWidth: 1, fitToHeight: 0, horizontalCentered: true, margins: {left: .4, right: .4, top: .5, bottom: .5, header: .2, footer: .2}}});
-  const N = 6 + Math.max(4, ap.length), thin = {style: "thin", color: {argb: "FF8A97A8"}}, box = {top: thin, left: thin, bottom: thin, right: thin}, won0 = "#,##0", c = (r, k) => ws.getCell(r, k);
+  const N = 6 + Math.max(4, ap.length), thin = {style: "thin", color: {argb: "FF7D7D7D"}}, box = {top: thin, left: thin, bottom: thin, right: thin}, won0 = "#,##0", c = (r, k) => ws.getCell(r, k);
   for (let k = 1; k <= N; k++) ws.getColumn(k).width = k <= 6 ? 11 : 36 / (N - 6) + 3;
   const put = (r, k1, k2, v, o = {}) => { for (let k = k1; k <= k2; k++) c(r, k).border = box; if (k2 > k1) ws.mergeCells(r, k1, r, k2); const x = c(r, k1); x.value = v;
-    x.alignment = {horizontal: o.h || "center", vertical: "middle", wrapText: true, indent: o.h && o.h !== "center" ? 1 : 0}; x.font = {name: "맑은 고딕", size: o.size || 10, bold: !!o.b, color: {argb: o.fg || "FF141B24"}}; if (o.bg) x.fill = {type: "pattern", pattern: "solid", fgColor: {argb: o.bg}}; if (o.f) x.numFmt = o.f; return x; };
-  const HD = {b: 1, bg: "FFEEF2F7"}, NV = {b: 1, bg: "FF1F4E8C", fg: "FFFFFFFF"}, L = N - ap.length;
-  ws.mergeCells(1, 1, 2, L); const t = c(1, 1); t.value = "지 출 결 의 서"; t.font = {name: "맑은 고딕", size: 24, bold: true, color: {argb: "FF1F4E8C"}}; t.alignment = {horizontal: "center", vertical: "middle"};
+    x.alignment = {horizontal: o.h || "center", vertical: "middle", wrapText: true, indent: o.h && o.h !== "center" ? 1 : 0}; x.font = {name: "맑은 고딕", size: o.size || 10, bold: !!o.b, color: {argb: "FF111111"}}; if (o.bg) x.fill = {type: "pattern", pattern: "solid", fgColor: {argb: o.bg}}; if (o.f) x.numFmt = o.f; return x; };
+  const HD = {b: 1, bg: "FFEFEFEF"}, NV = {b: 1, bg: "FFD6D6D6"}, L = N - ap.length;
+  ws.mergeCells(1, 1, 2, L); const t = c(1, 1); t.value = "지 출 결 의 서"; t.font = {name: "맑은 고딕", size: 24, bold: true, color: {argb: "FF111111"}}; t.alignment = {horizontal: "center", vertical: "middle"};
   ap.forEach((a, i) => { put(1, L + 1 + i, L + 1 + i, a, NV); put(2, L + 1 + i, L + 1 + i, ""); }); ws.getRow(1).height = 22; ws.getRow(2).height = 52;
   const pair = (r, a, v, b, w) => { put(r, 1, 2, a, HD); put(r, 3, 5, v); put(r, 6, 6, b, HD); put(r, 7, N, w); ws.getRow(r).height = 24; };
   pair(3, "발의일자", krDate(D.date), "작성자", `${D.writer}${D.dept ? ` (${D.dept})` : ""}`);
@@ -1906,7 +1909,7 @@ async function expDriveSave(ym){
   expPending = {ym, o: readExpForm(ym)}; expSaveNow();
   const D = expDoc(ym); if (!expLines(D).length){ toast("지출 항목을 먼저 적어 주세요"); return; }
   if (state.mode !== "srv"){ toast("업무관리 서버에 연결된 뒤 드라이브에 저장할 수 있어요"); return; }
-  const paper = expPaperHTML(D), hashOf = k => expHash(paper + (k === "pdf" ? "양식2" : "") + (k === "pdf" && D.withSlips ? slipSheetHTML(ym) : ""))   /* 종이 모양을 바꾸면 양식 번호를 올림 */, old = expRaw(ym).drive || {};
+  const paper = expPaperHTML(D), hashOf = k => expHash(paper + "양식3" + (k === "pdf" && D.withSlips ? slipSheetHTML(ym) : ""))   /* 종이 모양을 바꾸면 양식 번호를 올림 */, old = expRaw(ym).drive || {};
   const todo = expFmts().map(k => ({k, hash: hashOf(k)})).filter(x => !(old[x.k] && old[x.k].hash === x.hash));
   if (!todo.length){ toast("이미 드라이브에 저장된 내용과 같아요"); return; }
   busy(true); const done = [];
