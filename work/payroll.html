@@ -1402,15 +1402,6 @@ async function driveBackup(ym, manual){
   } catch (e){ if (st()) st().textContent = driveMsg(e); if (manual || e.code !== "approval_required") toast(driveMsg(e)); }
   finally { driveBusy = false; }
 }
-async function driveFile(title, base64Content, mime){
-  try {
-    const mcp = window.claude && window.claude.use ? await window.claude.use("mcp") : null; const folder = state.settings.driveFolderId;
-    if (!mcp || !folder) return;
-    const stamp = new Date(), tag = `${todayStr()}_${pad(stamp.getHours())}${pad(stamp.getMinutes())}`;
-    await mcp.callTool(DRIVE, "create_file", {parentId: folder, title: title.replace(/\.pdf$/, `_${tag}.pdf`), base64Content, contentMimeType: mime, disableConversionToGoogleType: true});
-    toast("구글드라이브 백업 폴더에도 올렸어요");
-  } catch (e){ /* 드라이브 실패는 PDF 저장을 막지 않음 */ }
-}
 let autoRan = false;
 function autoTasks(){
   if (autoRan || !["db","srv"].includes(state.mode)) return; autoRan = true;
@@ -1753,7 +1744,7 @@ function viewExpense(){
     <label class="check" style="align-self:center"><input type="checkbox" id="expIns" ${D.withIns ? "checked" : ""}> 4대보험·원천세 포함</label>
     <label class="check" style="align-self:center"><input type="checkbox" id="expPrev" ${D.prevBasis ? "checked" : ""} ${D.withIns ? "" : "disabled"}> 전월 급여분 (이번 달 10일 납부)</label>
     <label class="check" style="align-self:center"><input type="checkbox" id="expSlips" ${D.withSlips ? "checked" : ""} ${state.payroll[ym] ? "" : "disabled"}> 급여명세서 한 장 첨부</label>`}
-    <span class="grow"></span><span class="muted small" id="expSaved" aria-live="polite">${expRaw(ym).updatedAt ? `자동 저장됨 · ${stampText(expRaw(ym).updatedAt)}` : "입력하면 자동으로 저장돼요"}</span><button class="primary" id="expPdf">PDF로 저장</button></div>
+    <span class="grow"></span><span class="muted small" id="expSaved" aria-live="polite">${expRaw(ym).updatedAt ? `자동 보관됨 · ${stampText(expRaw(ym).updatedAt)}` : "입력한 내용은 자동으로 보관돼요"}</span><span class="small" id="expDrive">${expDriveHTML(expRaw(ym).drive)}</span><span style="display:flex;gap:10px;align-self:center" role="group" aria-label="파일 형식">${Object.keys(EXP_FMT).map(k => `<label class="check"><input type="checkbox" name="expFmt" value="${k}" ${expFmts().includes(k) ? "checked" : ""}> ${EXP_FMT[k].label}</label>`).join("")}</span><button id="expPc">PC에 받기</button><button class="primary" id="expSave" title="고른 형식의 파일로 만들어 구글 드라이브에 저장" ${expDriveBusy ? "disabled" : ""}>저장</button></div>
   ${D.withIns && !D.hasBase ? `<div class="banner warn">${monthLabel(D.base)} 급여대장이 없어 4대보험·원천세 줄이 빠졌어요.</div>` : ""}
   <form id="expForm" class="panel" style="margin-bottom:14px"><div class="pb" style="display:flex;flex-direction:column;gap:12px">
     <div class="formgrid">
@@ -1776,7 +1767,7 @@ function viewExpense(){
     <div><button type="button" id="expAdd">지출 항목 추가</button>${wkHostDb() ? ` <button type="button" id="expWk">📥 업무관리 외주인력 지급 ${free ? "골라 넣기" : "가져오기"}</button>` : ""} <span class="muted small">${free ? (payees.length ? "적요에 거래처나 외주인력 이름을 적으면 등록된 계좌번호가 비고에 들어가요." : "") : "직원별 급여 줄의 비고에는 직원관리의 은행·계좌번호가 자동으로 들어가요. 다르면 직접 고치세요."}</span></div>
   </div></form>
   <div class="slip-wrap" id="expPreview">${expPaperHTML(D)}</div>
-  ${D.withSlips ? `<p class="muted small" style="margin:14px 0 6px">첨부 2쪽 · PDF로 저장하면 지출결의서 뒤에 붙어요</p><div class="slip-wrap">${slipSheetHTML(ym)}</div>` : ""}
+  ${D.withSlips ? `<p class="muted small" style="margin:14px 0 6px">첨부 2쪽 · 저장하면 지출결의서 뒤에 붙어요</p><div class="slip-wrap">${slipSheetHTML(ym)}</div>` : ""}
   <div class="panel" style="margin-top:14px" id="expHist">${expHistHTML()}</div>`;
 }
 function stampText(iso){ const d = new Date(iso); return isNaN(d) ? "" : `${d.getFullYear()}.${pad(d.getMonth() + 1)}.${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`; }
@@ -1789,9 +1780,9 @@ function expHistHTML(){
   }).filter(r => !q || r.hay.includes(q)).sort((a, b) => b.D.ym.localeCompare(a.D.ym) || String(b.D.payDate).localeCompare(String(a.D.payDate)) || String(b.o.updatedAt || "").localeCompare(String(a.o.updatedAt || "")));
   return `<div class="ph" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><b>지난 지출결의서</b><span class="muted small">${Object.keys(state.expenses).length}건 보관 중 · 누르면 그 결의서가 열려요</span><span class="grow"></span>
     <input id="expQ" type="search" placeholder="종류·제목·적요·비고·월 검색" value="${esc(state.expQ || "")}" style="width:220px"></div>
-    <div class="scroll"><table class="grid"><thead><tr><th>지출 월</th><th>종류</th><th>제목</th><th class="num">합계</th><th>처리</th><th>지출예정일</th><th>마지막 저장</th></tr></thead><tbody>
-    ${list.length ? list.map(r => `<tr class="click${r.m === state.expMonth ? " sel" : ""}" data-expgo="${r.m}" tabindex="0" style="cursor:pointer${r.m === state.expMonth ? ";background:var(--accent-soft,rgba(31,78,140,.08))" : ""}"><td>${monthLabel(r.D.ym)}</td><td>${r.D.free ? esc(r.D.cat || "기타") : "급여"}</td><td>${esc(r.D.title || "(제목 없음)")}</td><td class="num">${won(r.total)}</td><td>${r.lines.length ? `${r.done} / ${r.lines.length}건${r.done === r.lines.length ? " 완료" : ""}` : "-"}</td><td>${esc(r.D.payDate || "")}</td><td class="small muted">${r.o.updatedAt ? stampText(r.o.updatedAt) : "-"}</td></tr>`).join("")
-      : `<tr><td colspan="7" class="muted">${q ? "검색 결과가 없어요" : "아직 저장된 지출결의서가 없어요"}</td></tr>`}
+    <div class="scroll"><table class="grid"><thead><tr><th>지출 월</th><th>종류</th><th>제목</th><th class="num">합계</th><th>처리</th><th>지출예정일</th><th>마지막 저장</th><th>드라이브</th></tr></thead><tbody>
+    ${list.length ? list.map(r => `<tr class="click${r.m === state.expMonth ? " sel" : ""}" data-expgo="${r.m}" tabindex="0" style="cursor:pointer${r.m === state.expMonth ? ";background:var(--accent-soft,rgba(31,78,140,.08))" : ""}"><td>${monthLabel(r.D.ym)}</td><td>${r.D.free ? esc(r.D.cat || "기타") : "급여"}</td><td>${esc(r.D.title || "(제목 없음)")}</td><td class="num">${won(r.total)}</td><td>${r.lines.length ? `${r.done} / ${r.lines.length}건${r.done === r.lines.length ? " 완료" : ""}` : "-"}</td><td>${esc(r.D.payDate || "")}</td><td class="small muted">${r.o.updatedAt ? stampText(r.o.updatedAt) : "-"}</td><td class="small">${expDriveLinks(r.o.drive) || `<span class="muted">-</span>`}</td></tr>`).join("")
+      : `<tr><td colspan="8" class="muted">${q ? "검색 결과가 없어요" : "아직 저장된 지출결의서가 없어요"}</td></tr>`}
     </tbody></table></div>`;
 }
 let expTimer = null, expPending = null;
@@ -1800,7 +1791,7 @@ function expSaveNow(){
   const o = Object.assign(p.o, {updatedAt: new Date().toISOString()}); state.expenses[p.ym] = o;
   const st = $("#expSaved"); if (st && state.expMonth === p.ym) st.textContent = "저장 중…";
   return Store.put(`expenses/${p.ym}`, o).then(() => {
-    const st2 = $("#expSaved"); if (st2 && state.expMonth === p.ym) st2.textContent = `자동 저장됨 · ${stampText(o.updatedAt)}`;
+    const st2 = $("#expSaved"); if (st2 && state.expMonth === p.ym) st2.textContent = `자동 보관됨 · ${stampText(o.updatedAt)}`;
     const h = $("#expHist"); if (h && state.tab === "expense") expHistRefresh();
   }).catch(() => { const st3 = $("#expSaved"); if (st3) st3.textContent = "저장하지 못했어요. 연결을 확인해 주세요."; });
 }
@@ -1817,13 +1808,13 @@ function expHistRefresh(){
   bindExpRows();
 }
 function bindExpRows(){
-  document.querySelectorAll("[data-expgo]").forEach(tr => { const go = () => expOpen(tr.dataset.expgo); tr.addEventListener("click", go); tr.addEventListener("keydown", e => { if (e.key === "Enter") go(); }); });
+  document.querySelectorAll("[data-expgo]").forEach(tr => { const go = e => { if (!e.target.closest("a")) expOpen(tr.dataset.expgo); }; tr.addEventListener("click", go); tr.addEventListener("keydown", e => { if (e.key === "Enter") go(e); }); });
 }
 function readExpForm(ym){
   const f = $("#expForm"), saved = clone(expRaw(ym)), free = expIsFree(ym), g = n => f.querySelector(`:scope > .pb > .formgrid [name=${n}]`).value;
   const o = {...(free ? {kind: "free", cat: g("cat").trim(), month: (g("payDate") || todayStr()).slice(0, 7)} : {month: ym, withIns: $("#expIns").checked, prevBasis: $("#expPrev").checked, withSlips: $("#expSlips").checked || !state.payroll[ym]}), date: g("date"), resolveDate: g("resolveDate"), payDate: g("payDate"), writer: g("writer").trim(), dept: g("dept").trim(), title: g("title").trim(),
     entity: g("entity"), approvers: g("approvers").split(",").map(s => s.trim()).filter(Boolean), attach: [...f.querySelectorAll("[name=attach]:checked")].map(x => x.value),
-    auto: Object.assign({}, saved.auto || {}), items: []};
+    auto: Object.assign({}, saved.auto || {}), items: [], ...(saved.drive ? {drive: saved.drive} : {})};
   f.querySelectorAll("tr[data-auto]").forEach(tr => { const k = tr.dataset.auto, a = tr.querySelector("[name=amount]").value.trim(), nt = tr.querySelector("[name=note]").value; o.auto[k] = {off: !tr.querySelector("[name=on]").checked, amount: a === "" ? "" : num(a), note: nt, done: tr.querySelector("[name=done]").checked, doneDate: tr.querySelector("[name=doneDate]").value}; });
   f.querySelectorAll("tr[data-item]").forEach(tr => { const q = n => tr.querySelector(`[name=${n}]`).value; o.items.push({date: q("date"), desc: q("desc").trim(), amount: num(q("amount")), note: q("note").trim(), done: tr.querySelector("[name=done]").checked, doneDate: q("doneDate"), ...(tr.dataset.wp ? {wp: tr.dataset.wp} : {}), ...(tr.dataset.vid ? {vid: tr.dataset.vid} : {})}); });
   return o;
@@ -1854,18 +1845,87 @@ function bindExpense(){
   const wkb = $("#expWk"); if (wkb) wkb.addEventListener("click", () => { if (free){ openExpWkModal(ym); return; } const o = readExpForm(ym), r = expWkItems(ym, o.items); if (!r.length){ toast(`${monthLabel(ym)}에 새로 가져올 외주인력 지급이 없어요`); return; } o.items.push(...r); rerender(o); toast(`외주인력 지급 ${r.length}건을 넣었어요`); });
   $("#expAdd").addEventListener("click", () => { const o = readExpForm(ym); o.items.push({date: todayStr(), desc: "", amount: 0, note: ""}); rerender(o); });
   f.querySelectorAll("[data-rmitem]").forEach(b => b.addEventListener("click", () => { const o = readExpForm(ym); o.items.splice(+b.dataset.rmitem, 1); rerender(o); }));
-  $("#expPdf").addEventListener("click", async () => {
-    expPending = {ym, o: readExpForm(ym)}; await expSaveNow(); state.dirty = false;
-    if (!window.html2canvas || !window.jspdf){ toast("PDF 도구를 불러오지 못했어요."); return; }
-    const dl = window.claude && window.claude.use ? await window.claude.use("downloads").catch(() => null) : null;
-    if (!dl){ toast("이 화면에서는 파일 저장을 쓸 수 없어요."); return; }
-    const stage = $("#pdfStage"), D = expDoc(ym), fname = D.free ? `지출결의서_${D.payDate}_${(D.title || D.cat || "기타").replace(/[\\/:*?"<>|]/g, " ").trim()}.pdf` : `지출결의서_${ym}.pdf`; stage.innerHTML = expPaperHTML(D);
-    const pdf = new window.jspdf.jsPDF({unit: "mm", format: "a4"}); await canvasToPage(pdf, stage.firstElementChild, true);
-    if (D.withSlips){ stage.innerHTML = slipSheetHTML(ym); await canvasToPage(pdf, stage.firstElementChild, false); }
-    stage.innerHTML = "";
-    if (state.settings.autoDrive) driveFile(fname, b64(await pdf.output("blob").arrayBuffer()), "application/pdf");
-    try { await dl.save({filename: fname, data: pdf.output("blob")}); toast("저장했어요"); } catch (e) { toast(e && e.code === "declined" ? "저장을 취소했어요" : "파일을 저장하지 못했어요"); }
+  $("#expSave").addEventListener("click", () => expDriveSave(ym));
+  document.querySelectorAll("[name=expFmt]").forEach(c => c.addEventListener("change", () => { const v = [...document.querySelectorAll("[name=expFmt]:checked")].map(x => x.value); if (!v.length){ c.checked = true; toast("파일 형식을 하나는 골라야 해요"); return; } localStorage.setItem("wn-exp-fmt", v.join()); }));
+  $("#expPc").addEventListener("click", async () => {
+    expPending = {ym, o: readExpForm(ym)}; expSaveNow();
+    try { const dl = await window.claude.use("downloads"), D = expDoc(ym);
+      for (const k of expFmts()) await dl.save({filename: `${expFileBase(D)}.${k}`, data: await EXP_FMT[k].make(ym)});
+      toast("PC에 저장했어요"); } catch (e) { toast("파일을 저장하지 못했어요: " + e.message); }
   });
+}
+const expFileBase = D => D.free ? `지출결의서_${D.payDate}_${(D.title || D.cat || "기타").replace(/[\\/:*?"<>|]/g, " ").trim()}` : `지출결의서_${D.key}_급여`;
+async function expPdfBlob(ym){
+  if (!window.html2canvas || !window.jspdf) throw new Error("PDF 도구를 불러오지 못했어요");
+  const stage = $("#pdfStage"), D = expDoc(ym); stage.innerHTML = expPaperHTML(D);
+  const pdf = new window.jspdf.jsPDF({unit: "mm", format: "a4"}); await canvasToPage(pdf, stage.firstElementChild, true);
+  if (D.withSlips){ stage.innerHTML = slipSheetHTML(ym); await canvasToPage(pdf, stage.firstElementChild, false); }
+  stage.innerHTML = ""; return pdf.output("blob");
+}
+let excelLib = null;
+const loadExcel = () => window.ExcelJS ? Promise.resolve() : excelLib = excelLib || new Promise((res, rej) => { const s = document.createElement("script"); s.src = "https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js"; s.onload = res; s.onerror = () => { excelLib = null; rej(new Error("엑셀 도구를 불러오지 못했어요")); }; document.head.appendChild(s); });
+/* 종이 양식과 같은 모양의 엑셀 (A4 한 장 너비, 합계는 수식) */
+async function expXlsxBlob(ym){
+  await loadExcel();
+  const D = expDoc(ym), lines = expLines(D), total = lines.reduce((a, l) => a + num(l.amount), 0), ap = D.approvers.filter(Boolean);
+  const wb = new window.ExcelJS.Workbook(), ws = wb.addWorksheet("지출결의서", {pageSetup: {paperSize: 9, orientation: "portrait", fitToPage: true, fitToWidth: 1, fitToHeight: 0, horizontalCentered: true, margins: {left: .4, right: .4, top: .5, bottom: .5, header: .2, footer: .2}}});
+  const N = 6 + Math.max(4, ap.length), thin = {style: "thin", color: {argb: "FF8A97A8"}}, box = {top: thin, left: thin, bottom: thin, right: thin}, won0 = "#,##0", c = (r, k) => ws.getCell(r, k);
+  for (let k = 1; k <= N; k++) ws.getColumn(k).width = k <= 6 ? 11 : 36 / (N - 6) + 3;
+  const put = (r, k1, k2, v, o = {}) => { for (let k = k1; k <= k2; k++) c(r, k).border = box; if (k2 > k1) ws.mergeCells(r, k1, r, k2); const x = c(r, k1); x.value = v;
+    x.alignment = {horizontal: o.h || "center", vertical: "middle", wrapText: true, indent: o.h && o.h !== "center" ? 1 : 0}; x.font = {name: "맑은 고딕", size: o.size || 10, bold: !!o.b, color: {argb: o.fg || "FF141B24"}}; if (o.bg) x.fill = {type: "pattern", pattern: "solid", fgColor: {argb: o.bg}}; if (o.f) x.numFmt = o.f; return x; };
+  const HD = {b: 1, bg: "FFEEF2F7"}, NV = {b: 1, bg: "FF1F4E8C", fg: "FFFFFFFF"}, L = N - ap.length;
+  ws.mergeCells(1, 1, 2, L); const t = c(1, 1); t.value = "지 출 결 의 서"; t.font = {name: "맑은 고딕", size: 24, bold: true, color: {argb: "FF1F4E8C"}}; t.alignment = {horizontal: "center", vertical: "middle"};
+  ap.forEach((a, i) => { put(1, L + 1 + i, L + 1 + i, a, NV); put(2, L + 1 + i, L + 1 + i, ""); }); ws.getRow(1).height = 22; ws.getRow(2).height = 52;
+  const pair = (r, a, v, b, w) => { put(r, 1, 2, a, HD); put(r, 3, 5, v); put(r, 6, 6, b, HD); put(r, 7, N, w); ws.getRow(r).height = 24; };
+  pair(3, "발의일자", krDate(D.date), "작성자", `${D.writer}${D.dept ? ` (${D.dept})` : ""}`);
+  pair(4, "결의일자", krDate(D.resolveDate), "지출예정일", krDate(D.payDate));
+  put(5, 1, 2, "제목", HD); put(5, 3, N, D.title); put(6, 1, 2, "금액", HD); put(6, 3, 6, `일금 ${hangulWon(total)} 원정`, {b: 1, size: 13});
+  put(7, 1, N, "지 출 내 역", NV); put(8, 1, 1, "월/일", HD); put(8, 2, 4, "적요", HD); put(8, 5, 6, "금액", HD); put(8, 7, N - 1, "비고", HD); put(8, N, N, "처리", HD);
+  const cnt = Math.max(12, lines.length), r0 = 9, rT = r0 + cnt;
+  for (let i = 0; i < cnt; i++){ const l = lines[i], r = r0 + i, note = l ? l.note || "" : "";
+    put(r, 1, 1, l ? mdDate(l.date) : ""); put(r, 2, 4, l ? l.desc : "", {h: "left"}); put(r, 5, 6, l ? num(l.amount) : null, {h: "right", f: won0}); put(r, 7, N - 1, note, {h: "left", size: 9}); put(r, N, N, l && l.done ? `완료${l.doneDate ? ` ${mdDate(l.doneDate)}` : ""}` : "", {size: 9});
+    ws.getRow(r).height = Math.max(22, 14 * Math.ceil(Math.max((l ? l.desc.length : 0) / 18, note.length / 18))); }
+  put(rT, 1, 4, "합 계", HD); put(rT, 5, 6, {formula: `SUM(E${r0}:E${rT - 1})`, result: total}, {b: 1, h: "right", f: won0, size: 12}); put(rT, 7, N, lines.length ? `처리 ${lines.filter(l => l.done).length} / ${lines.length}건` : "");
+  put(6, 7, N, {formula: `E${rT}`, result: total}, {b: 1, size: 13, f: '"₩ "#,##0'});
+  put(rT + 1, 1, N, `첨부사항 : ${ATTACH.map(a => `${a}( ${D.attach.includes(a) ? "○" : "  "} )`).join("  ")}`, {b: 1});
+  put(rT + 2, 1, N, `위 금액을 청구하오니 결재 바랍니다.\n\n\n${D.entities.map(e => `${e}( ${e === D.entity ? "○" : "  "} )`).join("  /  ")}`, {b: 1});
+  [6, 7, 8, rT, rT + 1].forEach(r => { ws.getRow(r).height = 26; }); ws.getRow(5).height = 24; ws.getRow(rT + 2).height = 120;
+  return new Blob([await wb.xlsx.writeBuffer()], {type: EXP_FMT.xlsx.mime});
+}
+const EXP_FMT = {pdf: {label: "PDF", mime: "application/pdf", make: expPdfBlob}, xlsx: {label: "엑셀", mime: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", make: expXlsxBlob}};
+const expFmts = () => { const v = (localStorage.getItem("wn-exp-fmt") || "pdf").split(",").filter(k => EXP_FMT[k]); return v.length ? v : ["pdf"]; };
+/* '저장': 고른 형식마다 구글 드라이브 파일 하나 (월드네트웍스 업무관리 자료 / 지출결의서 / 2026년 12월)
+   내용이 그대로면 다시 만들지 않고, 고친 뒤 저장하면 앞 파일은 두고 '_수정1' 파일을 새로 만듦 */
+let expDriveBusy = false;
+const expHash = t => { let h = 5381; for (let i = 0; i < t.length; i++) h = ((h * 33) ^ t.charCodeAt(i)) >>> 0; return h.toString(36) + "-" + t.length; };
+const expDriveLinks = d => Object.keys(EXP_FMT).filter(k => d && d[k] && /^https:/.test(d[k].url || "")).map(k => `<a href="${esc(d[k].url)}" target="_blank" rel="noopener" title="${esc(d[k].name)}">${EXP_FMT[k].label}</a>`).join(" · ");
+const expDriveHTML = d => { const l = expDriveLinks(d); return l ? `드라이브 파일: ${l}` : ""; };
+async function expDriveSave(ym){
+  if (expDriveBusy) return;
+  const busy = on => { expDriveBusy = on; const b = $("#expSave"); if (b){ b.disabled = on; b.textContent = on ? "저장 중…" : "저장"; } };
+  expPending = {ym, o: readExpForm(ym)}; expSaveNow();
+  const D = expDoc(ym); if (!expLines(D).length){ toast("지출 항목을 먼저 적어 주세요"); return; }
+  if (state.mode !== "srv"){ toast("업무관리 서버에 연결된 뒤 드라이브에 저장할 수 있어요"); return; }
+  const paper = expPaperHTML(D), hashOf = k => expHash(paper + (k === "pdf" && D.withSlips ? slipSheetHTML(ym) : "")), old = expRaw(ym).drive || {};
+  const todo = expFmts().map(k => ({k, hash: hashOf(k)})).filter(x => !(old[x.k] && old[x.k].hash === x.hash));
+  if (!todo.length){ toast("이미 드라이브에 저장된 내용과 같아요"); return; }
+  busy(true); const done = [];
+  try {
+    const files = []; for (const x of todo) files.push({...x, blob: await EXP_FMT[x.k].make(ym)});   // 올리는 동안 고쳐도 섞이지 않게 먼저 다 만듦
+    for (const {k, hash, blob} of files){
+      const used = new Set(); Object.keys(state.expenses).filter(i => i !== ym).forEach(i => { const f = ((state.expenses[i] || {}).drive || {})[k]; if (f){ used.add(f.name); used.add(String(f.name).replace(/_수정\d+/, "")); } });
+      const n = old[k] ? (old[k].n || 1) + 1 : 1, base = expFileBase(D) + (n > 1 ? `_수정${n - 1}` : ""); let name = `${base}.${k}`; for (let i = 2; used.has(name); i++) name = `${base} (${i}).${k}`;
+      const r = await srvCall("app_file_upload_to", `data:${EXP_FMT[k].mime};base64,${b64(await blob.arrayBuffer())}`, ["지출결의서", monthLabel(D.ym)], name);
+      if (!state.expenses[ym]) return;   // 올리는 동안 지운 결의서
+      const drive = Object.assign({}, state.expenses[ym].drive, {[k]: {id: r.id, url: r.url, name: r.name || name, at: new Date().toISOString(), hash, n}});
+      if (expPending && expPending.ym === ym) expPending.o.drive = drive;
+      state.expenses[ym].drive = drive; await Store.put(`expenses/${ym}`, state.expenses[ym]); done.push(EXP_FMT[k].label);
+      if (state.expMonth === ym && $("#expDrive")) $("#expDrive").innerHTML = expDriveHTML(drive);
+    }
+    toast(`구글 드라이브에 ${done.join("·")} 파일로 저장했어요`);
+    if ($("#expHist") && state.tab === "expense") expHistRefresh();
+  } catch (e){ toast(`${done.length ? done.join("·") + "만 저장했어요. " : ""}${e.message === "LOGIN" ? "업무관리에 다시 로그인해 주세요" : e.message === "NET" ? "인터넷 연결을 확인해 주세요. 드라이브에 저장하지 못했어요" : "드라이브에 저장하지 못했어요: " + e.message}`); }
+  finally { busy(false); }
 }
 
 /* ---------- 4대보험 납부 ---------- */
