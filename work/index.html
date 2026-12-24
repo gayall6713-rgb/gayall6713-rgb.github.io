@@ -193,7 +193,7 @@ tbody tr:has(.t-red) td a,tbody tr:has(.t-red) td .link{color:#c62828}
 .cltab .hf select{position:absolute;inset:0;opacity:0;cursor:pointer;width:100%}.cltab th.fon .hf{background:#ffd54f;color:#1e3a6e;border-color:#ffd54f}
 .cltw{max-height:72vh;overflow:auto}.cltw thead th{position:sticky;top:0;z-index:2}
 .cltab td.acts,.cltab th:last-child{position:sticky;right:0;z-index:1;box-shadow:-3px 0 4px rgba(0,0,0,.08)}.cltab td.acts{background:#fff}.cltab tr.ar td.acts{background:#fdecee}.cltab th:last-child{z-index:3;background:#3d5a80;padding:7px 10px}
-.cltab td.wrapc{max-width:160px}
+.cltab td.wrapc{max-width:160px}.cltab td.acct input.ie{min-width:140px}.cltab td.no input.ie{min-width:104px}
 .hsbar{position:sticky;top:var(--hdr,0px);z-index:8;display:flex;align-items:center;gap:6px;background:#eef3fa;border:1px solid #c9d6e8;border-radius:8px 8px 0 0;padding:4px 6px;margin-top:6px}
 .hsbar.inmodal{top:0}.hsbar button{border:1px solid #3d5a80;background:#fff;color:#1e3a6e;border-radius:6px;font-weight:800;padding:3px 12px;cursor:pointer;font-size:14px}
 .hsbar button:hover{background:#1e3a6e;color:#fff}.hstrack{flex:1;overflow-x:scroll;overflow-y:hidden;height:16px}.hstrack>div{height:1px}
@@ -776,6 +776,7 @@ const SCHEMA = {
     {k:'bizno',l:'사업자번호',t:'biz'},{k:'ceo',l:'대표자'},
     {k:'btype',l:'업태'},{k:'bizItem',l:'종목'},
     {k:'tel',l:'연락처'},{k:'tel2',l:'다른 연락처'},{k:'email',l:'이메일 (세금계산서 받는 곳)'},
+    {k:'bank',l:'은행 (예: 국민은행)'},{k:'acct',l:'계좌번호'},{k:'acctName',l:'예금주 (거래처 이름과 다를 때)'},
     {k:'manager',l:'담당자'},{k:'openDate',l:'개업일',t:'date'},
     {k:'item',l:'주요 거래 품목'},{k:'since',l:'거래 시작일',t:'date'},
     {k:'addr',l:'주소 (개인 고객은 공사한 집 주소·동·호수)',w:1},
@@ -1103,11 +1104,16 @@ const CL_COLS = [
   {k:'ar', l:'미수금', n:1, v:c => clientBal(c.id,'매출')},
   {k:'ap', l:'미지급금', n:1, v:c => clientBal(c.id,'매입')},
   {k:'tel', l:'연락처', v:c => c.tel||''},
+  {k:'bank', l:'은행', v:c => c.bank||''},
+  {k:'acct', l:'계좌번호', v:c => c.acct||''},
   {k:'manager', l:'담당자', v:c => c.manager||''},
   {k:'email', l:'이메일', v:c => c.email||''},
   {k:'addr', l:'주소', v:c => c.addr||''},
   {k:'memo', l:'메모', v:c => c.memo||''}
 ];
+/* 거래처 계좌: '국민은행 123-45-6789 (예금주 홍길동)' */
+const acctTxt = c => [c.bank, c.acct, c.acctName ? `(예금주 ${c.acctName})` : ''].filter(Boolean).join(' ');
+const acctD = x => String(x||'').replace(/\D/g,'');   // 줄표 없이 숫자만 쳐도 찾히게
 function clFilt(k, el){ if(el.value==='') delete CL.f[k]; else CL.f[k] = el.value; render(); }
 function clSort(k){ if(CL.sort===k) CL.dir = -CL.dir; else { CL.sort = k; CL.dir = (k==='since'||k==='ar'||k==='ap') ? -1 : 1; } render(); }
 /* 홈택스 전자세금계산서 목록 파일 → 상대방 거래처의 대표자·주소·이메일·사업자번호 채우기 (빈 칸만, 없는 거래처는 새로 등록) */
@@ -1221,7 +1227,7 @@ function vClientList(){
   const base = db.clients.filter(c => !CL.t || (CL.t==='확인 필요' ? needChk(c) : cType(c)===CL.t));
   if(CL.t==='개인') return clTabs() + `<div class="bar">${searchBox('이름, 연락처, 주소, 현장, 메모')}<span class="grow"></span><button class="btn big" onclick="document.getElementById('crlFile').click()" title="스케줄러에서 내려받은 현금영수증 발급목록 엑셀">📞 발급목록 파일로 연락처 채우기</button><input type="file" id="crlFile" accept=".xls,.xlsx,.csv" multiple style="display:none" onchange="htxFill(this)"><button class="btn pri big" onclick="edit('clients',null,{ptype:'개인'})">➕ 새 개인 고객</button></div>` + vPersonList(base);
   const all = base.map(c => { const r = {c}; CL_COLS.forEach(col => r[col.k] = col.v(c)); return r; });
-  const pass = (r, skip) => matchQ(F.q, r.name, r.bizno, r.ceo, r.tel, r.item, r.email, r.addr, r.memo, r.manager, r.c.alias, r.c.chk) &&
+  const pass = (r, skip) => matchQ(F.q, r.name, r.bizno, r.ceo, r.tel, r.item, r.email, r.addr, r.memo, r.manager, r.bank, r.acct, acctD(r.acct), r.c.acctName, r.c.alias, r.c.chk) &&
     Object.entries(CL.f).every(([k, v]) => { if(k===skip) return true; const col = CL_COLS.find(x => x.k===k);
       if(col.n) return v==='있음' ? r[k] > 0 : v==='없음' ? !(r[k] > 0) : true;
       return v==='(빈칸)' ? !r[k] : String(r[k])===v; });
@@ -1238,13 +1244,13 @@ function vClientList(){
   const head = CL_COLS.map(col => `<th class="${col.n?'r':''}${CL.f[col.k]!==undefined?' fon':''}"><div class="hcell"><span class="hl" onclick="clSort('${col.k}')" title="눌러서 정렬">${col.l}${CL.sort===col.k?(CL.dir>0?' ▲':' ▼'):''}</span>
     <span class="hf" title="필터">${CL.f[col.k]!==undefined?'⏷':'▾'}<select onchange="clFilt('${col.k}',this)"><option value="">(모두)</option>${opts(col).map(v => `<option${CL.f[col.k]===String(v)?' selected':''}>${esc(v)}</option>`).join('')}</select></span></div></th>`).join('') + '<th>관리</th>';
   const body = rows.map(r => `<tr class="${r.ar>0?'ar':''}">
-    <td class="nm" title="${esc(r.name)}"><a class="link" onclick="clientDetail('${r.c.id}')">${esc(r.name)}</a></td><td class="c">${esc(r.kind)}</td><td class="c">${r.pt==='개인'?'👤 개인':r.pt==='사업자'?'🏢 사업자':'<span style="color:#b45309">⚠️ 확인</span>'}</td><td>${ie(r.c,'bizno')}</td><td>${ie(r.c,'ceo')}</td>
-    <td class="wrapc">${ie(r.c,'item')}</td><td class="c">${esc(r.since)}</td><td class="r">${r.ar>0?`<span class="neg">${won(r.ar)}</span>`:r.ar<0?wonp(r.ar):'-'}</td><td class="r">${r.ap>0?`<b style="color:#b45309">${won(r.ap)}</b>`:r.ap<0?wonp(r.ap):'-'}</td><td>${ie(r.c,'tel','010-0000-0000')}</td><td>${ie(r.c,'manager')}</td><td class="em">${ie(r.c,'email')}</td>
+    <td class="nm" title="${esc(r.name)}"><a class="link" onclick="clientDetail('${r.c.id}')">${esc(r.name)}</a></td><td class="c">${esc(r.kind)}</td><td class="c">${r.pt==='개인'?'👤 개인':r.pt==='사업자'?'🏢 사업자':'<span style="color:#b45309">⚠️ 확인</span>'}</td><td class="no">${ie(r.c,'bizno')}</td><td>${ie(r.c,'ceo')}</td>
+    <td class="wrapc">${ie(r.c,'item')}</td><td class="c">${esc(r.since)}</td><td class="r">${r.ar>0?`<span class="neg">${won(r.ar)}</span>`:r.ar<0?wonp(r.ar):'-'}</td><td class="r">${r.ap>0?`<b style="color:#b45309">${won(r.ap)}</b>`:r.ap<0?wonp(r.ap):'-'}</td><td class="no">${ie(r.c,'tel','010-0000-0000')}</td><td>${ie(r.c,'bank')}</td><td class="acct" title="${r.c.acctName?'예금주 '+esc(r.c.acctName):''}">${ie(r.c,'acct')}</td><td>${ie(r.c,'manager')}</td><td class="em">${ie(r.c,'email')}</td>
     <td class="wrapc">${ie(r.c,'addr')}</td><td class="wrapc mm">${r.c.chk?`<b style="color:#b45309">⚠️ ${esc(r.c.chk)}</b> `:''}${ie(r.c,'memo')}</td>
     <td class="acts"><button class="btn sm pri" onclick="lookClient('${r.c.id}')">조회</button><button class="btn sm" onclick="edit('clients','${r.c.id}')">수정</button><button class="btn sm red" onclick="delClient('${r.c.id}')">삭제</button></td></tr>`).join('');
   const nf = Object.keys(CL.f).length;
   return clTabs() + (CL.t==='확인 필요' ? '<p class="hint" style="color:#b45309">⚠️ 사업자인지 개인인지 애매하거나 확인할 내용이 있는 곳이에요. [수정]에서 \'사업자 / 개인\'을 고르고, 다 확인했으면 \'확인 필요 메모\'를 지우면 이 목록에서 빠져요.</p>' : '') + `
-  <div class="bar">${searchBox('거래처명, 사업자번호, 대표자, 품목, 이메일, 주소, 메모, 다른 이름')}
+  <div class="bar">${searchBox('거래처명, 사업자번호, 대표자, 품목, 계좌번호, 이메일, 주소, 메모, 다른 이름')}
     ${nf?`<button class="btn" onclick="CL.f={};render()">필터 지우기 (${nf})</button>`:''}
     <span class="hint" style="margin:0">머리글 ▾ 로 필터, 머리글 글자를 누르면 정렬돼요. 칸을 누르면 바로 고칠 수 있어요.</span>
     <span class="grow"></span><button class="btn big" onclick="document.getElementById('htxFile').click()" title="홈택스 거래처 목록 또는 매입·매출 전자세금계산서 목록 엑셀 (여러 개 가능)">🏛️ 홈택스 파일로 거래처 정보 채우기</button>
@@ -1252,7 +1258,7 @@ function vClientList(){
     <button class="btn pri big" onclick="edit('clients')">➕ 새 거래처</button></div>
   <div style="background:#fff;border-left:4px solid #1e3a6e;padding:6px 12px;margin:6px 0 10px;font-weight:700">🏢 ${rows.length}곳 ${rows.length!==all.length?`(전체 ${all.length}곳)`:''} &nbsp;|&nbsp; <span class="neg">미수금 ${won(sumBy(rows.filter(r => r.ar>0),'ar'))}</span> &nbsp;|&nbsp; <span style="color:#b45309">미지급금 ${won(sumBy(rows.filter(r => r.ap>0),'ap'))}</span></div>
   ${rows.length ? `<div class="tw cltw"><table class="cltab"><thead><tr>${head}</tr></thead><tbody>${body}</tbody>
-    <tfoot><tr><td>합계</td><td colspan="6">${rows.length}곳</td><td class="r">${won(sumBy(rows.filter(r => r.ar>0),'ar'))}</td><td class="r">${won(sumBy(rows.filter(r => r.ap>0),'ap'))}</td><td colspan="6"></td></tr></tfoot></table></div>`
+    <tfoot><tr><td>합계</td><td colspan="6">${rows.length}곳</td><td class="r">${won(sumBy(rows.filter(r => r.ar>0),'ar'))}</td><td class="r">${won(sumBy(rows.filter(r => r.ap>0),'ap'))}</td><td colspan="8"></td></tr></tfoot></table></div>`
     : (all.length ? '<div class="empty">조건에 맞는 거래처가 없어요. [필터 지우기]를 눌러 보세요.</div>' : '<div class="empty">거래처가 없어요. 오른쪽 위 [➕ 새 거래처]를 눌러 등록하세요.</div>')}`;
 }
 function delClient(id){
@@ -1269,7 +1275,7 @@ function clientDetail(id){
   modal('🏢 '+esc(c.name), `
     <div class="info">
       <div><span>구분</span>${esc(c.kind)||'-'} · ${esc(cType(c))}</div>${c.alias?`<div><span>다른 이름</span>${esc(c.alias)}</div>`:''}${c.chk?`<div><span>확인 필요</span><b style="color:#b45309">${esc(c.chk)}</b></div>`:''}<div><span>사업자번호</span>${esc(c.bizno)||'-'}</div><div><span>대표자</span>${esc(c.ceo)||'-'}</div>
-      <div><span>연락처</span>${esc(c.tel)||'-'}</div><div><span>이메일</span>${esc(c.email)||'-'}</div><div><span>주소</span>${esc(c.addr)||'-'}</div>
+      <div><span>연락처</span>${esc(c.tel)||'-'}</div><div><span>이메일</span>${esc(c.email)||'-'}</div><div><span>주소</span>${esc(c.addr)||'-'}</div><div><span>계좌번호</span>${esc(acctTxt(c))||'-'}</div>
       ${c.btype||c.bizItem?`<div><span>업태·종목</span>${esc([c.btype,c.bizItem].filter(Boolean).join(' / '))}</div>`:''}${c.manager?`<div><span>담당자</span>${esc(c.manager)}</div>`:''}${c.fileUrl?`<div><span>사업자등록증</span><a class="link" href="${esc(c.fileUrl)}" target="_blank">🖼️ 보기</a></div>`:''}
     </div>
     ${c.memo?`<p class="hint">📝 ${esc(c.memo)}</p>`:''}
@@ -2098,7 +2104,7 @@ function exportXlsx(){
   if(!window.XLSX){ toast('엑셀 파일은 인터넷 연결이 필요해요. 세금계산서만 CSV로 저장할게요'); exportCsv(); return; }
   const wb = XLSX.utils.book_new();
   const add = (name, rows) => XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rows.length ? rows : [{'자료 없음':''}]), name);
-  add('거래처', db.clients.slice().sort(byName).map(c => ({상호:c.name,구분:c.kind,사업자번호:c.bizno,대표자:c.ceo,연락처:c.tel,이메일:c.email,주소:c.addr,미수금:clientBal(c.id,'매출'),미지급금:clientBal(c.id,'매입'),메모:c.memo})));
+  add('거래처', db.clients.slice().sort(byName).map(c => ({상호:c.name,구분:c.kind,사업자번호:c.bizno,대표자:c.ceo,연락처:c.tel,이메일:c.email,은행:c.bank,계좌번호:c.acct,예금주:c.acctName,주소:c.addr,미수금:clientBal(c.id,'매출'),미지급금:clientBal(c.id,'매입'),메모:c.memo})));
   add('현장', db.sites.map(s => { const x=siteStats(s.id); return {현장명:s.name,발주처:cName(s.client),상태:s.status,계약금액:N(s.amount),착공일:s.start,준공예정일:s.end,담당자:s.manager,기성청구:x.billed,수금:x.recv,기성미수:x.unpaid,원가:x.cost,손익:x.profit}; }));
   add('기성청구', db.billings.map(b => ({현장:sName(b.site),회차:b.round,청구일:b.date,청구액:N(b.amount),수금액:N(b.received),수금일:b.rdate,미수:N(b.amount)-N(b.received),메모:b.memo})));
   add('세금계산서', db.invoices.slice().sort(byDateDesc).map(i => ({작성일:i.date,구분:i.kind,거래처:cNm(i),현장:sNm(i),내용:i.desc,공급가액:N(i.supply),세액:N(i.vat),합계:invTotal(i),결제액:N(i.paid),결제일:i.pdate,잔액:invBal(i),메모:i.memo})));
@@ -2230,7 +2236,7 @@ function gsData(){
   const v = [], c = [];
   db.vouchers.forEach(x => { if(!inP(x.date) || !gsHit(T, x.date, x.account, x.wallet, cNm(x), x.cname, x.bankName, sNm(x), x.desc, x.memo, x.biz, N(x.amount))) return; (isCardV(x) ? c : v).push(x); });
   const i = db.invoices.filter(x => inP(x.date) && gsHit(T, x.date, x.kind, x.doc, cNm(x), x.cname, sNm(x), x.desc, x.memo, x.approval, x.idno, invTotal(x)));
-  const cl = db.clients.filter(x => gsHit(T, x.name, x.bizno, x.ceo, x.tel, x.email, x.addr, x.item, x.memo, x.kind));
+  const cl = db.clients.filter(x => gsHit(T, x.name, x.bizno, x.ceo, x.tel, x.email, x.addr, x.item, x.memo, x.kind, x.bank, x.acct, acctD(x.acct), x.acctName));
   const st = db.sites.filter(x => gsHit(T, x.name, cName(x.client), x.addr, x.manager, x.memo, x.status));
   return {v:v.sort(byDateDesc), c:c.sort(byDateDesc), i:i.sort(byDateDesc), cl, s:st};
 }
@@ -3870,6 +3876,7 @@ function mergeClient(from, to){
   if(!from || !to || from===to) return;
   Object.keys(db).forEach(k => { if(Array.isArray(db[k])) db[k].forEach(r => { if(r && r.client===from.id) r.client = to.id; }); });
   ['bizno','ceo','tel','email','addr','btype','bizItem','manager','since','ptype'].forEach(f => { if(from[f] && !to[f]) to[f] = from[f]; });
+  if(from.acct && !to.acct) ['bank','acct','acctName'].forEach(f => { to[f] = from[f] || ''; });   // 계좌는 은행·번호·예금주를 한 묶음으로 옮김
   if(from.memo && from.memo!==to.memo && !/자동 (등록|추가)/.test(from.memo)) to.memo = [to.memo, from.memo].filter(Boolean).join(' / ');
   db.clients = db.clients.filter(c => c!==from);
 }
@@ -4021,7 +4028,7 @@ function vPersonList(list){
     const dates = inv.map(i => i.date).concat(vs.map(v => v.date)).filter(Boolean).sort();
     return {c, name:c.name||'', tel:c.tel||'', addr:c.addr||'', site:sites.join(', '), cnt:inv.length, first:dates[0]||'', last:dates[dates.length-1]||'',
       sale:sumBy(inv, invTotal), got:sumBy(vs,'amount'), ar:clientBal(c.id,'매출'), memo:[c.chk ? '⚠️ '+c.chk : '', c.memo && !/자동 (등록|추가)/.test(c.memo) ? c.memo : ''].filter(Boolean).join(' / ')};
-  }).filter(r => matchQ(F.q, r.name, r.tel, r.addr, r.site, r.memo, r.c.alias))
+  }).filter(r => matchQ(F.q, r.name, r.tel, r.addr, r.site, r.memo, r.c.alias, r.c.bank, r.c.acct, acctD(r.c.acct), r.c.acctName))
     .sort((a,b) => { const x = a[PL.sort], y = b[PL.sort]; if(typeof x==='number') return PL.dir*(x-y) || a.name.localeCompare(b.name,'ko'); if(!x && y) return 1; if(x && !y) return -1; return PL.dir*String(x).localeCompare(String(y),'ko') || a.name.localeCompare(b.name,'ko'); });
   const H = [['name','이름'],['tel','연락처'],['addr','공사 주소 (동·호수)'],['site','현장'],['cnt','건수',1],['first','첫 거래'],['last','최근 거래'],['sale','발행 금액',1],['got','입금 확인',1],['ar','미수금',1],['memo','메모']];
   const head = H.map(([k,l,n]) => `<th class="${n?'r':''}"><div class="hcell"><span class="hl" onclick="plSort('${k}')" title="눌러서 정렬">${l}${PL.sort===k?(PL.dir>0?' ▲':' ▼'):''}</span></div></th>`).join('') + '<th>관리</th>';
@@ -4130,7 +4137,7 @@ function cLook(){
       </div>
       <span class="k" style="text-align:right">구분</span>
       <span class="v">${sides.length>1 ? `<select onchange="Q.side=this.value; render()" style="font-weight:700">${sides.map(s => `<option${s===side?' selected':''} value="${s}">${s==='매출'?'매출처':'매입처'}</option>`).join('')}</select>` : (side==='매출'?'매출처':'매입처')}</span></div>
-    <div class="row"><span class="k">사업자번호·연락처</span><span>${esc(c.bizno||c.tel||'-')}${c.ceo?` &nbsp;·&nbsp; 대표 ${esc(c.ceo)}`:''} <button class="btn sm x" onclick="edit('clients','${c.id}')">정보 수정</button></span>
+    <div class="row"><span class="k">사업자번호·연락처</span><span>${esc(c.bizno||c.tel||'-')}${c.ceo?` &nbsp;·&nbsp; 대표 ${esc(c.ceo)}`:''}${acctTxt(c)?` &nbsp;·&nbsp; 계좌 ${esc(acctTxt(c))}`:''} <button class="btn sm x" onclick="edit('clients','${c.id}')">정보 수정</button></span>
       <span class="k" style="text-align:right">기준일</span><span class="v">${today()}</span></div>
     <div class="band">
       <div><div class="h">발행 합계</div><div class="b">${won(d.billed)}원</div></div>
