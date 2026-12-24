@@ -427,8 +427,9 @@ async function impOpen(){
   $('#modal .mbody').innerHTML = `
     <p style="font-size:16px;line-height:1.7">구글 드라이브 <a href="${esc(r.folder)}" target="_blank" rel="noopener"><b>📁 ${esc(r.folderName)}</b></a> 폴더(날짜별 하위 폴더 포함)에
     <b>국민은행·농협 통장, 홈택스 세금계산서·현금영수증, 국민카드 승인내역, 24시콜·원콜 운송료</b> 엑셀을 넣으면
-    ${r.trigger ? '<b>매일 오전 9시</b>에' : '[지금 가져오기]를 누를 때'} 업무관리에 자동으로 들어가요. 이미 있는 거래는 건너뛰어요.</p>
+    ${r.trigger ? '<b>매일 오전 9시</b>에' : '[지금 가져오기]를 누를 때'} 업무관리에 자동으로 들어가요. 이미 있는 거래는 건너뛰고, 거래처 목록에 없는 곳은 새 거래처로 등록해요.</p>
     <div class="bar"><button class="btn pri big" id="impBtn" onclick="impRun()">지금 가져오기</button><span id="impMsg" class="hint"></span></div>
+    ${AC_NEW.length ? `<p style="font-size:16px;line-height:1.7">🏢 거래처 목록에 없던 <b>${AC_NEW.length}곳</b>을 새로 등록했어요: ${AC_NEW.map(esc).join(', ')}</p>` : ''}
     <h3 style="margin:14px 0 6px">처리 기록 (최근 30개)</h3>
     ${impLogTbl(r.log)}`;
   impFit();
@@ -944,7 +945,7 @@ function setMain(html){
 }
 function render(){
   SX = CX = null;
-  try{ const fx = fixCashCancels() + keepBankNames() + cleanAutoClients() + fixMaskedTels() + linkClientNames() + cardFeeSync(); if(autoMatchPay() + fx) save(); }catch(e){ console.warn(e); }
+  try{ const fx = fixCashCancels() + keepBankNames() + cleanAutoClients() + fixMaskedTels() + linkClientNames() + autoClients() + cardFeeSync(); if(autoMatchPay() + fx) save(); }catch(e){ console.warn(e); }
   clientTypeFixOnce();
   document.querySelectorAll('#nav button').forEach(b => b.classList.toggle('on', b.dataset.v===view));
   if(view==='cards' && document.getElementById('csFrame')) return;   // 카드매출 화면은 그대로 둠
@@ -3833,6 +3834,52 @@ function linkClientNames(){
     const m = clientMatch(v.bankName, v.cname); if(!m || !m.c) return;
     v.client = m.c.id; v.link = m.why; if(!v.bankName && v.src) v.bankName = raw; n++; });
   db.invoices.forEach(i => { if(i.client || !i.cname || i.noLink) return; const m = clientMatch(i.cname); if(!m || !m.c) return; i.client = m.c.id; i.link = m.why; n++; });
+  return n;
+}
+/* 통장 자료 자동입력으로 들어온 이름이 거래처 목록에 없으면 새 거래처로 등록 (2026-12-24 가얄 님 요청, 화면을 열 때마다)
+   · 세금계산서·현금영수증은 서버가 넣을 때 이미 등록함 → 여기서는 통장 전표만
+   · 거래로 볼 수 있는 계정과목만: 입금 공사대금 → 매출처, 출금 자재비·외주비·운반비 등 → 매입처. '계정과목 확인 필요'는 계정과목을 정하면 그때 등록
+   · 등록하지 않는 것: 직원·대표·외주인력, 카드사 입금, 간편결제·은행·관공서, 한글 이름이 없는 표기, 비슷한 거래처가 이미 있는 이름
+   · 지운 거래처는 같은 이름이 또 들어와도 다시 만들지 않음 */
+const AC_OUT = ['자재비','외주비','운반비','임차료·관리비','비품·시설','광고선전비'];
+const AC_NOT = /페이$|^(네이버|카카오|토스|쿠팡|화물차주|\(?표시 없음)|은행|카드|대출|보험|연금|국세|지방세|세무서|시청|구청|충전|이자|캐피탈|저축/;
+let AC_NEW = [];   // 이번에 새로 등록한 이름 (자료 자동입력 창에 보여 줌)
+function autoName(raw){
+  let n = String(raw||'').normalize('NFKC').replace(/\s+/g,' ').trim();
+  n = n.replace(/\s(자재\s?(구매)?비?|경비|인건비|월세|임대료|관리비|계약금|중도금|선금|잔금|공사비|공사대금|시공비|대금|입금)$/,'').trim();
+  n = n.replace(/\(+$/,'').trim();                                         // 통장 글자수로 괄호가 잘린 것 → 닫아 줌
+  const open = (n.match(/\(/g)||[]).length - (n.match(/\)/g)||[]).length; if(open > 0) n += ')'.repeat(open);
+  return n;
+}
+function autoClients(){
+  if(syncState!=='ok' && syncState!=='dirty') return 0;
+  const todo = db.vouchers.filter(v => !v.client && !v.noLink && v.src==='통장' && !isCardV(v) && (v.type==='입금' ? v.account==='공사대금' : AC_OUT.includes(v.account)));
+  if(!todo.length) return 0;
+  const inside = new Set(), gone = new Set(), ids = new Set(db.clients.map(c => c.id));
+  const own = coKey(db.company.name||'월드네트웍스').slice(0,4) || '월드네트';
+  db.vouchers.forEach(v => { const names = [v.bankName, v.cname].filter(Boolean);
+    if(['급여','가지급금','가수금(대표)'].includes(v.account)) names.forEach(n => inside.add(coKey(n)));
+    if(v.client && !ids.has(v.client)) names.forEach(n => gone.add(coKey(autoName(n)))); });
+  if(db.company.ceo) inside.add(coKey(db.company.ceo));
+  (db.workers||[]).forEach(w => [w.name, w.rname].forEach(n => { if(n) inside.add(coKey(n)); }));
+  let n = 0;
+  todo.sort(byDateAsc).forEach(v => {
+    const raw = v.bankName || v.cname, name = autoName(v.cname || raw), k = coKey(name);
+    if((name.match(/[가-힣]/g)||[]).length < 2 || AC_NOT.test(name) || CARD_DEP.test(raw) || k.includes(own) || gone.has(k)) return;
+    const toks = nameToks(name).map(coKey);
+    if(toks.some(t => inside.has(t))) return;
+    let c = (clientMatch(name) || {}).c;
+    if(!c){
+      const ix = cmIndex();
+      if(toks.some(t => ix.idx.has(t) || (t.length >= 4 && ix.keys.some(([kk]) => kk.startsWith(t))))) return;   // 비슷한 거래처가 여러 곳 → 사람이 정함
+      c = {id:uid(), ts:Date.now(), name, kind: v.type==='입금' ? '매출처(발주처)' : '매입처(협력·자재)', since:v.date||'', memo:'자동 등록 (통장 자료)'};
+      if(/\d/.test(name)) c.chk = '통장에 찍힌 이름이에요 — 실제 이름 확인';
+      if(coKey(raw)!==k) addAlias(c, raw);
+      db.clients.push(c); AC_NEW.push(name); n++;
+    }
+    v.client = c.id; v.link = '통장 자료로 자동 등록';
+  });
+  if(n) setTimeout(() => toast(`새 거래처 ${n}곳을 자동으로 등록했어요`), 600);
   return n;
 }
 /* 연락처 '010****9617'처럼 가려진 번호 → 같은 사람의 전체 번호를 찾아 바꿈 (화면을 열 때마다)
