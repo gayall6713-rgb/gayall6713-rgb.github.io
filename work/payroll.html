@@ -143,7 +143,7 @@ legend{padding:0 6px;font-weight:600;font-size:13px}
 .exf .sec{font-weight:700;letter-spacing:.4em;background:var(--n);color:#fff;border-color:var(--n)}
 .exf .colh td{background:var(--hd);font-weight:600;color:#2a3442}
 .exf .tot td{background:var(--tot);border-top:2px solid var(--n)} .exf .tot .a{color:var(--n);font-weight:700}
-.exf .note{color:var(--mu)} .exf .dn{font-size:11.5px;line-height:1.25;white-space:normal;padding:0 4px;color:var(--n);font-weight:600}
+.exf .bd td.note{color:var(--mu);white-space:normal;line-height:1.3;word-break:keep-all;overflow-wrap:anywhere} .exf .dn{font-size:11.5px;line-height:1.25;white-space:normal;padding:0 4px;color:var(--n);font-weight:600}
 .exf .foot2{height:238px;padding:0;vertical-align:top} .exf .foot2 .req{text-align:center;margin-top:46px} .exf .foot2 .ent{text-align:center;font-weight:700;font-size:16px;margin-top:132px} .exf .ent .on{color:var(--n)}
 .exf .o{color:#b93a2b;font-weight:700}
 .exf.mono{--n:#141b24;--ln:#141b24;--hd:#fff;--tot:#fff;--mu:#141b24;font-family:"Malgun Gothic","IBM Plex Sans KR",sans-serif}
@@ -1571,30 +1571,90 @@ function wkHostDb(){ try { const d = window.parent !== window && window.parent.w
    - 금액이 같고, 지출 날짜 10일 전 ~ 25일 뒤 사이의 출금 전표 (전표 하나는 한 줄에만)
    - 4대보험을 한 번에 냈으면 4대보험 줄 합계, 소득세+지방소득세를 한 번에 냈으면 그 합계로도 맞춤 */
 const EXP_HINT = {np: /연금/, hi: /건강|장기요양|건보/, ei: /고용/, ia: /산재/, tax: /국세|소득세|홈택스|세무서/, local: /지방|위택스|구청|시청/};
-function expLinkVouchers(rows, items){
+/* 직접 만든 결의서는 금액만 같은 다른 출금과 섞이지 않게, 적요에 적은 이름이 전표에도 있을 때만 연결 */
+const EXP_COMMON = /^(외주비?|인건비|자재비?|자재값|운반비?|장비비?|경비|공제|포함|지급|지급분|대금|공사|공사비|공사대금|현장|비용|결제|구입|구매|기타|주식회사|유한회사|잔금|선금|계약금|중도금|부가세|\d+[월일차년]?분?)$/;
+function expNameHint(desc){
+  const t = String(desc || "").split(/[^가-힣A-Za-z0-9]+/).filter(x => x.length >= 2 && !EXP_COMMON.test(x) && !/^\d+$/.test(x));
+  return t.length ? new RegExp(t.join("|")) : null;
+}
+function expLinkVouchers(rows, items, byName, key){
   const H = wkHostDb(); if (!H || !Array.isArray(H.vouchers)) return;
   const day = s => { const p = pd(s); return p ? Date.UTC(p.y, p.m - 1, p.d) / 864e5 : NaN; };
-  const used = new Set(), outs = H.vouchers.filter(v => v.type === "출금" && num(v.amount) > 0);
+  const used = new Set();
+  Object.keys(state.expenses).forEach(k => { if (k !== key) ((state.expenses[k] || {}).items || []).forEach(i => { if (i.vid) used.add(i.vid); }); });   // 다른 결의서가 이미 쓴 전표는 빼고
+  const outs = H.vouchers.filter(v => v.type === "출금" && num(v.amount) > 0);
   const label = v => `전표 ${v.date} ${v.desc || v.cname || v.account || ""}`.trim();
-  const pick = (amt, date, hint) => { const d0 = day(date); let best = null, bs = -Infinity;
+  const pick = (amt, date, hint, must) => { const d0 = day(date); let best = null, bs = -Infinity;
     outs.forEach(v => { if (used.has(v.id) || num(v.amount) !== amt) return; const dv = day(v.date); if (!(dv >= d0 - 10 && dv <= d0 + 25)) return;
-      const t = `${v.desc || ""} ${v.cname || ""} ${v.account || ""} ${v.memo || ""}`, sc = (hint && hint.test(t) ? 100 : 0) - Math.abs(dv - d0); if (sc > bs){ bs = sc; best = v; } });
+      const t = `${v.desc || ""} ${v.cname || ""} ${v.account || ""} ${v.memo || ""}`; if (must && !(hint && hint.test(t))) return; const sc = (hint && hint.test(t) ? 100 : 0) - Math.abs(dv - d0); if (sc > bs){ bs = sc; best = v; } });
     if (best) used.add(best.id); return best; };
-  const mark = (r, v) => { r.done = true; if (!r.doneDate) r.doneDate = v.date; r.vlink = label(v); };
+  const mark = (r, v) => { r.done = true; if (!r.doneDate) r.doneDate = v.date; r.vlink = label(v); r.vid = v.id; };
   const all = rows.concat(items);
+  items.forEach(i => { const v = i.vid && !used.has(i.vid) && outs.find(x => x.id === i.vid && num(x.amount) === num(i.amount)); if (v){ used.add(v.id); mark(i, v); } else delete i.vid; });
   all.forEach(r => { if (r.vlink) return; const amt = num(r.amount); if (!amt) return;
-    const nm = r.group === "pay" ? new RegExp((r.desc || "").split(" ")[0].replace(/[^가-힣A-Za-z]/g, "") || "급여") : EXP_HINT[r.key] || null;
-    const v = pick(amt, r.date, nm); if (v) mark(r, v); });
+    const nm = r.group === "pay" ? new RegExp((r.desc || "").split(" ")[0].replace(/[^가-힣A-Za-z]/g, "") || "급여") : byName ? expNameHint(r.desc) : EXP_HINT[r.key] || null;
+    const v = pick(amt, r.date, nm, byName); if (v) mark(r, v); });
   [["np", "hi", "ei", "ia"], ["tax", "local"]].forEach(ks => { const g = rows.filter(r => ks.includes(r.key) && !r.vlink); if (g.length < 2) return;
     const v = pick(g.reduce((a, r) => a + num(r.amount), 0), g[0].date, null); if (v) g.forEach(r => mark(r, v)); });
 }
-function expWkItems(ym, have){
+const expItemKey = i => `${i.date}|${(i.desc || "").trim()}|${num(i.amount)}`;
+/* 외주인력 지급 → 지출 항목. used: 다른 결의서(또는 지금 결의서)에 이미 넣은 지급이면 그 결의서 제목 */
+function expWkAll(key, have){
   const H = wkHostDb(); if (!H) return [];
-  const key = i => `${i.date}|${(i.desc || "").trim()}|${num(i.amount)}`, seen = new Set((have || []).map(key));
-  return H.workerPays.filter(p => String(p.date || "").startsWith(ym)).sort((a, b) => String(a.date).localeCompare(String(b.date))).map(p => {
+  const byId = {}, byKey = {}, mark = (its, t) => (its || []).forEach(i => { if (i.wp) byId[i.wp] = t; else byKey[expItemKey(i)] = t; });
+  Object.keys(state.expenses).forEach(k => { if (k !== key && state.expenses[k]) mark(state.expenses[k].items, state.expenses[k].title || expLabel(k)); });
+  mark(have, "이 결의서");
+  return H.workerPays.filter(p => pd(p.date)).map(p => {
     const w = (H.workers || []).find(x => x.id === p.worker) || {}, mat = num(p.mat);
-    return {date: p.date, desc: `${p.wname || w.name || ""} 외주 인건비 (3.3% 공제)${mat ? " · 자재값 포함" : ""}`, amount: num(p.net) + mat, note: [w.bank || "", p.site || ""].filter(Boolean).join(" / ") || "외주인력", done: false};
-  }).filter(i => !seen.has(key(i)));
+    const i = {date: p.date, desc: `${p.wname || w.name || ""} 외주 인건비 (3.3% 공제)${mat ? " · 자재값 포함" : ""}`, amount: num(p.net) + mat, note: [w.bank || "", p.site || ""].filter(Boolean).join(" / ") || "외주인력", done: false, wp: p.id || ""};
+    return {item: i, used: (i.wp && byId[i.wp]) || byKey[expItemKey(i)] || ""};
+  });
+}
+function expWkItems(ym, have){
+  return expWkAll(ym, have).filter(x => !x.used && x.item.date.startsWith(ym)).map(x => x.item).sort((a, b) => a.date.localeCompare(b.date));
+}
+/* 거래처·외주인력 계좌 찾기 (적요에 이름이 들어 있으면 비고에 계좌를 채움) */
+function expPayees(){
+  const H = wkHostDb(); if (!H) return [];
+  const m = new Map(), add = (n, a) => { n = String(n || "").trim(); if (n.length >= 2 && (!m.has(n) || (!m.get(n) && a))) m.set(n, a); };
+  (H.clients || []).forEach(c => add(c.name, c.acct ? [c.bank, c.acct, c.acctName ? `(예금주 ${c.acctName})` : ""].filter(Boolean).join(" ") : ""));
+  (H.workers || []).forEach(w => add(w.name, w.bank || ""));
+  return [...m].map(([name, acct]) => ({name, acct}));
+}
+function expAcctFor(desc){
+  const hit = expPayees().filter(p => p.acct && String(desc || "").includes(p.name)).sort((a, b) => b.name.length - a.name.length)[0];
+  return hit ? hit.acct : "";
+}
+/* ---- 직접 만드는 지출결의서 (외주비·자재비 등) ----
+   급여 결의서는 expenses/2026-12 처럼 달마다 하나, 직접 만든 것은 expenses/x-… 로 몇 건이든 따로 저장 */
+const EXP_CATS = ["외주비", "자재비", "운반·장비비", "경비"];
+const expIsFree = k => /^x-/.test(k || "");
+const expRaw = k => state.expenses[k] || (state.expDraft && state.expDraft.k === k ? state.expDraft.o : null) || {};
+const expLabel = k => expIsFree(k) ? (expRaw(k).cat || "기타") : `${monthLabel(k)} 급여`;
+function expOpen(k){ expFlush(); state.expMonth = k; state.dirty = false; render(); window.scrollTo(0, 0); }
+function expNew(cat, from){
+  expFlush();
+  const last = Object.values(state.expenses).filter(Boolean).sort((a, b) => String(b.updatedAt || "").localeCompare(String(a.updatedAt || "")))[0] || {}, b = from || last, t = todayStr();
+  const o = {kind: "free", cat: from ? from.cat || "" : cat, title: from ? from.title || "" : cat ? `${cat} 지급` : "", date: t, resolveDate: t, payDate: t,
+    writer: b.writer || "", dept: b.dept || "", attach: from ? from.attach || [] : [], items: from ? (from.items || []).map(i => ({date: t, desc: i.desc, amount: i.amount, note: i.note, done: false, doneDate: ""})) : [{date: t, desc: "", amount: 0, note: ""}]};
+  if (b.entity) o.entity = b.entity; if (b.approvers) o.approvers = b.approvers;
+  const k = "x-" + uid(); state.expDraft = {k, o}; expOpen(k);   // 처음 입력할 때 저장됨 (빈 결의서는 남지 않음)
+  const el = $("#expForm [name=title]"); if (el && !o.title) el.focus();
+}
+function openExpWkModal(key){
+  expFlush();
+  const have = readExpForm(key).items, from = addMonths(todayStr(), -3);
+  const list = expWkAll(key, have).filter(x => x.item.date >= from).sort((a, b) => b.item.date.localeCompare(a.item.date));
+  $("#modalRoot").innerHTML = `<div class="modal-bg" id="mbg"><div class="modal" role="dialog" aria-modal="true" aria-labelledby="mt">
+  <div class="mh"><h3 id="mt">외주인력 지급 고르기</h3><button class="ghost" data-close>닫기</button></div>
+  <form class="mb" id="wkPick"><p class="muted small" style="margin:0">전표·장부의 외주인력 지급 중 최근 3개월분이에요. 다른 결의서에 이미 넣은 지급은 표시해 두었어요.</p>
+  ${list.length ? `<div class="scroll"><table class="grid"><thead><tr><th></th><th>날짜</th><th>적요</th><th class="num">금액</th><th>비고</th></tr></thead><tbody>${list.map((x, i) => `<tr><td><input type="checkbox" name="wk" value="${i}" aria-label="${esc(x.item.desc)}" ${x.used ? "disabled" : ""}></td><td>${esc(x.item.date)}</td><td>${esc(x.item.desc)}</td><td class="num">${won(x.item.amount)}</td><td class="small">${x.used ? `<span class="muted">이미 넣음 · ${esc(x.used)}</span>` : esc(x.item.note)}</td></tr>`).join("")}</tbody></table></div>
+  <div><button class="primary" type="submit">고른 지급 넣기</button></div>` : `<p class="muted">최근 3개월 외주인력 지급이 없어요.</p>`}</form></div></div>`;
+  bindModalClose();
+  $("#wkPick").addEventListener("submit", ev => { ev.preventDefault();
+    const add = [...ev.target.querySelectorAll("[name=wk]:checked")].map(c => list[+c.value].item); if (!add.length){ toast("넣을 지급을 골라 주세요"); return; }
+    const o = readExpForm(key); o.items = o.items.filter(i => num(i.amount) || i.desc).concat(add);
+    $("#modalRoot").innerHTML = ""; expRerender(key, o); toast(`외주인력 지급 ${add.length}건을 넣었어요`); });
 }
 function hangulWon(n){
   n = Math.round(Math.abs(n)); if (!n) return "영";
@@ -1634,21 +1694,21 @@ function expAutoRows(ym, prevBasis, opts){
   }
   return {rows, base, hasBase: br.length > 0, pdate};
 }
-function expDoc(ym){
-  const S = state.settings, c = S.company, saved = state.expenses[ym] || {};
-  const prevBasis = saved.prevBasis !== false, withIns = saved.withIns !== false;
-  const auto = expAutoRows(ym, prevBasis, {withIns}); const ov = saved.auto || {};
+function expDoc(key){
+  const S = state.settings, c = S.company, saved = expRaw(key), free = expIsFree(key), ym = free ? String(saved.payDate || saved.date || todayStr()).slice(0, 7) : key;
+  const prevBasis = saved.prevBasis !== false, withIns = !free && saved.withIns !== false;
+  const auto = free ? {rows: [], base: ym, hasBase: true, pdate: todayStr()} : expAutoRows(ym, prevBasis, {withIns}); const ov = saved.auto || {};
   const autoRows = auto.rows.map(r => { const o = ov[r.key] || {}; const has = v => v !== undefined && v !== null && v !== "";
     return Object.assign({}, r, {off: !!o.off, autoAmt: r.amount, autoNote: r.note, amount: has(o.amount) ? num(o.amount) : r.amount, note: has(o.note) ? o.note : r.note, done: !!o.done || !!r.paid, doneDate: o.doneDate || r.paidDate || ""}); });
   const ents = S.expEntities || [c.name || "월드네트웍스 주식회사", "월드윈 서비스"];
   const old = Array.isArray(saved.approvers) && saved.approvers.join() === "담당,팀장,이사,대표이사";
   const items = (saved.items || []).map(i => Object.assign({}, i));
-  expLinkVouchers(autoRows.filter(r => !r.off), items);
-  return {ym, prevBasis, withIns, autoRows, base: auto.base, hasBase: auto.hasBase, items,
+  expLinkVouchers(autoRows.filter(r => !r.off), items, free, key);
+  return {key, free, cat: saved.cat || "", ym, prevBasis, withIns, autoRows, base: auto.base, hasBase: auto.hasBase, items,
     date: saved.date || todayStr(), resolveDate: saved.resolveDate || saved.date || todayStr(), payDate: saved.payDate || auto.pdate,
-    writer: saved.writer || "", dept: saved.dept || "관리부", title: saved.title || `${+ym.slice(5)}월 급여 지급`,
+    writer: saved.writer || "", dept: saved.dept || "관리부", title: saved.title || (free ? "" : `${+ym.slice(5)}월 급여 지급`),
     attach: saved.attach || [], entities: ents, entity: saved.entity || ents[0],
-    style: saved.style || "mono", withSlips: !!state.payroll[ym] && saved.withSlips !== false, approvers: (!old && saved.approvers) || S.expApprovers || ["담당","검토","승인","지급확인"]};
+    style: saved.style || "mono", withSlips: !free && !!state.payroll[ym] && saved.withSlips !== false, approvers: (!old && saved.approvers) || S.expApprovers || ["담당","검토","승인","지급확인"]};
 }
 function expLines(D){ return D.autoRows.filter(r => !r.off).concat(D.items.filter(i => num(i.amount) || (i.desc || "").trim())); }
 function expPaperHTML(D){
@@ -1672,22 +1732,25 @@ function expPaperHTML(D){
     </table></div>`;
 }
 function viewExpense(){
+  if (expIsFree(state.expMonth) && !expRaw(state.expMonth).kind) state.expMonth = null;   // 지워진 결의서
   const ym = state.expMonth || state.month; state.expMonth = ym;
-  const D = expDoc(ym);
+  const D = expDoc(ym), free = D.free, payees = expPayees();
   const inp = (n, v, extra = "") => `<input name="${n}" value="${esc(v ?? "")}" ${extra}>`;
-  return `<div class="toolbar">
-    <label class="field"><span>지출 월</span><input type="month" id="expMonth" value="${esc(ym)}"></label>
+  return `<div class="toolbar" style="align-items:center"><b>새 지출결의서</b>${EXP_CATS.map(c => `<button type="button" data-expnew="${c}">＋ ${c}</button>`).join("")}<button type="button" data-expnew="">＋ 직접 입력</button><span class="muted small">필요할 때마다 몇 건이든 따로 만들 수 있어요</span></div>
+  <div class="toolbar">
+    ${free ? `<button type="button" id="expPay">← 급여 지출결의서</button><button type="button" id="expCopy">복사해서 새로 만들기</button><button type="button" class="danger" id="expDel">삭제</button>` : `<label class="field"><span>급여 지출 월</span><input type="month" id="expMonth" value="${esc(ym)}"></label>
     <label class="check" style="align-self:center"><input type="checkbox" id="expIns" ${D.withIns ? "checked" : ""}> 4대보험·원천세 포함</label>
     <label class="check" style="align-self:center"><input type="checkbox" id="expPrev" ${D.prevBasis ? "checked" : ""} ${D.withIns ? "" : "disabled"}> 전월 급여분 (이번 달 10일 납부)</label>
-    <label class="check" style="align-self:center"><input type="checkbox" id="expSlips" ${D.withSlips ? "checked" : ""} ${state.payroll[ym] ? "" : "disabled"}> 급여명세서 한 장 첨부</label>
-    <span class="grow"></span><span class="muted small" id="expSaved" aria-live="polite">${state.expenses[ym] && state.expenses[ym].updatedAt ? `자동 저장됨 · ${stampText(state.expenses[ym].updatedAt)}` : "입력하면 자동으로 저장돼요"}</span><button class="primary" id="expPdf">PDF로 저장</button></div>
+    <label class="check" style="align-self:center"><input type="checkbox" id="expSlips" ${D.withSlips ? "checked" : ""} ${state.payroll[ym] ? "" : "disabled"}> 급여명세서 한 장 첨부</label>`}
+    <span class="grow"></span><span class="muted small" id="expSaved" aria-live="polite">${expRaw(ym).updatedAt ? `자동 저장됨 · ${stampText(expRaw(ym).updatedAt)}` : "입력하면 자동으로 저장돼요"}</span><button class="primary" id="expPdf">PDF로 저장</button></div>
   ${D.withIns && !D.hasBase ? `<div class="banner warn">${monthLabel(D.base)} 급여대장이 없어 4대보험·원천세 줄이 빠졌어요.</div>` : ""}
   <form id="expForm" class="panel" style="margin-bottom:14px"><div class="pb" style="display:flex;flex-direction:column;gap:12px">
     <div class="formgrid">
+      ${free ? `<label class="field"><span>종류 (직접 입력 가능)</span>${inp("cat", D.cat, 'list="expCats" placeholder="예: 외주비"')}</label><datalist id="expCats">${EXP_CATS.map(c => `<option value="${c}">`).join("")}</datalist>` : ""}
       <label class="field"><span>발의일자</span>${inp("date", D.date, 'type="date"')}</label><label class="field"><span>결의일자</span>${inp("resolveDate", D.resolveDate, 'type="date"')}</label>
       <label class="field"><span>지출예정일</span>${inp("payDate", D.payDate, 'type="date"')}</label>
       <label class="field"><span>작성자</span>${inp("writer", D.writer)}</label><label class="field"><span>부서명</span>${inp("dept", D.dept)}</label>
-      <label class="field" style="grid-column:span 2"><span>제목</span>${inp("title", D.title)}</label>
+      <label class="field" style="grid-column:span 2"><span>제목</span>${inp("title", D.title, free ? 'placeholder="예: 12월 외주비 지급"' : "")}</label>
       <label class="field" style="grid-column:span 2"><span>결재란 (쉼표로 구분)</span>${inp("approvers", D.approvers.join(", "))}</label>
       <label class="field"><span>회사</span><select name="entity">${D.entities.map(e => `<option ${e === D.entity ? "selected" : ""}>${esc(e)}</option>`).join("")}</select></label>
     </div>
@@ -1696,9 +1759,10 @@ function viewExpense(){
     ${D.autoRows.map(r => `<tr data-auto="${r.key}"><td><input type="checkbox" name="on" ${r.off ? "" : "checked"}></td><td>${mdDate(r.date)}</td><td>${esc(r.desc)}</td>
       <td><input class="n" name="amount" inputmode="numeric" placeholder="${won(r.autoAmt)}" value="${r.amount !== r.autoAmt ? won(r.amount) : ""}" style="width:120px"></td>
       <td><input name="note" placeholder="${esc(r.autoNote)}" value="${r.note !== r.autoNote ? esc(r.note) : ""}" style="width:230px"></td><td><input type="checkbox" name="done" ${r.done ? "checked" : ""} aria-label="처리 완료"></td><td><input type="date" name="doneDate" value="${esc(r.doneDate)}"></td><td class="small muted">${r.vlink ? `<span title="${esc(r.vlink)}" style="color:#1a7f37">전표 연결</span>` : "자동"}</td></tr>`).join("")}
-    ${D.items.map((it, i) => `<tr data-item="${i}"><td></td><td>${inp("date", it.date, 'type="date"')}</td><td>${inp("desc", it.desc, 'style="min-width:200px;width:100%"')}</td><td>${inp("amount", it.amount ? won(it.amount) : "", 'class="n" inputmode="numeric" style="width:120px"')}</td><td>${inp("note", it.note, 'style="width:230px"')}</td><td><input type="checkbox" name="done" ${it.done ? "checked" : ""} aria-label="처리 완료"></td><td>${inp("doneDate", it.doneDate, 'type="date"')}</td><td>${it.vlink ? `<span class="small" title="${esc(it.vlink)}" style="color:#1a7f37">전표 연결</span> ` : ""}<button type="button" class="ghost" data-rmitem="${i}">삭제</button></td></tr>`).join("")}
+    ${D.items.map((it, i) => `<tr data-item="${i}" data-wp="${esc(it.wp || "")}" data-vid="${esc(it.vid || "")}"><td></td><td>${inp("date", it.date, 'type="date"')}</td><td>${inp("desc", it.desc, 'list="expPayees" style="min-width:200px;width:100%"')}</td><td>${inp("amount", it.amount ? won(it.amount) : "", 'class="n" inputmode="numeric" style="width:120px"')}</td><td>${inp("note", it.note, 'style="width:230px"')}</td><td><input type="checkbox" name="done" ${it.done ? "checked" : ""} aria-label="처리 완료"></td><td>${inp("doneDate", it.doneDate, 'type="date"')}</td><td>${it.vlink ? `<span class="small" title="${esc(it.vlink)}" style="color:#1a7f37">전표 연결</span> ` : ""}<button type="button" class="ghost" data-rmitem="${i}">삭제</button></td></tr>`).join("")}
     </tbody></table></div>
-    <div><button type="button" id="expAdd">지출 항목 추가</button>${wkHostDb() ? ` <button type="button" id="expWk">📥 업무관리 외주인력 지급 가져오기</button>` : ""} <span class="muted small">직원별 급여 줄의 비고에는 직원관리의 은행·계좌번호가 자동으로 들어가요. 다르면 직접 고치세요.</span></div>
+    <datalist id="expPayees">${payees.map(p => `<option value="${esc(p.name)}">`).join("")}</datalist>
+    <div><button type="button" id="expAdd">지출 항목 추가</button>${wkHostDb() ? ` <button type="button" id="expWk">📥 업무관리 외주인력 지급 ${free ? "골라 넣기" : "가져오기"}</button>` : ""} <span class="muted small">${free ? (payees.length ? "적요에 거래처나 외주인력 이름을 적으면 등록된 계좌번호가 비고에 들어가요." : "") : "직원별 급여 줄의 비고에는 직원관리의 은행·계좌번호가 자동으로 들어가요. 다르면 직접 고치세요."}</span></div>
   </div></form>
   <div class="slip-wrap" id="expPreview">${expPaperHTML(D)}</div>
   ${D.withSlips ? `<p class="muted small" style="margin:14px 0 6px">첨부 2쪽 · PDF로 저장하면 지출결의서 뒤에 붙어요</p><div class="slip-wrap">${slipSheetHTML(ym)}</div>` : ""}
@@ -1707,16 +1771,16 @@ function viewExpense(){
 function stampText(iso){ const d = new Date(iso); return isNaN(d) ? "" : `${d.getFullYear()}.${pad(d.getMonth() + 1)}.${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`; }
 function expHistHTML(){
   const q = (state.expQ || "").trim().toLowerCase();
-  const list = Object.keys(state.expenses).sort().reverse().map(m => {
+  const list = Object.keys(state.expenses).filter(m => state.expenses[m]).map(m => {
     const D = expDoc(m), lines = expLines(D), total = lines.reduce((a, l) => a + num(l.amount), 0), done = lines.filter(l => l.done).length, o = state.expenses[m];
-    const hay = [D.title, D.entity, D.writer, ...lines.map(l => `${l.desc} ${l.note}`)].join(" ").toLowerCase();
+    const hay = [D.title, expLabel(m), D.ym, D.payDate, D.entity, D.writer, ...lines.map(l => `${l.desc} ${l.note}`)].join(" ").toLowerCase();
     return {m, D, lines, total, done, o, hay};
-  }).filter(r => !q || r.hay.includes(q) || r.m.includes(q));
-  return `<div class="ph" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><b>지난 지출결의서</b><span class="muted small">${Object.keys(state.expenses).length}건 보관 중 · 누르면 그 달 결의서가 열려요</span><span class="grow"></span>
-    <input id="expQ" type="search" placeholder="제목·적요·비고·월 검색" value="${esc(state.expQ || "")}" style="width:220px"></div>
-    <div class="scroll"><table class="grid"><thead><tr><th>지출 월</th><th>제목</th><th class="num">합계</th><th>처리</th><th>지출예정일</th><th>마지막 저장</th></tr></thead><tbody>
-    ${list.length ? list.map(r => `<tr class="click${r.m === state.expMonth ? " sel" : ""}" data-expgo="${r.m}" tabindex="0" style="cursor:pointer${r.m === state.expMonth ? ";background:var(--accent-soft,rgba(31,78,140,.08))" : ""}"><td>${monthLabel(r.m)}</td><td>${esc(r.D.title)}</td><td class="num">${won(r.total)}</td><td>${r.lines.length ? `${r.done} / ${r.lines.length}건${r.done === r.lines.length ? " 완료" : ""}` : "-"}</td><td>${esc(r.D.payDate || "")}</td><td class="small muted">${r.o.updatedAt ? stampText(r.o.updatedAt) : "-"}</td></tr>`).join("")
-      : `<tr><td colspan="6" class="muted">${q ? "검색 결과가 없어요" : "아직 저장된 지출결의서가 없어요"}</td></tr>`}
+  }).filter(r => !q || r.hay.includes(q)).sort((a, b) => b.D.ym.localeCompare(a.D.ym) || String(b.D.payDate).localeCompare(String(a.D.payDate)) || String(b.o.updatedAt || "").localeCompare(String(a.o.updatedAt || "")));
+  return `<div class="ph" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><b>지난 지출결의서</b><span class="muted small">${Object.keys(state.expenses).length}건 보관 중 · 누르면 그 결의서가 열려요</span><span class="grow"></span>
+    <input id="expQ" type="search" placeholder="종류·제목·적요·비고·월 검색" value="${esc(state.expQ || "")}" style="width:220px"></div>
+    <div class="scroll"><table class="grid"><thead><tr><th>지출 월</th><th>종류</th><th>제목</th><th class="num">합계</th><th>처리</th><th>지출예정일</th><th>마지막 저장</th></tr></thead><tbody>
+    ${list.length ? list.map(r => `<tr class="click${r.m === state.expMonth ? " sel" : ""}" data-expgo="${r.m}" tabindex="0" style="cursor:pointer${r.m === state.expMonth ? ";background:var(--accent-soft,rgba(31,78,140,.08))" : ""}"><td>${monthLabel(r.D.ym)}</td><td>${r.D.free ? esc(r.D.cat || "기타") : "급여"}</td><td>${esc(r.D.title || "(제목 없음)")}</td><td class="num">${won(r.total)}</td><td>${r.lines.length ? `${r.done} / ${r.lines.length}건${r.done === r.lines.length ? " 완료" : ""}` : "-"}</td><td>${esc(r.D.payDate || "")}</td><td class="small muted">${r.o.updatedAt ? stampText(r.o.updatedAt) : "-"}</td></tr>`).join("")
+      : `<tr><td colspan="7" class="muted">${q ? "검색 결과가 없어요" : "아직 저장된 지출결의서가 없어요"}</td></tr>`}
     </tbody></table></div>`;
 }
 let expTimer = null, expPending = null;
@@ -1742,29 +1806,39 @@ function expHistRefresh(){
   bindExpRows();
 }
 function bindExpRows(){
-  document.querySelectorAll("[data-expgo]").forEach(tr => { const go = () => { expFlush(); state.expMonth = tr.dataset.expgo; state.dirty = false; render(); window.scrollTo(0, 0); }; tr.addEventListener("click", go); tr.addEventListener("keydown", e => { if (e.key === "Enter") go(); }); });
+  document.querySelectorAll("[data-expgo]").forEach(tr => { const go = () => expOpen(tr.dataset.expgo); tr.addEventListener("click", go); tr.addEventListener("keydown", e => { if (e.key === "Enter") go(); }); });
 }
 function readExpForm(ym){
-  const f = $("#expForm"), saved = clone(state.expenses[ym] || {}), g = n => f.querySelector(`:scope > .pb > .formgrid [name=${n}]`).value;
-  const o = {month: ym, withIns: $("#expIns").checked, prevBasis: $("#expPrev").checked, withSlips: $("#expSlips").checked || !state.payroll[ym], date: g("date"), resolveDate: g("resolveDate"), payDate: g("payDate"), writer: g("writer").trim(), dept: g("dept").trim(), title: g("title").trim(),
+  const f = $("#expForm"), saved = clone(expRaw(ym)), free = expIsFree(ym), g = n => f.querySelector(`:scope > .pb > .formgrid [name=${n}]`).value;
+  const o = {...(free ? {kind: "free", cat: g("cat").trim(), month: (g("payDate") || todayStr()).slice(0, 7)} : {month: ym, withIns: $("#expIns").checked, prevBasis: $("#expPrev").checked, withSlips: $("#expSlips").checked || !state.payroll[ym]}), date: g("date"), resolveDate: g("resolveDate"), payDate: g("payDate"), writer: g("writer").trim(), dept: g("dept").trim(), title: g("title").trim(),
     entity: g("entity"), approvers: g("approvers").split(",").map(s => s.trim()).filter(Boolean), attach: [...f.querySelectorAll("[name=attach]:checked")].map(x => x.value),
     auto: Object.assign({}, saved.auto || {}), items: []};
   f.querySelectorAll("tr[data-auto]").forEach(tr => { const k = tr.dataset.auto, a = tr.querySelector("[name=amount]").value.trim(), nt = tr.querySelector("[name=note]").value; o.auto[k] = {off: !tr.querySelector("[name=on]").checked, amount: a === "" ? "" : num(a), note: nt, done: tr.querySelector("[name=done]").checked, doneDate: tr.querySelector("[name=doneDate]").value}; });
-  f.querySelectorAll("tr[data-item]").forEach(tr => { const q = n => tr.querySelector(`[name=${n}]`).value; o.items.push({date: q("date"), desc: q("desc").trim(), amount: num(q("amount")), note: q("note").trim(), done: tr.querySelector("[name=done]").checked, doneDate: q("doneDate")}); });
+  f.querySelectorAll("tr[data-item]").forEach(tr => { const q = n => tr.querySelector(`[name=${n}]`).value; o.items.push({date: q("date"), desc: q("desc").trim(), amount: num(q("amount")), note: q("note").trim(), done: tr.querySelector("[name=done]").checked, doneDate: q("doneDate"), ...(tr.dataset.wp ? {wp: tr.dataset.wp} : {}), ...(tr.dataset.vid ? {vid: tr.dataset.vid} : {})}); });
   return o;
 }
+function expRerender(k, o){ o.updatedAt = expRaw(k).updatedAt; state.expenses[k] = o; state.dirty = true; $("#main").innerHTML = viewExpense(); bindView(); expQueue(k, o); }
 function bindExpense(){
   const f = $("#expForm"); if (!f) return; const ym = state.expMonth;
-  const rerender = o => { o.updatedAt = (state.expenses[ym] || {}).updatedAt; state.expenses[ym] = o; state.dirty = true; $("#main").innerHTML = viewExpense(); bindView(); expQueue(ym, o); };
+  const free = expIsFree(ym), rerender = o => expRerender(ym, o);
   bindExpHist();
-  const preview = () => { const o = readExpForm(ym); const keep = state.expenses[ym]; state.expenses[ym] = o; $("#expPreview").innerHTML = expPaperHTML(expDoc(ym)); state.expenses[ym] = keep; state.dirty = true; expQueue(ym, o); };
+  const preview = () => { const o = readExpForm(ym); const keep = state.expenses[ym]; state.expenses[ym] = o; $("#expPreview").innerHTML = expPaperHTML(expDoc(ym)); if (keep) state.expenses[ym] = keep; else delete state.expenses[ym]; state.dirty = true; expQueue(ym, o); };
   f.addEventListener("change", ev => { const t = ev.target; if (t.name === "done"){ const d = t.closest("tr").querySelector("[name=doneDate]"); if (t.checked && !d.value) d.value = todayStr(); if (!t.checked) d.value = ""; } });
+  f.addEventListener("change", ev => { const t = ev.target, tr = t.closest("tr[data-item]"); if (t.name !== "desc" || !tr) return; const nt = tr.querySelector("[name=note]"); if (!nt.value.trim()) nt.value = expAcctFor(t.value); });
   f.addEventListener("input", preview); f.addEventListener("change", preview);
+  document.querySelectorAll("[data-expnew]").forEach(b => b.addEventListener("click", () => expNew(b.dataset.expnew)));
+  if (free){
+    $("#expPay").addEventListener("click", () => expOpen(state.month));
+    $("#expCopy").addEventListener("click", () => expNew("", readExpForm(ym)));
+    armDanger($("#expDel"), () => { clearTimeout(expTimer); expTimer = null; expPending = null; const had = !!state.expenses[ym]; state.expDraft = null; delete state.expenses[ym]; state.expMonth = null; state.dirty = false;
+      if (had) Store.del(`expenses/${ym}`); render(); toast("지출결의서를 지웠어요"); });
+  } else {
   $("#expPrev").addEventListener("change", () => { const o = readExpForm(ym); rerender(o); });
   $("#expIns").addEventListener("change", () => { const o = readExpForm(ym); rerender(o); });
   $("#expSlips").addEventListener("change", () => { const o = readExpForm(ym); rerender(o); });
   $("#expMonth").addEventListener("change", ev => { if (ev.target.value){ expFlush(); state.expMonth = ev.target.value; state.dirty = false; render(); } });
-  const wkb = $("#expWk"); if (wkb) wkb.addEventListener("click", () => { const o = readExpForm(ym), r = expWkItems(ym, o.items); if (!r.length){ toast(`${monthLabel(ym)}에 새로 가져올 외주인력 지급이 없어요`); return; } o.items.push(...r); rerender(o); toast(`외주인력 지급 ${r.length}건을 넣었어요`); });
+  }
+  const wkb = $("#expWk"); if (wkb) wkb.addEventListener("click", () => { if (free){ openExpWkModal(ym); return; } const o = readExpForm(ym), r = expWkItems(ym, o.items); if (!r.length){ toast(`${monthLabel(ym)}에 새로 가져올 외주인력 지급이 없어요`); return; } o.items.push(...r); rerender(o); toast(`외주인력 지급 ${r.length}건을 넣었어요`); });
   $("#expAdd").addEventListener("click", () => { const o = readExpForm(ym); o.items.push({date: todayStr(), desc: "", amount: 0, note: ""}); rerender(o); });
   f.querySelectorAll("[data-rmitem]").forEach(b => b.addEventListener("click", () => { const o = readExpForm(ym); o.items.splice(+b.dataset.rmitem, 1); rerender(o); }));
   $("#expPdf").addEventListener("click", async () => {
@@ -1772,12 +1846,12 @@ function bindExpense(){
     if (!window.html2canvas || !window.jspdf){ toast("PDF 도구를 불러오지 못했어요."); return; }
     const dl = window.claude && window.claude.use ? await window.claude.use("downloads").catch(() => null) : null;
     if (!dl){ toast("이 화면에서는 파일 저장을 쓸 수 없어요."); return; }
-    const stage = $("#pdfStage"), D = expDoc(ym); stage.innerHTML = expPaperHTML(D);
+    const stage = $("#pdfStage"), D = expDoc(ym), fname = D.free ? `지출결의서_${D.payDate}_${(D.title || D.cat || "기타").replace(/[\\/:*?"<>|]/g, " ").trim()}.pdf` : `지출결의서_${ym}.pdf`; stage.innerHTML = expPaperHTML(D);
     const pdf = new window.jspdf.jsPDF({unit: "mm", format: "a4"}); await canvasToPage(pdf, stage.firstElementChild, true);
     if (D.withSlips){ stage.innerHTML = slipSheetHTML(ym); await canvasToPage(pdf, stage.firstElementChild, false); }
     stage.innerHTML = "";
-    if (state.settings.autoDrive) driveFile(`지출결의서_${ym}.pdf`, b64(await pdf.output("blob").arrayBuffer()), "application/pdf");
-    try { await dl.save({filename: `지출결의서_${ym}.pdf`, data: pdf.output("blob")}); toast("저장했어요"); } catch (e) { toast(e && e.code === "declined" ? "저장을 취소했어요" : "파일을 저장하지 못했어요"); }
+    if (state.settings.autoDrive) driveFile(fname, b64(await pdf.output("blob").arrayBuffer()), "application/pdf");
+    try { await dl.save({filename: fname, data: pdf.output("blob")}); toast("저장했어요"); } catch (e) { toast(e && e.code === "declined" ? "저장을 취소했어요" : "파일을 저장하지 못했어요"); }
   });
 }
 
