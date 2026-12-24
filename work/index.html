@@ -283,6 +283,12 @@ const emptyDB = () => ({clients:[],sites:[],billings:[],items:[],moves:[],orders
 const dbEmpty = () => ['clients','sites','invoices','items','vouchers'].every(k => !(db[k]||[]).length);
 let db = load();
 window.wnHostDb = () => db;   // 급여관리·지출결의서 화면(iframe)이 외주인력 지급을 읽어 갈 때 씀
+/* 지출결의서에서 고를 미지급금: 잔액이 남은 매입 세금계산서·영수증 (outs = 외주비로 돈을 보낸 적 있는 거래처) */
+window.wnHostPayables = () => {
+  const outs = new Set(db.vouchers.filter(v => v.type==='출금' && v.client && /외주/.test(v.account||'')).map(v => v.client));
+  return db.invoices.filter(i => i.kind==='매입' && invBal(i) > 0).map(i => { const c = find('clients', i.client) || {};
+    return {id:i.id, date:i.date||'', doc:i.doc||'', name:cNm(i)||c.name||'', desc:String(i.desc||'').trim(), total:invTotal(i), paid:invTotal(i)-invBal(i), acct:c.acct ? acctTxt(c) : '', outs:outs.has(i.client)}; });
+};
 function load(){
   try{ const d = JSON.parse(localStorage.getItem(KEY)); if(d) return Object.assign(emptyDB(), d); }catch(e){}
   return emptyDB();
@@ -3661,11 +3667,11 @@ function vCardBuy(){
 }
 function vExpense(){
   return `<h2 class="title">지출결의서 <span class="hint" style="margin:0 0 0 14px;font-weight:400">외주비 · 자재비 · 경비 · 급여 등 필요할 때마다 작성 · 저장하면 구글 드라이브에 파일로 보관 — <a href="payroll.html?solo=expense#expense" target="_blank" rel="noopener">새 창으로 열기</a></span></h2>
-  <iframe id="expFrame" src="payroll.html?v=9&solo=expense#expense" style="width:100%;height:calc(100vh - 190px);min-height:640px;border:1px solid #c7d2e3;background:#fff"></iframe>`;
+  <iframe id="expFrame" src="payroll.html?v=10&solo=expense#expense" style="width:100%;height:calc(100vh - 190px);min-height:640px;border:1px solid #c7d2e3;background:#fff"></iframe>`;
 }
 function vPayroll(){
   return `<h2 class="title">급여관리 대장 <span class="hint" style="margin:0 0 0 14px;font-weight:400">일정 · 급여대장(세무사 PDF 넣기) · 급여명세서 · 지출결의서 · 4대보험 · 직원 · 연차 · 퇴직금 — <a href="payroll.html" target="_blank" rel="noopener">새 창으로 열기</a></span></h2>
-  <iframe id="payFrame" src="payroll.html?v=9" style="width:100%;height:calc(100vh - 190px);min-height:640px;border:1px solid #c7d2e3;background:#fff"></iframe>`;
+  <iframe id="payFrame" src="payroll.html?v=10" style="width:100%;height:calc(100vh - 190px);min-height:640px;border:1px solid #c7d2e3;background:#fff"></iframe>`;
 }
 function vCards(){
   return `<h2 class="title">카드매출 관리 <span class="hint" style="margin:0 0 0 14px;font-weight:400">가맹점 카드매출 · 여신금융협회 엑셀 가져오기 · 입금 대조 · 월별·부가세</span></h2>
