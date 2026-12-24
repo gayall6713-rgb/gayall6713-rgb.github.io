@@ -145,7 +145,7 @@ legend{padding:0 6px;font-weight:600;font-size:13px}
 .exf tr:has(+ .tot) td{border-bottom:2px solid var(--n)} .exf .tot td{background:var(--tot)} .exf .tot .a{color:var(--n);font-weight:700}
 .exf .bd td.note{color:var(--mu);white-space:normal;line-height:1.3;word-break:keep-all;overflow-wrap:anywhere} .exf .dn{font-size:11.5px;line-height:1.25;white-space:normal;padding:0 4px;color:var(--n);font-weight:600}
 .exf .foot2{height:238px;padding:0;vertical-align:top} .exf .foot2 .req{text-align:center;margin-top:46px} .exf .foot2 .ent{text-align:center;font-weight:700;font-size:16px;margin-top:132px} .exf .ent .on{color:var(--n)}
-.exf .o{color:#b93a2b;font-weight:700}
+.exf .o{color:#b93a2b;font-weight:700} .exf .ck{display:inline-block;vertical-align:-3px;margin:-6px -5px -4px -3px;height:22px} .exf .ck svg{display:block}
 .exf.mono{--n:#141b24;--ln:#141b24;--hd:#fff;--tot:#fff;--mu:#141b24;font-family:"Malgun Gothic","IBM Plex Sans KR",sans-serif}
 .exf.mono .hd th{background:#fff;color:#141b24;font-weight:400;border-color:#141b24}
 .exf.mono .hd .tt{text-align:center;padding-left:0} .exf.mono .hd .tt b{font-size:44px;font-weight:800;letter-spacing:.02em} .exf.mono .hd .tt span{display:none}
@@ -153,6 +153,7 @@ legend{padding:0 6px;font-weight:600;font-size:13px}
 .exf.mono .sec{background:#fff;color:#141b24} .exf.mono .lb,.exf.mono .colh td{font-weight:400;color:#141b24}
 .exf.mono .amt,.exf.mono .tot .a,.exf.mono .ent .on,.exf.mono .o{color:#141b24} .exf.mono .amt{font-weight:400} .exf.mono .big{font-size:19px}
 .exf.mono tr:has(+ .tot) td{border-bottom-width:1px} .exf.mono{border-width:2px}
+.exf .pick{cursor:pointer;border-radius:4px;padding:5px 3px;margin:0 -3px} .exf .pick:hover{background:#dbe6f5} .exf .pick:focus-visible{outline:2px solid var(--n)}
 /* 저장하는 파일(PDF)은 흑백 인쇄에 맞춘 검정·회색, 화면은 남색 그대로 */
 .exf.bw{--n:#1a1a1a;--ln:#7d7d7d;--hd:#efefef;--tot:#efefef;--ink:#111;--mu:#222}
 .exf.bw .hd th,.exf.bw .sec{background:#d6d6d6;color:#111;border-color:var(--ln)} .exf.bw .lb,.exf.bw .colh td,.exf.bw .o{color:#111}
@@ -1712,7 +1713,10 @@ function expDoc(key){
     style: saved.style || "mono", withSlips: !free && !!state.payroll[ym] && saved.withSlips !== false, approvers: (!old && saved.approvers) || S.expApprovers || ["담당","검토","승인","지급확인"]};
 }
 function expLines(D){ return D.autoRows.filter(r => !r.off).concat(D.items.filter(i => num(i.amount) || (i.desc || "").trim())); }
-function expPaperHTML(D){
+/* 붓으로 그은 모양의 체크 표시 (색은 fill — 저장 파일에서는 검정으로 바꿈) */
+const CHECK_SVG = `<span class="ck"><svg width="22" height="22" viewBox="0 0 24 24" fill="#d3222a" aria-hidden="true"><path d="M2 13C3.5 11.5 5.2 11.4 6.4 12.6 7.4 13.6 8.1 15.2 8.7 17 11.5 10 16 4.5 22.6 1.2 16.8 6.8 12.6 13.5 10.1 22.2 9.8 23.1 8 23.1 7.6 22.2 6.2 18.6 4.6 15.4 2 13Z"/></svg></span>`;   // 여백은 바깥 span에 (svg에 주면 PDF에서 자리가 밀림)
+/* live: 화면 미리보기 — 첨부사항을 눌러 고를 수 있음 (저장 파일에는 쓰지 않음) */
+function expPaperHTML(D, live){
   const lines = expLines(D), total = lines.reduce((a, l) => a + num(l.amount), 0), ap = D.approvers.filter(Boolean);
   const blank = Math.max(0, 12 - lines.length);
   return `<div class="exf">
@@ -1728,7 +1732,7 @@ function expPaperHTML(D){
       ${lines.map(l => `<tr><td class="c">${mdDate(l.date)}</td><td colspan="3">${esc(l.desc)}</td><td colspan="2" class="a">${won(l.amount)}</td><td colspan="3" class="note">${esc(l.note || "")}</td><td class="c dn">${l.done ? `완료${l.doneDate ? `<br>${mdDate(l.doneDate)}` : ""}` : ""}</td></tr>`).join("")}
       ${`<tr><td class="c">/</td><td colspan="3"></td><td colspan="2"></td><td colspan="3"></td><td></td></tr>`.repeat(blank)}
       <tr class="tot"><td colspan="4" class="c b">합 계</td><td colspan="2" class="a big">${won(total)}</td><td colspan="4" class="c note">${lines.length ? `처리 ${lines.filter(l => l.done).length} / ${lines.length}건` : ""}</td></tr>
-      <tr><td colspan="10" class="c b">첨부사항 : ${ATTACH.map(a => `${a}( ${D.attach.includes(a) ? `<span class="o">○</span>` : "&nbsp;&nbsp;"} )`).join("&nbsp;&nbsp;")}</td></tr>
+      <tr><td colspan="10" class="c b">첨부사항 : ${ATTACH.map(a => { const on = D.attach.includes(a), t = `${a}( ${on ? CHECK_SVG : "&nbsp;&nbsp;"} )`; return live ? `<span class="pick" role="checkbox" tabindex="0" aria-checked="${on}" aria-label="첨부사항 ${a}" title="누르면 표시하거나 지워요" data-attach="${a}">${t}</span>` : t; }).join("&nbsp;&nbsp;")}</td></tr>
       <tr><td colspan="10" class="foot2"><div class="req">위 금액을 청구하오니 결재 바랍니다.</div><div class="ent">${D.entities.map(e => `<span class="${e === D.entity ? "on" : ""}">${esc(e)}</span>( ${e === D.entity ? `<span class="o">○</span>` : "&nbsp;&nbsp;&nbsp;"} )`).join(" &nbsp;/&nbsp; ")}</div></td></tr>
     </table></div>`;
 }
@@ -1769,7 +1773,7 @@ function viewExpense(){
     <datalist id="expPayees">${payees.map(p => `<option value="${esc(p.name)}">`).join("")}</datalist>
     <div><button type="button" id="expAdd">지출 항목 추가</button>${wkHostDb() ? ` <button type="button" id="expWk">📥 업무관리 외주인력 지급 ${free ? "골라 넣기" : "가져오기"}</button>` : ""} <span class="muted small">${free ? (payees.length ? "적요에 거래처나 외주인력 이름을 적으면 등록된 계좌번호가 비고에 들어가요." : "") : "직원별 급여 줄의 비고에는 직원관리의 은행·계좌번호가 자동으로 들어가요. 다르면 직접 고치세요."}</span></div>
   </div></form>
-  <div class="slip-wrap" id="expPreview">${expPaperHTML(D)}</div>
+  <div class="slip-wrap" id="expPreview">${expPaperHTML(D, true)}</div>
   ${D.withSlips ? `<p class="muted small" style="margin:14px 0 6px">첨부 2쪽 · 저장하면 지출결의서 뒤에 붙어요</p><div class="slip-wrap">${slipSheetHTML(ym)}</div>` : ""}
   <div class="panel" style="margin-top:14px" id="expHist">${expHistHTML()}</div>`;
 }
@@ -1829,9 +1833,13 @@ function bindExpense(){
   const f = $("#expForm"); if (!f){ if ($("#expHist")) bindExpHist(); return; } const ym = state.expMonth;
   const free = expIsFree(ym), rerender = o => expRerender(ym, o);
   bindExpHist();
-  const preview = () => { const o = readExpForm(ym); const keep = state.expenses[ym]; state.expenses[ym] = o; $("#expPreview").innerHTML = expPaperHTML(expDoc(ym)); if (keep) state.expenses[ym] = keep; else delete state.expenses[ym]; state.dirty = true; expQueue(ym, o); };
+  let paperNow = "";   // 내용이 같으면 다시 그리지 않음 (다시 그리면 양식을 누르던 클릭이 사라짐)
+  const preview = () => { const o = readExpForm(ym); const keep = state.expenses[ym]; state.expenses[ym] = o; const h = expPaperHTML(expDoc(ym), true); if (h !== paperNow){ paperNow = h; $("#expPreview").innerHTML = h; } if (keep) state.expenses[ym] = keep; else delete state.expenses[ym]; state.dirty = true; expQueue(ym, o); };
   f.addEventListener("change", ev => { const t = ev.target; if (t.name === "done"){ const d = t.closest("tr").querySelector("[name=doneDate]"); if (t.checked && !d.value) d.value = todayStr(); if (!t.checked) d.value = ""; } });
   f.addEventListener("change", ev => { const t = ev.target, tr = t.closest("tr[data-item]"); if (t.name !== "desc" || !tr) return; const nt = tr.querySelector("[name=note]"); if (!nt.value.trim()) nt.value = expAcctFor(t.value); });
+  // 양식의 첨부사항을 누르면 위쪽 첨부사항 칸과 함께 바뀜
+  const pick = ev => { const t = ev.target.closest("[data-attach]"); if (!t) return; ev.preventDefault(); const v = t.dataset.attach, c = f.querySelector(`[name=attach][value="${v}"]`); c.checked = !c.checked; c.dispatchEvent(new Event("change", {bubbles: true})); if (ev.type === "keydown") $(`#expPreview [data-attach="${v}"]`).focus(); };
+  $("#expPreview").addEventListener("click", pick); $("#expPreview").addEventListener("keydown", ev => { if (ev.key === " " || ev.key === "Enter") pick(ev); });
   f.addEventListener("input", preview); f.addEventListener("change", preview);
   const back = $("#expList"); if (back) back.addEventListener("click", () => expOpen(null));
   const pay = $("#expPay"); if (pay) pay.addEventListener("click", () => expOpen(state.month));
@@ -1860,7 +1868,7 @@ function bindExpense(){
 const expFileBase = D => D.free ? `지출결의서_${D.payDate}_${(D.title || D.cat || "기타").replace(/[\\/:*?"<>|]/g, " ").trim()}` : `지출결의서_${D.key}_급여`;
 async function expPdfBlob(ym){
   if (!window.html2canvas || !window.jspdf) throw new Error("PDF 도구를 불러오지 못했어요");
-  const stage = $("#pdfStage"), D = expDoc(ym); stage.innerHTML = expPaperHTML(D); stage.firstElementChild.classList.add("bw");
+  const stage = $("#pdfStage"), D = expDoc(ym); stage.innerHTML = expPaperHTML(D); stage.firstElementChild.classList.add("bw"); stage.querySelectorAll(".ck svg").forEach(c => c.setAttribute("fill", "#111"));
   const pdf = new window.jspdf.jsPDF({unit: "mm", format: "a4"}); await canvasToPage(pdf, stage.firstElementChild, true);
   if (D.withSlips){ stage.innerHTML = slipSheetHTML(ym); await canvasToPage(pdf, stage.firstElementChild, false); }
   stage.innerHTML = ""; return pdf.output("blob");
@@ -1890,7 +1898,7 @@ async function expXlsxBlob(ym){
     ws.getRow(r).height = Math.max(22, 14 * Math.ceil(Math.max((l ? l.desc.length : 0) / 18, note.length / 18))); }
   put(rT, 1, 4, "합 계", HD); put(rT, 5, 6, {formula: `SUM(E${r0}:E${rT - 1})`, result: total}, {b: 1, h: "right", f: won0, size: 12}); put(rT, 7, N, lines.length ? `처리 ${lines.filter(l => l.done).length} / ${lines.length}건` : "");
   put(6, 7, N, {formula: `E${rT}`, result: total}, {b: 1, size: 13, f: '"₩ "#,##0'});
-  put(rT + 1, 1, N, `첨부사항 : ${ATTACH.map(a => `${a}( ${D.attach.includes(a) ? "○" : "  "} )`).join("  ")}`, {b: 1});
+  put(rT + 1, 1, N, `첨부사항 : ${ATTACH.map(a => `${a}( ${D.attach.includes(a) ? "✓" : "  "} )`).join("  ")}`, {b: 1});
   put(rT + 2, 1, N, `위 금액을 청구하오니 결재 바랍니다.\n\n\n${D.entities.map(e => `${e}( ${e === D.entity ? "○" : "  "} )`).join("  /  ")}`, {b: 1});
   [6, 7, 8, rT, rT + 1].forEach(r => { ws.getRow(r).height = 26; }); ws.getRow(5).height = 24; ws.getRow(rT + 2).height = 120;
   return new Blob([await wb.xlsx.writeBuffer()], {type: EXP_FMT.xlsx.mime});
