@@ -3774,9 +3774,14 @@ function lookData(c, side){
     for(let a=0; a<open.length && !g; a++) for(let b=a+1; b<open.length && !g; b++){ const s2 = invTotal(open[a])+invTotal(open[b]);
       if(s2===amt) g = [open[a],open[b]]; else if(s2 < amt) for(let c=b+1; c<open.length && !g; c++) if(s2+invTotal(open[c])===amt) g = [open[a],open[b],open[c]]; }
     if(g){ used.add(v.id); g.forEach(i => { pd[i.id] = v.date; pv[i.id] = v; }); } });
+  // 공급가액만 먼저 보낸 돈 (2026-12-24): 부가세를 뺀 금액과 똑같은 통장 1건 → 완납이 아니라 '일부'로 (부가세가 나중에 오면 위 '나눠 낸 돈'으로 완납)
+  const pp = {};
+  invs.forEach(i => { if(invTotal(i) <= 0 || N(i.vat) <= 0 || pv[i.id] || invBal(i) <= 0) return;
+    const v = vsT.find(v => !used.has(v.id) && N(v.amount)===N(i.supply) && dd(i.date, v.date) >= -3 && dd(i.date, v.date) <= 45);
+    if(v){ used.add(v.id); pp[i.id] = v; } });
   const billed = sumBy(invs, invTotal), paid = sumBy(invs, i => N(i.paid)), bal = billed - paid;
   const st = bal>0 ? (side==='매출'?'미수':'미지급') : bal<0 ? (side==='매출'?'선수금':'선급금') : '완료';
-  return {invs, vs, pd, pv, billed, paid, bal, st, vsum: sumBy(vs.filter(v => v.type===vt),'amount')};
+  return {invs, vs, pd, pv, pp, billed, paid, bal, st, vsum: sumBy(vs.filter(v => v.type===vt),'amount')};
 }
 /* 현금영수증 취소 정리 (2026-12-14 가얄 님 승인)
    ① 자동입력이 같은 취소 건을 또 넣은 것(승인번호가 겹치거나, 같은 날·같은 금액·같은 뒷4자리)은 지움
@@ -4127,8 +4132,10 @@ function autoMatchPay(){
   let n = 0;
   keys.forEach(k => { const [cid, side] = k.split('|'); const c = find('clients', cid); if(!c) return;
     const d = lookData(c, side);
-    d.invs.forEach(i => { const v = d.pv[i.id]; if(!v || invTotal(i)<=0 || invBal(i)<=0) return;
-      i.paid = invTotal(i); i.pdate = v.date; if(!i.pmemo) i.pmemo = '통장 '+(side==='매출'?'입금':'지급')+' 자동 대조'; n++; }); });
+    d.invs.forEach(i => { const v = d.pv[i.id], p = d.pp[i.id];
+      if(p && N(i.paid)===0){ i.paid = N(p.amount); i.pdate = p.date; if(!i.pmemo) i.pmemo = '통장 '+(side==='매출'?'입금':'지급')+' 자동 대조 (공급가액만)'; n++; return; }   // 손으로 적은 결제액은 그대로 둠
+      if(!v || invTotal(i)<=0 || invBal(i)<=0) return;
+      i.paid = invTotal(i); i.pdate = v.date; if(!i.pmemo || /공급가액만/.test(i.pmemo)) i.pmemo = '통장 '+(side==='매출'?'입금':'지급')+' 자동 대조'; n++; }); });
   return n;
 }
 function invCheck(i, pd, side){
@@ -4136,6 +4143,7 @@ function invCheck(i, pd, side){
   if(invTotal(i) < 0) return {t:'취소분', ok:1};
   if(pd[i.id]) return {t:`✓ ${pd[i.id].slice(5).replace('-','/')} ${w}`, ok:1};
   if(invBal(i) <= 0) return {t:`✓ ${w}`, ok:1};
+  if(N(i.paid) > 0) return {t:`△ 일부 ${w} (${won(invBal(i))} 남음)`, ok:0};
   return {t:`✕ 미${w}`, ok:0};
 }
 const LOOK_CSS = `<style>
