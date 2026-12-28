@@ -1588,7 +1588,7 @@ function viewOutsource(){
   if (!D) return `<div class="panel"><div class="empty"><b>업무관리 안에서 열어 주세요</b>외주인력 지급은 전표·장부에 있는 자료라, 업무관리의 급여관리 메뉴에서 열어야 보여요.<br><br><a href="./" target="_top"><button class="primary" type="button">업무관리 열기</button></a></div></div>`;
   const {pays, people, missing, tot} = D, has = pays.length > 0;
   const noRrn = people.filter(p => !p.rrn), diff = people.filter(p => p.diff), warn = [];
-  if (missing.length) warn.push(`통장에서 외주인력에게 나갔는데 지급 내역에 없는 돈이 ${missing.length}건 있어요. 아래 목록을 확인해 주세요.`);
+  if (missing.length) warn.push(`통장에서 외주비로 나갔는데 지급 내역에 없는 돈이 ${missing.length}건 있어요. 아래 목록을 확인해 주세요.`);
   if (noRrn.length) warn.push(`주민번호가 없는 분: ${noRrn.map(p => p.rname).join(", ")}. 세무사 신고에 필요해요.`);
   if (diff.length) warn.push(`실제 일한 분과 신고 명의가 다른 분: ${diff.map(p => `${p.who} → ${p.rname}`).join(", ")}. 세무사 사무소와 상의해 주세요.`);
   const sums = o => `<td class="num">${won(o.gross)}</td><td class="num">${wonOrDash(o.tax)}</td><td class="num">${wonOrDash(o.local)}</td><td class="num net">${won(o.net)}</td><td class="num">${wonOrDash(o.mat)}</td>`;
@@ -1614,7 +1614,7 @@ function viewOutsource(){
   ${has ? `<div class="panel" style="margin-bottom:14px"><h2>지급 내역 <span class="muted small" style="font-weight:400">${pays.length}건</span></h2><div class="scroll"><table class="grid"><thead><tr><th>지급일</th><th>실제 일한 분</th><th>신고 명의</th><th>일한 내용 · 현장</th>${heads}<th>통장</th></tr></thead><tbody>
     ${pays.map(p => `<tr><td>${esc(p.date)}</td><td><b>${esc(p.who)}</b></td><td>${esc(outName(p))}</td><td>${esc(outWork(p))}</td>${sums(p)}<td>${p.paid ? esc(p.paid) : `<span class="muted">연결 안 됨</span>`}</td></tr>`).join("")}
     </tbody></table></div></div>` : ""}
-  ${missing.length ? `<div class="panel" style="margin-bottom:14px"><h2>지급 내역에 없는 통장 출금 <span class="muted small" style="font-weight:400">외주 인건비면 전표·장부에서 지급 등록을 해 주세요. 자재값처럼 인건비가 아니면 그대로 두면 돼요. 저장 파일에는 들어가지 않아요.</span></h2><div class="scroll"><table class="grid"><thead><tr><th>날짜</th><th>받는 분 (통장 표기)</th><th>계정과목</th><th class="num">금액</th><th>통장</th><th>적요</th></tr></thead><tbody>
+  ${missing.length ? `<div class="panel" style="margin-bottom:14px"><h2>지급 내역에 없는 외주비 출금 <span class="muted small" style="font-weight:400">외주 인건비면 전표·장부에서 지급 등록을, 인건비가 아니면 전표의 계정과목을 고쳐 주세요. 급여·유류비·식대·자재비 전표는 신고 대상이 아니라 빼고 보여 줘요. 저장 파일에는 들어가지 않아요.</span></h2><div class="scroll"><table class="grid"><thead><tr><th>날짜</th><th>받는 분 (통장 표기)</th><th>계정과목</th><th class="num">금액</th><th>통장</th><th>적요</th></tr></thead><tbody>
     ${missing.map(v => `<tr><td>${esc(v.date)}</td><td><b>${esc(v.name)}</b></td><td>${esc(v.account)}</td><td class="num">${won(v.amount)}</td><td>${esc(v.wallet)}</td><td>${esc(v.desc)}</td></tr>`).join("")}
     </tbody></table></div></div>` : ""}
   <p class="muted small">엑셀에는 신고에 필요한 주민번호가 전부 들어가니 세무사 사무소에만 보내 주세요. PDF에는 주민번호 뒷자리가 가려져요.</p>`;
