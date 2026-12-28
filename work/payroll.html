@@ -232,6 +232,7 @@ legend{padding:0 6px;font-weight:600;font-size:13px}
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script src="tel.js"></script>
 <script src="taxpdf.js?v=1"></script>
 <script>
 "use strict";
@@ -968,7 +969,7 @@ function openEmpModal(id){
       <label class="field"><span>직급</span><input name="position" value="${v("position")}"></label>
       <label class="field"><span>입사일 *</span><input type="date" name="hireDate" required value="${v("hireDate")}"></label>
       <label class="field"><span>퇴사일</span><input type="date" name="leaveDate" value="${v("leaveDate")}"></label>
-      <label class="field"><span>연락처</span><input name="phone" value="${v("phone")}"></label>
+      <label class="field"><span>연락처</span><input name="phone" value="${esc(telFmt(e.phone))}" oninput="telInput(this)" placeholder="010-0000-0000"></label>
       <label class="field"><span>이메일</span><input name="email" value="${v("email")}"></label>
       <label class="field"><span>은행</span><input name="bank" value="${v("bank")}"></label>
       <label class="field"><span>계좌번호</span><input name="account" value="${v("account")}"></label>
@@ -1153,7 +1154,7 @@ function viewConfig(){
       <label class="field"><span>사업자등록번호</span><input name="company.bizNo" value="${esc(c.bizNo)}"></label>
       <label class="field"><span>법인등록번호</span><input name="company.corpNo" value="${esc(c.corpNo)}"></label>
       <label class="field"><span>개업일</span><input type="date" name="company.openDate" value="${esc(c.openDate)}"></label>
-      <label class="field"><span>대표전화</span><input name="company.phone" value="${esc(c.phone)}"></label>
+      <label class="field"><span>대표전화</span><input name="company.phone" value="${esc(telFmt(c.phone))}" oninput="telInput(this)"></label>
       <label class="field"><span>법인폰</span><input name="company.mobile" value="${esc(c.mobile)}"></label>
       <label class="field"><span>팩스</span><input name="company.fax" value="${esc(c.fax)}"></label>
       <label class="field"><span>이메일</span><input name="company.email" value="${esc(c.email)}"></label>

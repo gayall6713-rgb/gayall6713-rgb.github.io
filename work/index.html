@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>월드네트웍스 업무관리</title>
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<script src="tel.js"></script>
 <script src="ocr.js"></script>
 <script src="taxpdf.js?v=1"></script>
 <style>
@@ -782,7 +783,7 @@ const SCHEMA = {
     {k:'ptype',l:'사업자 / 개인 (비워 두면 자동 판단)',t:'select',o:() => [['사업자','🏢 사업자'],['개인','👤 개인 고객']]},
     {k:'bizno',l:'사업자번호',t:'biz'},{k:'ceo',l:'대표자'},
     {k:'btype',l:'업태'},{k:'bizItem',l:'종목'},
-    {k:'tel',l:'연락처'},{k:'tel2',l:'다른 연락처'},{k:'email',l:'이메일 (세금계산서 받는 곳)'},
+    {k:'tel',l:'연락처',t:'tel'},{k:'tel2',l:'다른 연락처',t:'tel'},{k:'email',l:'이메일 (세금계산서 받는 곳)'},
     {k:'bank',l:'은행 (예: 국민은행)'},{k:'acct',l:'계좌번호'},{k:'acctName',l:'예금주 (거래처 이름과 다를 때)'},
     {k:'manager',l:'담당자'},{k:'openDate',l:'개업일',t:'date'},
     {k:'item',l:'주요 거래 품목'},{k:'since',l:'거래 시작일',t:'date'},
@@ -855,6 +856,8 @@ function fieldHtml(f, v, rec){
     inp = `<input id="${id}" type="date" value="${esc(v)}">`;
   } else if(f.t==='biz'){
     inp = `<input id="${id}" value="${esc(v)}" oninput="fmtBiz(this)" placeholder="000-00-00000">`;
+  } else if(f.t==='tel'){
+    inp = `<input id="${id}" value="${esc(telFmt(v))}" oninput="telInput(this)" placeholder="010-0000-0000">`;
   } else {
     inp = `<input id="${id}" value="${esc(v)}">`;
   }
@@ -951,7 +954,7 @@ function setMain(html){
 }
 function render(){
   SX = CX = null;
-  try{ const fx = fixCashCancels() + keepBankNames() + cleanAutoClients() + fixMaskedTels() + linkClientNames() + autoClients() + cardFeeSync(); if(autoMatchPay() + fx) save(); }catch(e){ console.warn(e); }
+  try{ const fx = fixCashCancels() + keepBankNames() + cleanAutoClients() + fixMaskedTels() + fixPlainTels() + linkClientNames() + autoClients() + cardFeeSync(); if(autoMatchPay() + fx) save(); }catch(e){ console.warn(e); }
   clientTypeFixOnce();
   document.querySelectorAll('#nav button').forEach(b => b.classList.toggle('on', b.dataset.v===view));
   if(view==='cards' && document.getElementById('csFrame')) return;   // 카드매출 화면은 그대로 둠
@@ -1234,7 +1237,7 @@ function vClientList(){
   const base = db.clients.filter(c => !CL.t || (CL.t==='확인 필요' ? needChk(c) : cType(c)===CL.t));
   if(CL.t==='개인') return clTabs() + `<div class="bar">${searchBox('이름, 연락처, 주소, 현장, 메모')}<span class="grow"></span><button class="btn big" onclick="document.getElementById('crlFile').click()" title="스케줄러에서 내려받은 현금영수증 발급목록 엑셀">📞 발급목록 파일로 연락처 채우기</button><input type="file" id="crlFile" accept=".xls,.xlsx,.csv" multiple style="display:none" onchange="htxFill(this)"><button class="btn pri big" onclick="edit('clients',null,{ptype:'개인'})">➕ 새 개인 고객</button></div>` + vPersonList(base);
   const all = base.map(c => { const r = {c}; CL_COLS.forEach(col => r[col.k] = col.v(c)); return r; });
-  const pass = (r, skip) => matchQ(F.q, r.name, r.bizno, r.ceo, r.tel, r.item, r.email, r.addr, r.memo, r.manager, r.bank, r.acct, acctD(r.acct), r.c.acctName, r.c.alias, r.c.chk) &&
+  const pass = (r, skip) => matchQ(F.q, r.name, r.bizno, r.ceo, r.tel, telD(r.tel), r.item, r.email, r.addr, r.memo, r.manager, r.bank, r.acct, acctD(r.acct), r.c.acctName, r.c.alias, r.c.chk) &&
     Object.entries(CL.f).every(([k, v]) => { if(k===skip) return true; const col = CL_COLS.find(x => x.k===k);
       if(col.n) return v==='있음' ? r[k] > 0 : v==='없음' ? !(r[k] > 0) : true;
       return v==='(빈칸)' ? !r[k] : String(r[k])===v; });
@@ -2243,7 +2246,7 @@ function gsData(){
   const v = [], c = [];
   db.vouchers.forEach(x => { if(!inP(x.date) || !gsHit(T, x.date, x.account, x.wallet, cNm(x), x.cname, x.bankName, sNm(x), x.desc, x.memo, x.biz, N(x.amount))) return; (isCardV(x) ? c : v).push(x); });
   const i = db.invoices.filter(x => inP(x.date) && gsHit(T, x.date, x.kind, x.doc, cNm(x), x.cname, sNm(x), x.desc, x.memo, x.approval, x.idno, invTotal(x)));
-  const cl = db.clients.filter(x => gsHit(T, x.name, x.bizno, x.ceo, x.tel, x.email, x.addr, x.item, x.memo, x.kind, x.bank, x.acct, acctD(x.acct), x.acctName));
+  const cl = db.clients.filter(x => gsHit(T, x.name, x.bizno, x.ceo, x.tel, telD(x.tel), x.email, x.addr, x.item, x.memo, x.kind, x.bank, x.acct, acctD(x.acct), x.acctName));
   const st = db.sites.filter(x => gsHit(T, x.name, cName(x.client), x.addr, x.manager, x.memo, x.status));
   return {v:v.sort(byDateDesc), c:c.sort(byDateDesc), i:i.sort(byDateDesc), cl, s:st};
 }
@@ -2647,7 +2650,7 @@ function wkTax(){
 function wkFiledOne(id){ const p = db.workerPays.find(x => x.id===id); if(!p) return; p.filed = p.filed ? '' : 1; save(); render(); toast(p.filed ? '사업소득세 신고함으로 표시했어요' : '신고 표시를 지웠어요'); }
 function wkFiled(m, on){ wkYearPays().filter(p => String(p.date).startsWith(m)).forEach(p => p.filed = on ? 1 : ''); save(); render(); toast(on ? `${m} 신고함으로 표시했어요` : '표시를 지웠어요'); }
 
-const WK_FIELDS = [{k:'name',l:'이름 (실제 일하는 분)',req:1},{k:'job',l:'하는 일 (예: 목수, 창호 설치)'},{k:'tel',l:'연락처'},{k:'bank',l:'입금 계좌 (은행·번호·예금주)'},
+const WK_FIELDS = [{k:'name',l:'이름 (실제 일하는 분)',req:1},{k:'job',l:'하는 일 (예: 목수, 창호 설치)'},{k:'tel',l:'연락처',t:'tel'},{k:'bank',l:'입금 계좌 (은행·번호·예금주)'},
   {k:'rname',l:'3.3% 신고 명의 (본인이면 비워 두세요)'},{k:'rrel',l:'신고 명의와의 관계 (예: 배우자)'},{k:'rrn',l:'신고 명의 주민번호 (지급명세서에 필요)'},{k:'memo',l:'메모',t:'area',w:1}];
 function wkEdit(id, after){
   const w = id ? wkWorker(id) : {};
@@ -2853,7 +2856,7 @@ function bDaily(){
 
 /* ----- 계정·통장 설정 ----- */
 const COMPANY_FIELDS = [
-  {k:'name',l:'상호',req:1},{k:'bizno',l:'사업자등록번호',t:'biz'},{k:'ceo',l:'대표자'},{k:'tel',l:'전화'},
+  {k:'name',l:'상호',req:1},{k:'bizno',l:'사업자등록번호',t:'biz'},{k:'ceo',l:'대표자'},{k:'tel',l:'전화',t:'tel'},
   {k:'biztype',l:'업태',def:'건설업'},{k:'bizitem',l:'종목',def:'창호공사'},{k:'addr',l:'주소',w:1}];
 const WALLET_FIELDS = [{k:'name',l:'이름 (예: 기업은행 123-456, 법인카드)',req:1},{k:'kind',l:'종류',t:'select',o:['통장','카드','현금'],def:'통장',req:1},{k:'open',l:'시작 잔액 (처음 쓰기 시작한 날 기준)',t:'num'},{k:'memo',l:'메모'}];
 function bSetup(){
@@ -3929,6 +3932,16 @@ function fixMaskedTels(){
   });
   return n;
 }
+/* 숫자만 저장된 연락처(01012345678) → 하이픈 넣은 모양으로 (거래처·외주인력·회사 정보) */
+function fixPlainTels(){
+  if(syncState!=='ok' && syncState!=='dirty') return 0;
+  let n = 0;
+  const fix = (o, k) => { const s = String((o && o[k]) ?? '').trim(); if(!/^\d+$/.test(s)) return; const t = telFmt(s); if(t!==s){ o[k] = t; n++; } };
+  db.clients.forEach(c => { fix(c, 'tel'); fix(c, 'tel2'); });
+  db.workers.forEach(w => fix(w, 'tel'));
+  fix(db.company, 'tel');
+  return n;
+}
 /* 거래처 합치기: from의 계산서·전표·현장 등을 to로 옮기고 빈 칸만 채운 뒤 from 삭제 */
 function mergeClient(from, to){
   if(!from || !to || from===to) return;
@@ -4065,11 +4078,11 @@ function cardFeeSync(){
   return n;
 }
 /* 거래처 목록에서 칸을 눌러 바로 고치기 (Enter 또는 다른 곳을 누르면 저장, Esc는 취소) */
-function ie(c, k, ph){ return `<input class="ie" value="${esc(c[k]||'')}" placeholder="${ph||''}" title="${esc(c[k]||'')}" onfocus="this._o=this.value" onkeydown="if(event.key==='Enter')this.blur();else if(event.key==='Escape'){this.value=this._o;this.blur();}" onchange="clSetF('${c.id}','${k}',this)">`; }
+function ie(c, k, ph){ return `<input class="ie" value="${esc(c[k]||'')}" placeholder="${ph||''}" title="${esc(c[k]||'')}" onfocus="this._o=this.value" onkeydown="if(event.key==='Enter')this.blur();else if(event.key==='Escape'){this.value=this._o;this.blur();}" ${k==='tel'?'oninput="telInput(this)" ':''}onchange="clSetF('${c.id}','${k}',this)">`; }
 function clSetF(id, k, el){
   const c = find('clients', id); if(!c) return;
   let v = el.value.trim();
-  if(k==='tel' || k==='tel2'){ const d = telD(v); if(/^0\d{8,10}$/.test(d)) v = /^01/.test(d) ? crpPhone(d) : d.length===9 ? d.slice(0,2)+'-'+d.slice(2,5)+'-'+d.slice(5) : d.startsWith('02') ? d.slice(0,2)+'-'+d.slice(2,d.length-4)+'-'+d.slice(-4) : d.slice(0,3)+'-'+d.slice(3,d.length-4)+'-'+d.slice(-4); }
+  if(k==='tel' || k==='tel2') v = telFmt(v);
   if(k==='name' && !v){ el.value = c.name; toast('이름은 비울 수 없어요'); return; }
   c[k] = v; el.value = v; el.title = v; save();
   el.classList.add('okv'); setTimeout(() => el.classList.remove('okv'), 900);
@@ -4086,7 +4099,7 @@ function vPersonList(list){
     const dates = inv.map(i => i.date).concat(vs.map(v => v.date)).filter(Boolean).sort();
     return {c, name:c.name||'', tel:c.tel||'', addr:c.addr||'', site:sites.join(', '), cnt:inv.length, first:dates[0]||'', last:dates[dates.length-1]||'',
       sale:sumBy(inv, invTotal), got:sumBy(vs,'amount'), ar:clientBal(c.id,'매출'), memo:[c.chk ? '⚠️ '+c.chk : '', c.memo && !/자동 (등록|추가)/.test(c.memo) ? c.memo : ''].filter(Boolean).join(' / ')};
-  }).filter(r => matchQ(F.q, r.name, r.tel, r.addr, r.site, r.memo, r.c.alias, r.c.bank, r.c.acct, acctD(r.c.acct), r.c.acctName))
+  }).filter(r => matchQ(F.q, r.name, r.tel, telD(r.tel), r.addr, r.site, r.memo, r.c.alias, r.c.bank, r.c.acct, acctD(r.c.acct), r.c.acctName))
     .sort((a,b) => { const x = a[PL.sort], y = b[PL.sort]; if(typeof x==='number') return PL.dir*(x-y) || a.name.localeCompare(b.name,'ko'); if(!x && y) return 1; if(x && !y) return -1; return PL.dir*String(x).localeCompare(String(y),'ko') || a.name.localeCompare(b.name,'ko'); });
   const H = [['name','이름'],['tel','연락처'],['addr','공사 주소 (동·호수)'],['site','현장'],['cnt','건수',1],['first','첫 거래'],['last','최근 거래'],['sale','발행 금액',1],['got','입금 확인',1],['ar','미수금',1],['memo','메모']];
   const head = H.map(([k,l,n]) => `<th class="${n?'r':''}"><div class="hcell"><span class="hl" onclick="plSort('${k}')" title="눌러서 정렬">${l}${PL.sort===k?(PL.dir>0?' ▲':' ▼'):''}</span></div></th>`).join('') + '<th>관리</th>';
