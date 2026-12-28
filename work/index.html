@@ -284,6 +284,17 @@ const emptyDB = () => ({clients:[],sites:[],billings:[],items:[],moves:[],orders
 const dbEmpty = () => ['clients','sites','invoices','items','vouchers'].every(k => !(db[k]||[]).length);
 let db = load();
 window.wnHostDb = () => db;   // 급여관리·지출결의서 화면(iframe)이 외주인력 지급을 읽어 갈 때 씀
+/* 급여관리 '외주인력' 탭: 한 달치 외주인력 지급 + 지급 내역에 아직 없는 통장 출금 (전표·장부 › 외주인력과 같은 기준) */
+window.wnHostWorkMonth = ym => {
+  const all = db.workerPays || [], inM = x => String(x.date||'').startsWith(ym), linked = new Set(all.map(p => p.vid).filter(Boolean));
+  const pays = all.filter(inM).sort(byDateAsc).map(p => { const w = wkWorker(p.worker) || {}, v = p.vid && find('vouchers', p.vid), who = p.wname || w.name || '', rname = (p.rname||'').trim() || who;
+    return {id:p.id, date:p.date, who, rname, rrel:p.rrel||'', diff:wkDiff(p), rrn:p.rrn || (normNm(rname)===normNm((w.rname||'').trim() || w.name) ? w.rrn : '') || '', tel:w.tel||'', bank:w.bank||'', job:p.job||w.job||'', site:sNm(p),
+      gross:N(p.gross), tax:N(p.tax), local:N(p.local), net:N(p.net), mat:N(p.mat), rate:wkPct(p.date).all, paid:v ? (v.wallet||'연결') : '', filed:!!p.filed}; });
+  const names = new Set(); (db.workers||[]).forEach(w => [w.name, w.rname].forEach(n => { if(n && normNm(n).length >= 2) names.add(normNm(n)); }));
+  const missing = db.vouchers.filter(v => inM(v) && v.type==='출금' && !v.wkPay && !linked.has(v.id) && !isCardV(v) && [v.cname, v.bankName, cName(v.client)].some(n => n && names.has(normNm(n)))).sort(byDateAsc)
+    .map(v => ({date:v.date, name:v.bankName||v.cname||cName(v.client), account:v.account||'', amount:N(v.amount), wallet:v.wallet||'', desc:v.desc||''}));
+  return {pays, missing};
+};
 /* 지출결의서에서 고를 미지급금: 잔액이 남은 매입 세금계산서·영수증 (outs = 외주비로 돈을 보낸 적 있는 거래처) */
 window.wnHostPayables = () => {
   const outs = new Set(db.vouchers.filter(v => v.type==='출금' && v.client && /외주/.test(v.account||'')).map(v => v.client));
@@ -3670,11 +3681,11 @@ function vCardBuy(){
 }
 function vExpense(){
   return `<h2 class="title">지출결의서 <span class="hint" style="margin:0 0 0 14px;font-weight:400">외주비 · 자재비 · 경비 · 급여 등 필요할 때마다 작성 · 저장하면 구글 드라이브에 파일로 보관 — <a href="payroll.html?solo=expense#expense" target="_blank" rel="noopener">새 창으로 열기</a></span></h2>
-  <iframe id="expFrame" src="payroll.html?v=11&solo=expense#expense" style="width:100%;height:calc(100vh - 190px);min-height:640px;border:1px solid #c7d2e3;background:#fff"></iframe>`;
+  <iframe id="expFrame" src="payroll.html?v=12&solo=expense#expense" style="width:100%;height:calc(100vh - 190px);min-height:640px;border:1px solid #c7d2e3;background:#fff"></iframe>`;
 }
 function vPayroll(){
-  return `<h2 class="title">급여관리 대장 <span class="hint" style="margin:0 0 0 14px;font-weight:400">일정 · 급여대장(세무사 PDF 넣기) · 급여명세서 · 지출결의서 · 4대보험 · 직원 · 연차 · 퇴직금 — <a href="payroll.html" target="_blank" rel="noopener">새 창으로 열기</a></span></h2>
-  <iframe id="payFrame" src="payroll.html?v=11" style="width:100%;height:calc(100vh - 190px);min-height:640px;border:1px solid #c7d2e3;background:#fff"></iframe>`;
+  return `<h2 class="title">급여관리 대장 <span class="hint" style="margin:0 0 0 14px;font-weight:400">일정 · 급여대장(세무사 PDF 넣기) · 급여명세서 · 외주인력 · 지출결의서 · 4대보험 · 직원 · 연차 · 퇴직금 — <a href="payroll.html" target="_blank" rel="noopener">새 창으로 열기</a></span></h2>
+  <iframe id="payFrame" src="payroll.html?v=12" style="width:100%;height:calc(100vh - 190px);min-height:640px;border:1px solid #c7d2e3;background:#fff"></iframe>`;
 }
 function vCards(){
   return `<h2 class="title">카드매출 관리 <span class="hint" style="margin:0 0 0 14px;font-weight:400">가맹점 카드매출 · 여신금융협회 엑셀 가져오기 · 입금 대조 · 월별·부가세</span></h2>
