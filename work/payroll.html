@@ -216,6 +216,7 @@ legend{padding:0 6px;font-weight:600;font-size:13px}
       <a href="#calendar" data-tab="calendar">일정</a>
       <a href="#ledger" data-tab="ledger">급여대장</a>
       <a href="#slips" data-tab="slips">급여명세서</a>
+      <a href="#outsource" data-tab="outsource">외주인력</a>
       <a href="#expense" data-tab="expense">지출결의서</a>
       <a href="#insurance" data-tab="insurance">4대보험</a>
       <a href="#staff" data-tab="staff">직원관리</a>
@@ -305,7 +306,7 @@ if (SOLO){
 /* ====================== 상태 ====================== */
 const state = {
   settings: clone(DEFAULT_SETTINGS), emps: [], payroll: {}, leaves: [], taxTable: null,
-  tab: "calendar", calMonth: thisMonth(), events: [], expenses: {}, expMonth: null, insurance: {}, insMonth: null, month: thisMonth(), slipMonth: null, slipEmp: null, staffFilter: "active", staffQ: "",
+  tab: "calendar", calMonth: thisMonth(), events: [], expenses: {}, expMonth: null, insurance: {}, insMonth: null, outMonth: null, month: thisMonth(), slipMonth: null, slipEmp: null, staffFilter: "active", staffQ: "",
   leaveAsOf: todayStr(), leaveEmp: "", sev: {}, mode: null, loaded: {}, dirty: false, slow: false
 };
 
@@ -660,12 +661,12 @@ function render(){
   updateChip();
   document.querySelectorAll("#tabs a").forEach(a => a.setAttribute("aria-current", a.dataset.tab === state.tab ? "page" : "false"));
   const main = $("#main");
-  const fn = {calendar: viewCalendar, expense: viewExpense, insurance: viewInsurance, ledger: viewLedger, slips: viewSlips, staff: viewStaff, leave: viewLeave, severance: viewSeverance, config: viewConfig}[state.tab] || viewLedger;
+  const fn = {calendar: viewCalendar, expense: viewExpense, insurance: viewInsurance, ledger: viewLedger, slips: viewSlips, outsource: viewOutsource, staff: viewStaff, leave: viewLeave, severance: viewSeverance, config: viewConfig}[state.tab] || viewLedger;
   main.innerHTML = (state.mode === "local" ? `<div class="banner warn">${state.srvMsg === "login" ? `업무관리에 로그인되어 있지 않아요. <a href="./" target="_top">업무관리</a>에서 로그인한 뒤 이 화면을 새로고침해 주세요.` : state.srvMsg === "old" ? "업무관리 서버를 새 버전으로 올려야 급여 자료가 구글 드라이브 DB에 저장돼요." : state.srvMsg === "net" ? "업무관리 서버에 연결하지 못했어요. 인터넷 연결을 확인하고 새로고침해 주세요." : "업무관리 서버에 연결하는 중이에요…"} 그동안 입력한 내용은 이 PC에만 임시로 저장돼요.</div>` : "")
     + (state.mode === "srv" && state.srvEmpty && !state.emps.length ? `<div class="banner info">아직 업무관리 DB에 급여 자료가 없어요. 지금까지 쓰던 급여관리 대장의 자료를 옮겨 올까요? <button id="pullDrive" class="primary">구글 드라이브 '급여관리 백업'의 최신 백업 불러오기</button></div>` : "") + fn();
   bindView();
 }
-function route(){ expFlush(); insFlush(); const h = (location.hash || "#calendar").slice(1); state.tab = SOLO ? "expense" : ["calendar","ledger","slips","expense","insurance","staff","leave","severance","config"].includes(h) ? h : "calendar"; state.dirty = false; render(); }
+function route(){ expFlush(); insFlush(); const h = (location.hash || "#calendar").slice(1); state.tab = SOLO ? "expense" : ["calendar","ledger","slips","outsource","expense","insurance","staff","leave","severance","config"].includes(h) ? h : "calendar"; state.dirty = false; render(); }
 window.addEventListener("hashchange", route);
 
 /* ---------- 급여대장 ---------- */
@@ -1245,7 +1246,7 @@ async function saveFile(filename, data){
 }
 function xlsxBlob(sheets){
   const wb = window.XLSX.utils.book_new();
-  sheets.forEach(([name, aoa, widths]) => { const ws = window.XLSX.utils.aoa_to_sheet(aoa); if (widths) ws["!cols"] = widths.map(w => ({wch: w})); window.XLSX.utils.book_append_sheet(wb, ws, name); });
+  sheets.forEach(([name, aoa, widths, fmt]) => { const ws = window.XLSX.utils.aoa_to_sheet(aoa); if (fmt) Object.values(ws).forEach(c => { if (c && typeof c.v === "number") c.z = "#,##0"; }); if (widths) ws["!cols"] = widths.map(w => ({wch: w})); window.XLSX.utils.book_append_sheet(wb, ws, name); });
   const buf = window.XLSX.write(wb, {bookType: "xlsx", type: "array"});
   return new Blob([buf]);
 }
@@ -1565,6 +1566,99 @@ function settleEstimate(empId, ym, curRow){
   }
   const hiDue = fl10(pay * R.hi / 100), ltcDue = fl10(hiDue * R.ltc / R.hiTotal), eiDue = fl10(pay * R.ei / 100);
   return {pay, used, missing, hiSettle: hiDue - hi, ltcSettle: ltcDue - ltc, eiSettle: eiDue - ei, hiDue, ltcDue, eiDue, hi, ltc, ei};
+}
+
+/* ---------- 외주인력 (3.3%) 지급 현황 ----------
+   전표·장부 › 외주인력에 적은 지급을 달별·사람별로 모아 보여 주고, 월초에 세무사 사무소로 보낼 파일을 만듦.
+   자료는 업무관리(부모 화면)에서 그대로 읽기만 함 — 고치는 곳은 전표·장부 한 곳 */
+function outData(ym){
+  let d = null; try { d = window.parent !== window && window.parent.wnHostWorkMonth ? window.parent.wnHostWorkMonth(ym) : null; } catch (e) {}
+  if (!d) return null;
+  const by = new Map(), add = (o, p) => { o.n++; ["gross","tax","local","net","mat"].forEach(k => o[k] += p[k]); };
+  const zero = () => ({n: 0, gross: 0, tax: 0, local: 0, net: 0, mat: 0}), tot = zero();
+  d.pays.forEach(p => { const k = [p.who, p.rname].map(x => x.replace(/\s/g, "")).join("|"); if (!by.has(k)) by.set(k, Object.assign(zero(), {who: p.who, rname: p.rname, rrel: p.rrel, diff: p.diff, rrn: "", bank: p.bank, tel: p.tel, filed: 0}));
+    const o = by.get(k); add(o, p); add(tot, p); if (!o.rrn) o.rrn = p.rrn; if (p.filed) o.filed++; });
+  return {pays: d.pays, missing: d.missing, people: [...by.values()].sort((a, b) => a.who.localeCompare(b.who, "ko")), tot, rates: [...new Set(d.pays.map(p => p.rate))].join("·") || "3.3%"};
+}
+const outMask = s => { const m = String(s || "").match(/^(\d{6})-?(\d)/); return m ? `${m[1]}-${m[2]}******` : String(s || ""); };
+const outName = p => p.diff ? `${p.rname}${p.rrel ? ` (${p.rrel})` : ""}` : "본인";
+const outWork = p => [p.job, p.site].filter(Boolean).join(" · ");
+function viewOutsource(){
+  const ym = state.outMonth = state.outMonth || insDefaultMonth(), D = outData(ym);
+  if (!D) return `<div class="panel"><div class="empty"><b>업무관리 안에서 열어 주세요</b>외주인력 지급은 전표·장부에 있는 자료라, 업무관리의 급여관리 메뉴에서 열어야 보여요.<br><br><a href="./" target="_top"><button class="primary" type="button">업무관리 열기</button></a></div></div>`;
+  const {pays, people, missing, tot} = D, has = pays.length > 0;
+  const noRrn = people.filter(p => !p.rrn), diff = people.filter(p => p.diff), warn = [];
+  if (missing.length) warn.push(`통장에서 외주비로 나갔는데 지급 내역에 없는 돈이 ${missing.length}건 있어요. 아래 목록을 확인해 주세요.`);
+  if (noRrn.length) warn.push(`주민번호가 없는 분: ${noRrn.map(p => p.rname).join(", ")}. 세무사 신고에 필요해요.`);
+  if (diff.length) warn.push(`실제 일한 분과 신고 명의가 다른 분: ${diff.map(p => `${p.who} → ${p.rname}`).join(", ")}. 세무사 사무소와 상의해 주세요.`);
+  const sums = o => `<td class="num">${won(o.gross)}</td><td class="num">${wonOrDash(o.tax)}</td><td class="num">${wonOrDash(o.local)}</td><td class="num net">${won(o.net)}</td><td class="num">${wonOrDash(o.mat)}</td>`;
+  const heads = `<th class="num">지급총액 (세전)</th><th class="num">소득세</th><th class="num">지방소득세</th><th class="num">실지급액</th><th class="num">자재값</th>`;
+  return `<div class="toolbar">
+    <label class="field"><span>지급 월</span><input type="month" id="outMonth" value="${esc(ym)}"></label>
+    <span class="grow"></span>
+    <button id="outGo">전표·장부에서 등록·수정</button>
+    <button id="outPdf" ${has ? "" : "disabled"}>PDF로 저장</button>
+    <button class="primary" id="outXlsx" ${has ? "" : "disabled"}>세무사 전달용 엑셀</button>
+  </div>
+  ${warn.length ? `<div class="banner warn" style="display:block">${warn.map(w => `<div>⚠ ${esc(w)}</div>`).join("")}</div>` : ""}
+  <div class="tiles">
+    <div class="tile"><div class="k">지급 인원</div><div class="v">${people.length}<small>명 · ${pays.length}건</small></div></div>
+    <div class="tile"><div class="k">지급총액 (세전)</div><div class="v">${won(tot.gross)}<small>원</small></div></div>
+    <div class="tile"><div class="k">원천세 (소득세 + 지방소득세)</div><div class="v">${won(tot.tax + tot.local)}<small>원</small></div></div>
+    <div class="tile"><div class="k">실지급액</div><div class="v">${won(tot.net)}<small>원</small></div></div>
+  </div>
+  <div class="panel" style="margin-bottom:14px"><h2>${monthLabel(ym)} 외주 인력별 지급 현황 <span class="muted small" style="font-weight:400">사업소득 ${esc(D.rates)} · 전표·장부의 외주인력 자료</span></h2>
+    ${has ? `<div class="scroll"><table class="grid" id="outPeople"><thead><tr><th>실제 일한 분</th><th>신고 명의</th><th>주민번호</th><th class="num">건수</th>${heads}<th>입금 계좌</th><th>신고</th></tr></thead><tbody>
+    ${people.map(p => `<tr><td><b>${esc(p.who)}</b></td><td>${p.diff ? `<span style="color:var(--seal);font-weight:600">⚠ ${esc(outName(p))}</span>` : "본인"}</td><td>${p.rrn ? esc(outMask(p.rrn)) : `<span style="color:var(--seal)">없음</span>`}</td><td class="num">${p.n}</td>${sums(p)}<td>${esc(p.bank)}</td><td>${p.filed === p.n ? "신고함" : p.filed ? `${p.filed}/${p.n}건` : `<span class="muted">안 함</span>`}</td></tr>`).join("")}
+    </tbody><tfoot><tr><td>합계</td><td></td><td></td><td class="num">${tot.n}</td>${sums(tot)}<td></td><td></td></tr></tfoot></table></div>` : `<div class="empty"><b>${monthLabel(ym)}에 등록된 외주인력 지급이 없어요</b>전표·장부 › 외주인력에서 지급을 등록하면 여기에 바로 나와요.</div>`}</div>
+  ${has ? `<div class="panel" style="margin-bottom:14px"><h2>지급 내역 <span class="muted small" style="font-weight:400">${pays.length}건</span></h2><div class="scroll"><table class="grid"><thead><tr><th>지급일</th><th>실제 일한 분</th><th>신고 명의</th><th>일한 내용 · 현장</th>${heads}<th>통장</th></tr></thead><tbody>
+    ${pays.map(p => `<tr><td>${esc(p.date)}</td><td><b>${esc(p.who)}</b></td><td>${esc(outName(p))}</td><td>${esc(outWork(p))}</td>${sums(p)}<td>${p.paid ? esc(p.paid) : `<span class="muted">연결 안 됨</span>`}</td></tr>`).join("")}
+    </tbody></table></div></div>` : ""}
+  ${missing.length ? `<div class="panel" style="margin-bottom:14px"><h2>지급 내역에 없는 외주비 출금 <span class="muted small" style="font-weight:400">외주 인건비면 전표·장부에서 지급 등록을, 인건비가 아니면 전표의 계정과목을 고쳐 주세요. 급여·유류비·식대·자재비 전표는 신고 대상이 아니라 빼고 보여 줘요. 저장 파일에는 들어가지 않아요.</span></h2><div class="scroll"><table class="grid"><thead><tr><th>날짜</th><th>받는 분 (통장 표기)</th><th>계정과목</th><th class="num">금액</th><th>통장</th><th>적요</th></tr></thead><tbody>
+    ${missing.map(v => `<tr><td>${esc(v.date)}</td><td><b>${esc(v.name)}</b></td><td>${esc(v.account)}</td><td class="num">${won(v.amount)}</td><td>${esc(v.wallet)}</td><td>${esc(v.desc)}</td></tr>`).join("")}
+    </tbody></table></div></div>` : ""}
+  <p class="muted small">엑셀에는 신고에 필요한 주민번호가 전부 들어가니 세무사 사무소에만 보내 주세요. PDF에는 주민번호 뒷자리가 가려져요.</p>`;
+}
+const outCompany = () => { const H = wkHostDb(); return state.settings.company.name || (H && H.company && H.company.name) || ""; };
+function outXlsx(ym){
+  if (!window.XLSX){ toast("엑셀 도구를 불러오지 못했어요."); return; }
+  const D = outData(ym); if (!D || !D.pays.length) return;
+  const m = o => [o.gross, o.tax, o.local, o.net, o.mat], T = D.tot, top = t => [[`${outCompany()} ${monthLabel(ym)} ${t}`.trim()], [`사업소득 ${D.rates} 원천징수 · 작성일 ${todayStr()}`], []];
+  const mh = ["지급총액(세전)", "소득세", "지방소득세", "실지급액", "자재값(원천세 제외)"];
+  const a = top("외주 인력별 지급 현황").concat([["신고 명의", "주민번호", "실제 일한 분", "관계", "건수", ...mh, "연락처", "입금 계좌", "비고"]],
+    D.people.map(p => [p.rname, p.rrn, p.who, p.diff ? p.rrel : "본인", p.n, ...m(p), p.tel, p.bank, [p.diff ? "신고 명의 다름" : "", p.rrn ? "" : "주민번호 없음"].filter(Boolean).join(", ")]), [["합계", "", "", "", T.n, ...m(T), "", "", ""]]);
+  const b = top("외주인력 지급 내역").concat([["지급일", "신고 명의", "주민번호", "실제 일한 분", "일한 내용", "현장", "세율", ...mh, "보낸 통장"]],
+    D.pays.map(p => [p.date, p.rname, p.rrn, p.who, p.job, p.site, p.rate, ...m(p), p.paid]), [["합계", "", "", "", "", "", "", ...m(T), ""]]);
+  saveFile(`외주인력_지급현황_${ym}.xlsx`, xlsxBlob([["인력별 합계", a, [12,16,12,10,6,14,11,11,14,16,15,34,20], true], ["지급 내역", b, [12,12,16,12,24,24,7,14,11,11,14,16,12], true]]));
+}
+function outPaperHTML(ym, D, rows, page, pages){
+  const td = o => ["gross","tax","local","net","mat"].map(k => `<td class="a">${wonOrDash(o[k])}</td>`).join(""), T = D.tot;
+  const mh = `<th>지급총액</th><th>소득세</th><th>지방소득세</th><th>실지급액</th><th>자재값</th>`;
+  return `<div class="sss" style="font-size:11.5px"><style>.osp{width:100%;border-collapse:collapse}.osp th,.osp td{border:1px solid var(--ln);padding:5px 6px}.osp th{background:var(--hd);font-weight:600;text-align:center}.osp .a{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}.osp .t td{font-weight:700;background:#f4f7fb}</style>
+    <div class="top"><div><b style="letter-spacing:.04em;font-size:25px">외주 인력별 지급 현황</b><div class="sub">${monthLabel(ym)} 지급분 · 사업소득 ${esc(D.rates)} · 작성일 ${todayStr()}</div></div><div class="sub" style="text-align:right">${esc(outCompany())}${pages > 1 ? `<br>${page} / ${pages}` : ""}</div></div>
+    ${page === 1 ? `<div class="sum"><div><span>인원</span><b>${D.people.length}명 · ${T.n}건</b></div><div><span>지급총액 (세전)</span><b>${won(T.gross)}</b></div><div><span>원천세</span><b>${won(T.tax + T.local)}</b></div><div class="net"><span>실지급액</span><b>${won(T.net)}</b></div></div>` : ""}
+    ${rows.map(g => g.kind === "people" ? `<div><b>${g.title}</b><table class="osp" style="margin-top:6px"><thead><tr><th>실제 일한 분</th><th>신고 명의</th><th>주민번호</th><th>건수</th>${mh}</tr></thead><tbody>${g.rows.map(p => `<tr><td>${esc(p.who)}</td><td>${esc(outName(p))}</td><td>${esc(outMask(p.rrn) || "없음")}</td><td class="a">${p.n}</td>${td(p)}</tr>`).join("")}${g.last ? `<tr class="t"><td colspan="3">합계</td><td class="a">${T.n}</td>${td(T)}</tr>` : ""}</tbody></table></div>`
+      : `<div><b>${g.title}</b><table class="osp" style="margin-top:6px"><thead><tr><th>지급일</th><th>실제 일한 분</th><th>일한 내용 · 현장</th>${mh}</tr></thead><tbody>${g.rows.map(p => `<tr><td style="white-space:nowrap">${esc(p.date)}</td><td>${esc(p.who)}</td><td>${esc(outWork(p))}</td>${td(p)}</tr>`).join("")}${g.last ? `<tr class="t"><td colspan="3">합계</td>${td(T)}</tr>` : ""}</tbody></table></div>`).join("")}
+  </div>`;
+}
+/* 한 쪽에 24줄까지: 인력별 합계 다음에 지급 내역을 이어서 나눠 담음 */
+function outPages(D){
+  const MAX = 24, pages = [[]]; let left = MAX;
+  [["people", "■ 인력별 합계", D.people], ["pays", "■ 지급 내역", D.pays]].forEach(([kind, title, list]) => {
+    for (let i = 0; i < list.length;){ if (left < 3){ pages.push([]); left = MAX; }
+      const part = list.slice(i, i + left); i += part.length; left -= part.length + 2;
+      pages[pages.length - 1].push({kind, title: title + (i > part.length ? " (이어서)" : ""), rows: part, last: i >= list.length}); }
+  });
+  return pages;
+}
+async function outPdf(ym){
+  if (!window.html2canvas || !window.jspdf){ toast("PDF 도구를 불러오지 못했어요. 새로고침 후 다시 시도해 주세요."); return; }
+  const D = outData(ym); if (!D || !D.pays.length) return;
+  toast("PDF를 만드는 중이에요…");
+  const stage = $("#pdfStage"), pdf = new window.jspdf.jsPDF({unit: "mm", format: "a4"}), pages = outPages(D);
+  for (let i = 0; i < pages.length; i++){ stage.innerHTML = outPaperHTML(ym, D, pages[i], i + 1, pages.length); await canvasToPage(pdf, stage.firstElementChild, i === 0); }
+  stage.innerHTML = "";
+  saveFile(`외주인력_지급현황_${ym}.pdf`, pdf.output("blob"));
 }
 
 /* ---------- 지출결의서 ---------- */
@@ -2159,6 +2253,11 @@ function bindView(){
   on("#staffQ", "change", ev => { state.staffQ = ev.target.value; render(); });
   on("#xlsxStaff", "click", () => { if (window.XLSX) saveFile(`직원명부_${todayStr()}.xlsx`, xlsxBlob([["직원명부", staffAoa(), null]])); });
   main.querySelectorAll("tr[data-emp]").forEach(tr => tr.addEventListener("click", () => openEmpModal(tr.dataset.emp)));
+  // 외주인력
+  on("#outMonth", "change", ev => { if (ev.target.value){ state.outMonth = ev.target.value; render(); } });
+  on("#outXlsx", "click", () => outXlsx(state.outMonth));
+  on("#outPdf", "click", () => outPdf(state.outMonth));
+  on("#outGo", "click", () => { try { window.parent.go("book", "workers"); } catch (e) { toast("업무관리의 전표·장부 › 외주인력에서 고쳐 주세요"); } });
   // 연차
   on("#leaveAsOf", "change", ev => { if (ev.target.value){ state.leaveAsOf = ev.target.value; render(); } });
   on("#leaveEmpFilter", "change", ev => { state.leaveEmp = ev.target.value; render(); });
