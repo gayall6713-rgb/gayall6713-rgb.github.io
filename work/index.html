@@ -3316,8 +3316,10 @@ async function ctFiles(files){
       q.st = '읽는 중'; render();
       try{ await ensureTess().catch(() => {}); q.got = (await OCR.readCert(q.f, say)).got; q.id = q.id || ctMatch(q.got) || q.hint || ''; q.st = '확인'; }
       catch(e){ q.got = q.got || {}; q.id = q.id || q.hint || ''; q.st = '확인'; q.err = '글자를 읽지 못했어요. 거래처를 직접 골라 주세요.'; }
-      render();
+      const c = q.src && q.id && q.id!==CT_NEW && ctRec(q.id);   // 드라이브에서 찾은 것인데 읽어 보니 이미 등록증이 있는 거래처 → 목록에서 빼고 다음부터 찾지 않음
+      if(c && c.fileUrl){ ctSkip(q.k); CT.already = (CT.already||0) + 1; } else render();
     }
+    if(CT.already){ toast(`${CT.already}장은 이미 등록증이 있는 거래처라 뺐어요`); CT.already = 0; }
   } finally { CT.busy = false; }
 }
 /* 거래처 고르는 칸: 이름이 같은 거래처가 여럿이면 사업자번호(없으면 순번)를 붙여 구분 */
