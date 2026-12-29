@@ -3747,18 +3747,34 @@ function vCards(){
 }
 
 /* ===== 부가세 신고·납부 현황 (회계장부 '부가세 납부현황' 시트) ===== */
-const VQ = {year: String(new Date().getFullYear())};
+const VQ = {year: String(new Date().getFullYear()), by:''};   // by: '' 전체 합계 · 'doc' 종류별
 const VAT_PER = [['1기 예정','1/1 ~ 3/31','04-25',0],['1기 확정','4/1 ~ 6/30','07-25',0],['2기 예정','7/1 ~ 9/30','10-25',0],['2기 확정','10/1 ~ 12/31','01-25',1]];
+/* 부가세에 더할 카드매출 (2026-12-29 가얄 님 요청): 취소와, 같은 손님·현장에 같은 금액 계산서·영수증을 이미 발행한 건은 빼고 */
+function vatCardSales(){
+  const used = new Set(), k = x => siteKey(String(x||'')), names = x => String(x||'').split(/[\/,·|]/).map(k).filter(n => n.length >= 2);
+  return (db.cardSales||[]).filter(s => {
+    if(s.status==='취소' || !N(s.amount) || s.invoice==='발행') return false;
+    const who = names(s.client), at = k(s.site);
+    const twin = db.invoices.find(i => i.kind==='매출' && !used.has(i.id) && !isCx(i) && invTotal(i)===N(s.amount) && dayGap(i.date, s.date) <= 31
+      && (names(cNm(i)).some(n => who.includes(n)) || (at && [i.place, sNm(i)].some(p => k(p)===at))));
+    if(twin) used.add(twin.id);
+    return !twin; }).map(s => { const supply = Math.round(N(s.amount)/1.1); return {date:s.date, supply, vat:N(s.amount) - supply}; });
+}
+const vatDoc = i => /현금영수증/.test(i.doc||'') ? 'c' : i.doc==='계산서' ? 'e' : 't';   // 현금영수증 · 계산서(면세) · 세금계산서
 function vatRows(y){
+  const cardSales = vatCardSales();
   const qOf = d => ((Number((d||'').slice(5,7))||1)-1)/3|0;
   return VAT_PER.map(([name, range, due, next], q) => {
     const inQ = d => (d||'').startsWith(y) && qOf(d)===q;
     const iv = db.invoices.filter(i => inQ(i.date));
     const S = iv.filter(i => i.kind==='매출'), B = iv.filter(i => i.kind==='매입');
     const cards = db.vouchers.filter(v => (v.src==='법인카드' || v.wallet==='법인카드') && v.deduct==='공제' && inQ(v.date));
-    const r = {q, name, range, deadline: (next ? (Number(y)+1) : y) + '-' + due,
-      ss: sumBy(S,'supply'), sv: sumBy(S,'vat'), bs: sumBy(B,'supply'), bv: sumBy(B,'vat'),
-      cv: sumBy(cards, v => v.type==='입금' ? -Math.abs(N(v.vat)) : N(v.vat)), n: iv.length + cards.length};
+    const K = cardSales.filter(s => inQ(s.date)), by = {};
+    [['S',S],['B',B]].forEach(([k, l]) => ['t','c','e'].forEach(d => { const x = l.filter(i => vatDoc(i)===d); by[k+d] = {n:x.length, s:sumBy(x,'supply'), v:sumBy(x,'vat')}; }));
+    by.Sk = {n:K.length, s:sumBy(K,'supply'), v:sumBy(K,'vat')};
+    const r = {q, name, range, by, deadline: (next ? (Number(y)+1) : y) + '-' + due,
+      ss: sumBy(S,'supply') + by.Sk.s, sv: sumBy(S,'vat') + by.Sk.v, bs: sumBy(B,'supply'), bv: sumBy(B,'vat'),
+      cv: sumBy(cards, v => v.type==='입금' ? -Math.abs(N(v.vat)) : N(v.vat)), n: iv.length + cards.length + K.length};
     r.est = r.sv - r.bv - r.cv;
     const end = y + '-' + ['03-31','06-30','09-30','12-31'][q], dl = r.deadline;
     const bank = db.vouchers.filter(v => v.type==='출금' && v.wallet!=='법인카드' && v.date > end && v.date.slice(0,7) <= dl.slice(0,7)
@@ -3777,6 +3793,21 @@ function vatSet(y, q, k, el){
   if(v==='') delete m[k]; else m[k] = v;
   save(); render();
 }
+/* 종류별 보기: 매출·매입을 세금계산서·현금영수증·카드로 나눠 분기마다 (계는 전체 합계 화면과 같음) */
+function vatByDoc(rows){
+  const T = f => sumBy(rows, f), has = k => rows.some(r => r.by[k].n);
+  const part = (side, list, s, v, extra) => {
+    const L = list.filter(([k,, opt]) => !opt || has(k));
+    const cols = [{l:'구분',f:r => `<b style="white-space:nowrap">${r.name}</b>`},{l:'과세기간',f:r => `<span style="white-space:nowrap">${r.range}</span>`}], foot = ['<b>연간 합계</b>',''];
+    L.forEach(([k, l]) => { cols.push({l:l+'<br>건수',n:1,f:r => won(r.by[k].n)},{l:l+'<br>공급가액',n:1,f:r => wonc(r.by[k].s)},{l:l+'<br>세액',n:1,f:r => wonc(r.by[k].v)});
+      foot.push(won(T(r => r.by[k].n)), wonc(T(r => r.by[k].s)), wonc(T(r => r.by[k].v))); });
+    cols.push({l:side+' 계<br>공급가액',n:1,f:r => `<b>${wonc(r[s])}</b>`},{l:side+' 계<br>세액',n:1,f:r => `<b>${wonc(r[v])}</b>`}); foot.push(wonc(T(s)), wonc(T(v)));
+    if(extra){ cols.push({l:'법인카드(공제)<br>세액',n:1,f:r => wonc(r.cv)}); foot.push(wonc(T('cv'))); }
+    return `<h3 style="margin:16px 0 6px">■ ${side}</h3>` + tbl(cols, rows, '', foot);
+  };
+  return part('매출', [['St','세금계산서'],['Sc','현금영수증'],['Sk','카드매출'],['Se','계산서(면세)',1]], 'ss', 'sv')
+    + part('매입', [['Bt','세금계산서'],['Bc','현금영수증'],['Be','계산서(면세)',1]], 'bs', 'bv', 1);
+}
 function vatView(){
   const y = VQ.year, rows = vatRows(y);
   const years = [...new Set([String(new Date().getFullYear()), ...db.invoices.map(i => (i.date||'').slice(0,4))].filter(Boolean))].sort().reverse();
@@ -3785,10 +3816,11 @@ function vatView(){
   const box = 'background:#fff8d6;border:1px solid #e6d58a;padding:6px;font-size:15px;width:100%';
   const inp = (r, k, type) => `<span class="ponly" style="white-space:nowrap">${esc(type==='num' && r[k]!==undefined && r[k]!=='' ? won(r[k]) : (r[k]||''))}</span><input class="noprint" ${type==='date'?'type="date"':'inputmode="numeric"'} style="${box};min-width:${type==='date'?130:100}px;${type==='date'?'':'text-align:right'}" value="${esc(type==='num' && r[k]!==undefined && r[k]!=='' ? won(r[k]) : (r[k]||''))}" onchange="vatSet('${y}',${r.q},'${k}',this)">`;
   return `<div class="bar">연도 <select onchange="VQ.year=this.value; render()" style="font-weight:700;background:#fff8d6">${years.map(x => `<option${x===y?' selected':''}>${x}</option>`).join('')}</select>
+    ${[['','전체 합계'],['doc','종류별 (세금계산서·현금영수증·카드매출)']].map(([k,l]) => `<button class="btn${VQ.by===k?' pri':''}" onclick="VQ.by='${k}'; render()">${l}</button>`).join('')}
     <span class="grow"></span><button class="btn" onclick="window.print()">🖨️ 인쇄</button></div>
-  <div class="printhead"><h2>부가가치세 신고·납부 현황 — ${y}년</h2><p>${esc(db.company.name||'')}</p></div>
-  <p class="hint">세금계산서·영수증과 법인카드(공제분)에서 자동으로 계산해요. 노란 칸(실제 납부세액·납부일·메모)은 직접 넣으세요.</p>
-  ${tbl([
+  <div class="printhead"><h2>부가가치세 신고·납부 현황${VQ.by ? ' (종류별)' : ''} — ${y}년</h2><p>${esc(db.company.name||'')}</p></div>
+  <p class="hint">${VQ.by ? '매출과 매입을 종류별로 나눠 보여 줘요. 계는 [전체 합계] 화면과 같아요.' : '세금계산서·현금영수증·카드매출과 법인카드(공제분)에서 자동으로 계산해요. 노란 칸(실제 납부세액·납부일·메모)은 직접 넣으세요.'}</p>
+  ${VQ.by ? vatByDoc(rows) : tbl([
     {l:'구분',f:r => `<b style="white-space:nowrap">${r.name}</b>`},{l:'과세기간',f:r => `<span style="white-space:nowrap">${r.range}</span>`},{l:'신고·납부기한',f:r => r.deadline},
     {l:'매출 공급가액',n:1,f:r => won(r.ss)},{l:'매출세액',n:1,f:r => won(r.sv)},{l:'매입 공급가액',n:1,f:r => won(r.bs)},{l:'매입세액',n:1,f:r => won(r.bv)},
     {l:'카드 매입세액(공제)',n:1,f:r => won(r.cv)},{l:'납부(환급) 예상세액',n:1,f:r => `<b>${wonc(r.est)}</b>`},
@@ -3798,10 +3830,10 @@ function vatView(){
     {l:'메모',f:r => `<div class="ponly" style="min-width:110px">${esc(r.memo)}</div><input class="noprint" style="${box};min-width:140px" value="${esc(r.memo)}" onchange="vatSet('${y}',${r.q},'memo',this)">`}
   ], rows, '', ['<b>연간 합계</b>','','',won(T('ss')),won(T('sv')),won(T('bs')),won(T('bv')),won(T('cv')),`<b>${wonc(T('est'))}</b>`,'',won(sumBy(rows, r => N(r.paid))),'',won(T('bank')),''])}
   <div class="hint" style="line-height:1.8;margin-top:14px"><b>※ 참고</b><br>
-  1. 예상세액 = 매출세액 − 매입세액(세금계산서) − 카드 매입세액(공제분). 전자신고세액공제·가산세 등은 빠져 있으니, 신고서의 실제 금액을 '실제 납부세액'에 넣어 주세요.<br>
+  1. 예상세액 = 매출세액(세금계산서·현금영수증·카드매출) − 매입세액(세금계산서·현금영수증) − 카드 매입세액(공제분). 카드매출은 같은 손님·현장에 같은 금액 계산서·영수증이 있으면 겹치는 것으로 보고 빼요. 전자신고세액공제·가산세 등은 빠져 있으니, 신고서의 실제 금액을 '실제 납부세액'에 넣어 주세요.${VQ.by ? '' : `<br>
   2. 법인도 직전 과세기간 공급가액이 1억5천만 원 미만이면 예정신고 대신 예정고지(직전 납부세액의 50%)로 낼 수 있어요. 이 경우 고지서 금액을 넣으세요.<br>
   3. 통장에서 부가세를 낼 때 전표 적요·메모·거래처에 '부가세'라고 적으면 '통장 납부 확인'에 자동으로 잡혀요 (과세기간 끝난 다음 날부터 신고기한 달까지).<br>
-  4. 위의 연도를 바꾸면 다른 해도 볼 수 있어요.</div>`;
+  4. 위의 연도를 바꾸면 다른 해도 볼 수 있어요.`}</div>`;
 }
 
 /* ===== 거래처 조회: 거래처별 발급·입금 현황 (회계장부 '거래처 조회' 시트) ===== */
