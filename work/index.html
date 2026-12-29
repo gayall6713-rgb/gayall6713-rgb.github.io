@@ -3916,7 +3916,10 @@ function lookData(c, side){
     if(v){ used.add(v.id); pp[i.id] = v; } });
   const billed = sumBy(invs, invTotal), paid = sumBy(invs, i => N(i.paid)), bal = billed - paid;
   const st = bal>0 ? (side==='매출'?'미수':'미지급') : bal<0 ? (side==='매출'?'선수금':'선급금') : '완료';
-  return {invs, vs, pd, pv, pp, billed, paid, bal, st, vsum: sumBy(vs.filter(v => v.type===vt),'amount')};
+  // 간편결제 출금은 여러 판매자 영수증을 한 번에 낸 돈이라, 이 거래처 영수증 몫만 셈
+  const pg = invs.filter(i => i.pvid && find('vouchers', i.pvid)), pgV = side==='매입' ? new Set(db.invoices.map(i => i.pvid).filter(Boolean)) : new Set();
+  const vsum = sumBy(vs.filter(v => v.type===vt && !pgV.has(v.id)),'amount') + sumBy(pg, i => N(i.paid));
+  return {invs, vs, pd, pv, pp, billed, paid, bal, st, pg, vsum};
 }
 /* 현금영수증 취소 정리 (2026-12-14 가얄 님 승인)
    ① 자동입력이 같은 취소 건을 또 넣은 것(승인번호가 겹치거나, 같은 날·같은 금액·같은 뒷4자리)은 지움
@@ -4281,6 +4284,38 @@ function autoMatchPay(){
       if(p && N(i.paid)===0){ i.paid = N(p.amount); i.pdate = p.date; if(!i.pmemo) i.pmemo = '통장 '+(side==='매출'?'입금':'지급')+' 자동 대조 (공급가액만)'; n++; return; }   // 손으로 적은 결제액은 그대로 둠
       if(!v || invTotal(i)<=0 || invBal(i)<=0) return;
       i.paid = invTotal(i); i.pdate = v.date; if(!i.pmemo || /공급가액만/.test(i.pmemo)) i.pmemo = '통장 '+(side==='매출'?'입금':'지급')+' 자동 대조'; n++; }); });
+  return n + matchPgPay();
+}
+/* 간편결제로 산 지출증빙 (2026-12-29): 통장에는 Npay·쿠팡 이름으로 한 번에 나가고, 매입 현금영수증은 판매자 이름으로 물건값·배송비가 나뉘어 며칠 뒤에 들어옴
+   → 같은 날 발행된 매입 현금영수증 1~5장의 합이 그 전 21일 안의 간편결제 출금 1건과 똑같으면 납부한 것으로 봄 (영수증 자료는 그대로 둠)
+   맞는 묶음이 금액이 다르게 둘 이상이면 승인번호가 이어지는 하나만 인정하고, 그래도 못 고르면 건드리지 않음. 짝지은 출금은 invoice.pvid에 남겨 두 번 쓰지 않음 */
+const PG_NAME = /^(n\s*pay|네이버\s*(페이|파이낸셜)|쿠팡|카카오\s*페이|토스\s*페이|스마일\s*페이|페이코|11페이|ssg\s*페이)/i;
+const isPgV = v => v.type==='출금' && !isCardV(v) && [v.bankName, v.cname, cName(v.client)].some(x => PG_NAME.test(String(x||'').replace(/주식회사|\(주\)|㈜/g,'').trim()));
+function matchPgPay(){
+  const R = db.invoices.filter(i => i.kind==='매입' && /현금영수증|지출증빙/.test(i.doc||'') && invTotal(i) > 0 && N(i.paid)===0 && !i.pvid && !isCx(i));
+  if(!R.length) return 0;
+  const used = new Set(db.invoices.map(i => i.pvid).filter(Boolean));
+  const vs = db.vouchers.filter(v => isPgV(v) && N(v.amount) > 0 && !used.has(v.id)).sort(byDateAsc);
+  // 거래처 이름으로 이미 다른 계산서와 짝지어진 출금은 뺌
+  new Set(vs.map(v => v.client).filter(Boolean)).forEach(cid => { const c = find('clients', cid); if(!c) return; const d = lookData(c, '매입'); Object.values(d.pv).concat(Object.values(d.pp)).forEach(v => used.add(v.id)); });
+  const dd = (a, b) => (new Date(b) - new Date(a)) / 864e5;
+  const ap = i => { const m = String(i.approval||'').match(/^(\D*)(\d+)$/); return m ? {p:m[1], n:Number(m[2])} : null; };
+  const run = g => { const a = g.map(ap); if(a.some(x => !x || x.p!==a[0].p)) return false; const k = a.map(x => x.n).sort((x,y) => x-y); return k.every((x,j) => !j || x===k[j-1]+1); };
+  let n = 0;
+  vs.forEach(v => { if(used.has(v.id)) return; const amt = N(v.amount);
+    const days = [...new Set(R.filter(i => !i.pvid && dd(v.date, i.date) >= 0 && dd(v.date, i.date) <= 21).map(i => i.date))].sort();
+    for(const day of days){
+      const pool = R.filter(i => !i.pvid && i.date===day && invTotal(i) <= amt).sort((a,b) => String(a.approval||'').localeCompare(String(b.approval||''))).slice(0, 16), hit = [];
+      const go = (k, left, g) => { if(left===0){ hit.push(g); return; } if(g.length===5) return; for(let j=k; j<pool.length; j++){ const t = invTotal(pool[j]); if(t <= left) go(j+1, left-t, g.concat(pool[j])); } };
+      go(0, amt, []);
+      if(!hit.length) continue;
+      const sig = g => g.map(i => i.client+':'+invTotal(i)).sort().join('+'), runs = hit.filter(run);
+      const pick = runs.length && new Set(runs.map(sig)).size===1 ? runs[0] : new Set(hit.map(sig)).size===1 ? hit[0] : null;
+      if(!pick) return;
+      const nm = String(v.bankName||v.cname||'간편결제').trim();
+      pick.forEach(i => { i.paid = invTotal(i); i.pdate = v.date; i.pvid = v.id; if(!i.pmemo) i.pmemo = `${nm} ${won(amt)}원 출금과 자동 대조`; n++; });
+      used.add(v.id); return;
+    } });
   return n;
 }
 function invCheck(i, pd, side){
@@ -4355,6 +4390,7 @@ function cLook(){
     ${d.vs.map(v => `<tr><td>${esc(v.date)}</td><td>${esc(v.account||'')}</td><td>${esc(v.bankName||v.cname||cName(v.client))}</td>
       <td class="r">${v.type==='입금'?won(v.amount):''}</td><td class="r">${v.type==='출금'?won(v.amount):''}</td><td class="c">${esc(v.wallet||'')}</td><td>${esc(v.memo||'')}</td></tr>`).join('') || '<tr><td colspan="7" class="c">이 거래처 이름으로 찾은 통장 내역이 없어요.</td></tr>'}
     </tbody><tfoot><tr><td>합계</td><td></td><td></td><td class="r">${vin?won(vin):'-'}</td><td class="r">${vout?won(vout):'-'}</td><td></td><td></td></tr></tfoot></table>
+    ${d.pg.length ? `<p class="hint">간편결제(Npay·쿠팡 등) 출금으로 낸 영수증 ${d.pg.length}건 ${won(sumBy(d.pg, i => N(i.paid)))}원: ${[...new Set(d.pg.map(i => i.pvid))].map(id => { const v = find('vouchers', id); return `${esc(v.date)} ${esc(v.bankName||v.cname||'')} ${won(v.amount)}원`; }).join(', ')}</p>` : ''}
     ${d.vsum !== d.paid ? `<p class="hint">통장 내역 합계(${won(d.vsum)})와 ${w} 합계(${won(d.paid)})가 달라요. 통장에 다른 이름(가족·대표자 이름 등)으로 들어온 돈이 있거나, 회계장부에서 금액으로 맞춘 건이에요.</p>` : ''}
   </div>`;
 }
