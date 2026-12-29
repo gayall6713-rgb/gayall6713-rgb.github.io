@@ -4041,6 +4041,34 @@ function lookPick(el){
   const c = db.clients.find(x => cLabel(x)===v) || db.clients.find(x => x.name===v) || db.clients.find(x => x.name.includes(v));
   if(c){ Q.client = c.id; Q.side = ''; render(); } else toast('그런 거래처가 없어요');
 }
+/* 오래된 계산서부터 차례로 빼기 (2026-12-29 가얄 님 요청)
+   금액이 딱 맞는 계산서를 못 찾은 통장 돈이 있으면, 그 거래처 돈을 발행일이 오래된 계산서부터 순서대로 채움 (금액으로 짝지었던 것도 다시 순서대로)
+   · 거래 대금 계정만: 계좌간 이체·보증금·임차료·급여 등은 계산서와 상관없는 돈일 수 있어 뺌
+   · 손으로 적은 결제액은 그대로 두고 그만큼 통장 돈에서 먼저 뺌. 자동으로 넣은 결제액은 invoice.pauto에 남겨 손으로 고친 것과 구별
+   · 통장 날짜에서 31일 뒤까지 발행된 계산서만 채움 (돈을 먼저 보내고 계산서를 나중에 받는 경우) */
+const FIFO_ACCT = {매출:['공사대금','외상대 수금'], 매입:['자재비','외주비','운반비','비품·시설','광고선전비','외상대 지급']};
+const isAutoPaid = i => !i.pvid && (N(i.paid)===0 || (i.pauto!==undefined && i.pauto!=='' && N(i.pauto)===N(i.paid)) || (/자동 대조/.test(i.pmemo||'') && !N(i.pauto) && (N(i.paid)===invTotal(i) || N(i.paid)===N(i.supply))));
+function fifoPay(side, invs, vsT, used, pv, pp, skipV){
+  const real = invs.filter(i => !isCx(i)); if(real.some(i => invTotal(i) < 0)) return null;   // 마이너스 계산서가 있으면 사람이 정함
+  // 일부 결제액이 이 거래처 통장 돈 전체(2건 이상)의 합과 똑같으면 그 돈을 이미 모아 적은 것 → 같은 돈을 다른 계산서에 또 세지 않게 같이 나눔
+  const bank = vsT.filter(v => !skipV.has(v.id)), bankSum = sumBy(bank, 'amount');
+  const whole = i => !i.pvid && bank.length >= 2 && N(i.paid) > 0 && N(i.paid) < invTotal(i) && N(i.paid)===bankSum;
+  const auto = real.filter(i => invTotal(i) > 0 && (isAutoPaid(i) || whole(i))), isA = new Set(auto.map(i => i.id));
+  if(!auto.some(i => !pv[i.id])) return null;
+  const trade = v => FIFO_ACCT[side].includes(v.account) && !skipV.has(v.id);
+  if(!vsT.some(v => !used.has(v.id) && trade(v))) return null;
+  // 손으로 적은 결제액 몫: 짝지어진 통장 돈은 그 계산서 것, 나머지는 오래된 통장 돈부터 뺌
+  const mine = new Set(), other = new Set(); let lock = 0;
+  real.forEach(i => { const v = pv[i.id] || pp[i.id]; if(isA.has(i.id)){ if(v) mine.add(v.id); } else if(!i.pvid){ if(pv[i.id]) other.add(v.id); else lock += N(i.paid); } });
+  const pool = vsT.filter(v => !skipV.has(v.id) && !(other.has(v.id) && !mine.has(v.id)) && (trade(v) || mine.has(v.id))).map(v => ({v, left:N(v.amount)}));
+  pool.forEach(p => { const x = Math.min(lock, p.left); p.left -= x; lock -= x; });
+  const ff = {}; auto.forEach(i => { ff[i.id] = {amt:0, v:null}; });
+  const lim = d => { const t = new Date(d); t.setDate(t.getDate()+31); return t.toISOString().slice(0,10); };
+  pool.forEach(p => { if(!p.v.date) return; const end = lim(p.v.date);
+    for(const i of auto){ if(p.left <= 0) break; if((i.date||'') > end) continue; const f = ff[i.id], x = Math.min(p.left, invTotal(i)-f.amt); if(x > 0){ f.amt += x; f.v = p.v; p.left -= x; } } });
+  const before = sumBy(auto, i => pv[i.id] ? invTotal(i) : pp[i.id] ? N(pp[i.id].amount) : 0);
+  return sumBy(Object.values(ff), 'amt') > before ? ff : null;   // 더 채워지지 않으면 금액으로 짝지은 그대로
+}
 function lookData(c, side){
   const invs = db.invoices.filter(i => i.client===c.id && i.kind===side).sort(byDateAsc);
   const sameName = db.clients.filter(x => x.name===c.name).length === 1;
@@ -4081,12 +4109,15 @@ function lookData(c, side){
   invs.forEach(i => { if(invTotal(i) <= 0 || N(i.vat) <= 0 || pv[i.id] || invBal(i) <= 0) return;
     const v = vsT.find(v => !used.has(v.id) && N(v.amount)===N(i.supply) && dd(i.date, v.date) >= -3 && dd(i.date, v.date) <= 45);
     if(v){ used.add(v.id); pp[i.id] = v; } });
+  const pgV = side==='매입' ? new Set(db.invoices.map(i => i.pvid).filter(Boolean)) : new Set();
+  const ff = fifoPay(side, invs, vsT, used, pv, pp, pgV);
+  if(ff) Object.entries(ff).forEach(([id, f]) => { delete pv[id]; delete pd[id]; delete pp[id]; if(f.v && f.amt===invTotal(invs.find(i => i.id===id))){ pv[id] = f.v; pd[id] = f.v.date; } });
   const billed = sumBy(invs, invTotal), paid = sumBy(invs, i => N(i.paid)), bal = billed - paid;
   const st = bal>0 ? (side==='매출'?'미수':'미지급') : bal<0 ? (side==='매출'?'선수금':'선급금') : '완료';
   // 간편결제 출금은 여러 판매자 영수증을 한 번에 낸 돈이라, 이 거래처 영수증 몫만 셈
-  const pg = invs.filter(i => i.pvid && find('vouchers', i.pvid)), pgV = side==='매입' ? new Set(db.invoices.map(i => i.pvid).filter(Boolean)) : new Set();
+  const pg = invs.filter(i => i.pvid && find('vouchers', i.pvid));
   const vsum = sumBy(vs.filter(v => v.type===vt && !pgV.has(v.id)),'amount') + sumBy(pg, i => N(i.paid));
-  return {invs, vs, pd, pv, pp, billed, paid, bal, st, pg, vsum};
+  return {invs, vs, pd, pv, pp, ff, billed, paid, bal, st, pg, vsum};
 }
 /* 현금영수증 취소 정리 (2026-12-14 가얄 님 승인)
    ① 자동입력이 같은 취소 건을 또 넣은 것(승인번호가 겹치거나, 같은 날·같은 금액·같은 뒷4자리)은 지움
@@ -4448,7 +4479,9 @@ function autoMatchPay(){
   let n = 0;
   keys.forEach(k => { const [cid, side] = k.split('|'); const c = find('clients', cid); if(!c) return;
     const d = lookData(c, side);
-    d.invs.forEach(i => { const v = d.pv[i.id], p = d.pp[i.id];
+    if(d.ff) d.invs.forEach(i => { const f = d.ff[i.id]; if(!f || (N(i.paid)===f.amt && (!f.amt || N(i.pauto)===f.amt))) return;
+      i.paid = f.amt; i.pauto = f.amt; i.pdate = f.v ? f.v.date : ''; if(!i.pmemo || /자동 대조/.test(i.pmemo)) i.pmemo = f.amt ? '통장 '+(side==='매출'?'입금':'지급')+' 자동 대조 (오래된 것부터)' : ''; n++; });
+    d.invs.forEach(i => { if(d.ff && d.ff[i.id]) return; const v = d.pv[i.id], p = d.pp[i.id];
       if(p && N(i.paid)===0){ i.paid = N(p.amount); i.pdate = p.date; if(!i.pmemo) i.pmemo = '통장 '+(side==='매출'?'입금':'지급')+' 자동 대조 (공급가액만)'; n++; return; }   // 손으로 적은 결제액은 그대로 둠
       if(!v || invTotal(i)<=0 || invBal(i)<=0) return;
       i.paid = invTotal(i); i.pdate = v.date; if(!i.pmemo || /공급가액만/.test(i.pmemo)) i.pmemo = '통장 '+(side==='매출'?'입금':'지급')+' 자동 대조'; n++; }); });
@@ -4559,6 +4592,7 @@ function cLook(){
       <td class="r">${v.type==='입금'?won(v.amount):''}</td><td class="r">${v.type==='출금'?won(v.amount):''}</td><td class="c">${esc(v.wallet||'')}</td><td>${esc(v.memo||'')}</td></tr>`).join('') || '<tr><td colspan="7" class="c">이 거래처 이름으로 찾은 통장 내역이 없어요.</td></tr>'}
     </tbody><tfoot><tr><td>합계</td><td></td><td></td><td class="r">${vin?won(vin):'-'}</td><td class="r">${vout?won(vout):'-'}</td><td></td><td></td></tr></tfoot></table>
     ${d.pg.length ? `<p class="hint">간편결제(Npay·쿠팡 등) 출금으로 낸 영수증 ${d.pg.length}건 ${won(sumBy(d.pg, i => N(i.paid)))}원: ${[...new Set(d.pg.map(i => i.pvid))].map(id => { const v = find('vouchers', id); return `${esc(v.date)} ${esc(v.bankName||v.cname||'')} ${won(v.amount)}원`; }).join(', ')}</p>` : ''}
+    ${d.ff ? `<p class="hint">통장 ${w} 금액을 발행일이 오래된 계산서부터 차례로 뺐어요.</p>` : ''}
     ${d.vsum !== d.paid ? `<p class="hint">통장 내역 합계(${won(d.vsum)})와 ${w} 합계(${won(d.paid)})가 달라요. 통장에 다른 이름(가족·대표자 이름 등)으로 들어온 돈이 있거나, 회계장부에서 금액으로 맞춘 건이에요.</p>` : ''}
   </div>`;
 }
