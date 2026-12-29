@@ -974,3 +974,65 @@ function app_pay_lastBackup() {
   if (!best) return null;
   return { name: best.getName(), at: best.getLastUpdated().getTime(), text: best.getBlob().getDataAsString('UTF-8') };
 }
+
+/* =====================================================================
+   창호 견적·도면 검토 (estimate/) — 견적 하나, 단가표, 템플릿, 설정을 각각 한 줄로 저장
+   탭: 업무관리 DB › '견적_문서' (A 경로 · B 제목 · C 고친 시각 · D 판 번호 · E~ JSON 조각). 새벽 6시 DB 백업에 함께 들어감
+   JSON 조각은 앞에 '|'를 붙여 저장 (조각이 = 나 ' 로 시작하면 시트가 글자를 바꾸기 때문)
+   ===================================================================== */
+API_FNS.push('app_est_load', 'app_est_batch');
+const EST_TAB = '견적_문서', EST_CHUNK = 45000, EST_COL = 5;
+function est_sh_() {
+  const ss = erp_ss_(); let sh = ss.getSheetByName(EST_TAB);
+  if (!sh) { sh = ss.insertSheet(EST_TAB); sh.getRange(1, 1, 1, EST_COL).setValues([['경로', '제목', '고친 시각', '판 번호', '내용(JSON)']]).setFontWeight('bold').setBackground('#e8eef7'); sh.setFrozenRows(1); }
+  return sh;
+}
+/** known: {경로: 판 번호} — 이미 가진 판과 같은 문서는 내용을 빼고 보냄. 거래처·현장 목록도 함께 */
+function app_est_load(known) {
+  known = known || {};
+  const lock = LockService.getScriptLock(); lock.waitLock(20000);
+  const docs = {}, list = {};
+  try {
+    const sh = est_sh_(), last = sh.getLastRow();
+    if (last >= 2) sh.getRange(2, 1, last - 1, Math.max(EST_COL, sh.getLastColumn())).getValues().forEach(function (r) {
+      const p = String(r[0] || ''), rev = String(r[3] || ''); if (!p) return;
+      list[p] = rev;
+      if (known[p] === rev) return;
+      docs[p] = { rev: rev, body: JSON.parse(r.slice(EST_COL - 1).map(function (c) { return String(c === null ? '' : c).slice(1); }).join('')) };
+    });
+  } finally { lock.releaseLock(); }
+  const ss = erp_ss_(), pick = function (k, f) {
+    const sh = ss.getSheetByName(ERP_TABS[k]);
+    return (sh ? erp_readTab_(sh) : []).filter(function (o) { return o.id && o.name; }).map(function (o) { const x = {}; f.forEach(function (n) { if (o[n] !== undefined) x[n] = String(o[n]); }); return x; });
+  };
+  return { docs: docs, list: list, clients: pick('clients', ['id', 'name', 'kind', 'ceo', 'tel', 'addr']), sites: pick('sites', ['id', 'name', 'client', 'status', 'addr']) };
+}
+/** ops: [{op:'put'|'del', path, title, rev(내가 받았던 판), next(새 판), body}] — 그 사이 다른 PC가 고쳤으면 저장하지 않고 conflict로 알려 줌 */
+function app_est_batch(ops) {
+  const lock = LockService.getScriptLock(); lock.waitLock(20000);
+  try {
+    const sh = est_sh_(), saved = [], conflict = [], dels = [];
+    const last = sh.getLastRow(), rows = last >= 2 ? sh.getRange(2, 1, last - 1, 4).getValues().map(function (r) { return { p: String(r[0]), rev: String(r[3]) }; }) : [];
+    const now = Utilities.formatDate(new Date(), 'Asia/Seoul', 'yyyy-MM-dd HH:mm:ss');
+    (ops || []).forEach(function (o) {
+      const p = String(o.path || ''); if (!/^[a-z]+\/[\w\-.]+$/i.test(p)) throw new Error('저장할 수 없는 문서예요: ' + p);
+      let i = -1; rows.forEach(function (x, k) { if (x.p === p) i = k; });
+      const cur = i < 0 ? '' : rows[i].rev;
+      if (o.op === 'del' && i < 0) { saved.push(p); return; }
+      if (cur !== String(o.rev || '')) { conflict.push(p); return; }
+      if (o.op === 'del') { dels.push(i + 2); saved.push(p); return; }
+      if (o.body === undefined || o.body === null) throw new Error('내용이 비어 있어요: ' + p);
+      const txt = JSON.stringify(o.body), line = [p, String(o.title || '').slice(0, 200), now, String(o.next)];
+      for (let k = 0; k < txt.length; k += EST_CHUNK) line.push('|' + txt.slice(k, k + EST_CHUNK));
+      if (i < 0) { rows.push({ p: p, rev: '' }); i = rows.length - 1; }
+      const row = i + 2, width = Math.max(sh.getLastColumn(), line.length);
+      if (sh.getMaxColumns() < width) sh.insertColumnsAfter(sh.getMaxColumns(), width - sh.getMaxColumns());
+      if (sh.getMaxRows() < row) sh.insertRowsAfter(sh.getMaxRows(), row - sh.getMaxRows());
+      while (line.length < width) line.push('');
+      const rg = sh.getRange(row, 1, 1, width); rg.setNumberFormat('@'); rg.setValues([line]);
+      rows[i].rev = String(o.next); saved.push(p);
+    });
+    dels.sort(function (a, b) { return b - a; }).forEach(function (r) { sh.deleteRow(r); });
+    return { saved: saved, conflict: conflict };
+  } finally { lock.releaseLock(); }
+}
