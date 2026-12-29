@@ -4475,6 +4475,7 @@ function fixCashCancels(){
 }
 /* 통장 입금·지급과 금액이 딱 맞는 세금계산서는 결제 완료로 기록 → 홈·보고서·미수금 화면이 거래처 조회와 같은 숫자를 보여줌 */
 function autoMatchPay(){
+  if(syncState==='start') return 0;   // DB를 불러오기 전에 바꾸면 '못 올린 자료가 있어요' 창이 뜸 → 불러온 뒤에 함
   const keys = new Set(db.invoices.filter(i => i.client && (i.kind==='매출'||i.kind==='매입') && invTotal(i)>0 && invBal(i)>0).map(i => i.client+'|'+i.kind));
   let n = 0;
   keys.forEach(k => { const [cid, side] = k.split('|'); const c = find('clients', cid); if(!c) return;
