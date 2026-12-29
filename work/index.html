@@ -4050,7 +4050,10 @@ const FIFO_ACCT = {매출:['공사대금','외상대 수금'], 매입:['자재�
 const isAutoPaid = i => !i.pvid && (N(i.paid)===0 || (i.pauto!==undefined && i.pauto!=='' && N(i.pauto)===N(i.paid)) || (/자동 대조/.test(i.pmemo||'') && !N(i.pauto) && (N(i.paid)===invTotal(i) || N(i.paid)===N(i.supply))));
 function fifoPay(side, invs, vsT, used, pv, pp, skipV){
   const real = invs.filter(i => !isCx(i)); if(real.some(i => invTotal(i) < 0)) return null;   // 마이너스 계산서가 있으면 사람이 정함
-  const auto = real.filter(i => invTotal(i) > 0 && isAutoPaid(i)), isA = new Set(auto.map(i => i.id));
+  // 일부 결제액이 이 거래처 통장 돈 전체(2건 이상)의 합과 똑같으면 그 돈을 이미 모아 적은 것 → 같은 돈을 다른 계산서에 또 세지 않게 같이 나눔
+  const bank = vsT.filter(v => !skipV.has(v.id)), bankSum = sumBy(bank, 'amount');
+  const whole = i => !i.pvid && bank.length >= 2 && N(i.paid) > 0 && N(i.paid) < invTotal(i) && N(i.paid)===bankSum;
+  const auto = real.filter(i => invTotal(i) > 0 && (isAutoPaid(i) || whole(i))), isA = new Set(auto.map(i => i.id));
   if(!auto.some(i => !pv[i.id])) return null;
   const trade = v => FIFO_ACCT[side].includes(v.account) && !skipV.has(v.id);
   if(!vsT.some(v => !used.has(v.id) && trade(v))) return null;
