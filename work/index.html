@@ -3274,12 +3274,12 @@ const ctFname = (rec, file) => { const ext = (String(file.name||'').match(/\.([a
   return ['사업자등록증', rec.name||'거래처', bizD(rec.bizno)].filter(Boolean).join('_') + '.' + ext.toLowerCase(); };
 const ctOk = f => /^image\//.test(f.type) || /\.(jpe?g|png|webp|gif|bmp|heic|heif|pdf)$/i.test(f.name||'') || f.type==='application/pdf';
 /* 드라이브에 올리고 거래처에 연결. 올리는 동안 자료가 바뀔 수 있어 끝난 뒤 거래처를 다시 찾음 */
-async function ctAttach(id, file){
+async function ctAttach(id, file, src){
   const rec = ctRec(id); if(!rec) return false;
   if(file.size > 15*1024*1024){ toast('파일이 너무 커요 (15MB까지)'); return false; }
   const r = await keepFile(await fileToDataUrl(file), '사업자등록증', ctFname(rec, file)); if(!r) return false;
   const now = ctRec(id); if(!now){ toast('그 사이 거래처가 지워져서 연결하지 못했어요. 파일은 드라이브에 있어요'); return false; }
-  now.fileUrl = r.url; now.fileId = r.id; now.fileAt = today(); save(); return true;
+  now.fileUrl = r.url; now.fileId = r.id; now.fileAt = today(); now.fileSrc = src || ''; save(); return true;
 }
 /* 한 곳에 바로 올리기 / 바꾸기 */
 function ctPick(id, after){
@@ -3292,7 +3292,7 @@ function ctPick(id, after){
 }
 function ctOff(id){
   const rec = ctRec(id); if(!rec || !confirm(`'${rec.name}'에서 사업자등록증을 뗄까요?\n파일은 구글 드라이브에 그대로 남아요.`)) return;
-  rec.fileUrl = ''; rec.fileId = ''; rec.fileAt = ''; save(); render(); toast('뗐어요');
+  rec.fileUrl = ''; rec.fileId = ''; rec.fileAt = ''; rec.fileSrc = ''; save(); render(); toast('뗐어요');
 }
 /* 읽은 내용으로 거래처 찾기: 사업자번호가 같은 곳 → 이름이 같은 곳(한 곳뿐이고 사업자번호가 다르지 않을 때) */
 function ctMatch(g){
@@ -3314,8 +3314,8 @@ async function ctFiles(files){
     let q; while((q = CT.q.find(x => x.st==='대기'))){
       const say = m => { q.msg = m; const el = document.getElementById('ct_'+q.k); if(el) el.textContent = m; };
       q.st = '읽는 중'; render();
-      try{ await ensureTess().catch(() => {}); q.got = (await OCR.readCert(q.f, say)).got; q.id = q.id || ctMatch(q.got); q.st = '확인'; }
-      catch(e){ q.got = q.got || {}; q.st = '확인'; q.err = '글자를 읽지 못했어요. 거래처를 직접 골라 주세요.'; }
+      try{ await ensureTess().catch(() => {}); q.got = (await OCR.readCert(q.f, say)).got; q.id = q.id || ctMatch(q.got) || q.hint || ''; q.st = '확인'; }
+      catch(e){ q.got = q.got || {}; q.id = q.id || q.hint || ''; q.st = '확인'; q.err = '글자를 읽지 못했어요. 거래처를 직접 골라 주세요.'; }
       render();
     }
   } finally { CT.busy = false; }
@@ -3330,6 +3330,40 @@ function ctType(k, el){
   const q = CT.q.find(x => x.k===k); if(!q) return; const v = el.value.trim();
   const sp = Object.keys(CT_T).find(x => CT_T[x]===v), hit = ctNames().find(([,t]) => t===v);
   q.id = sp || (hit ? hit[0] : ''); if(v && !q.id) toast('목록에 있는 거래처를 골라 주세요'); render();
+}
+/* 드라이브에 이미 있는 등록증 (스케줄러에서 올린 것, 예전 거래처관리 폴더) → 위 '올릴 파일'로 가져와 확인 뒤 저장.
+   저장하면 업무관리 사업자등록증 폴더에 사본이 생기고, 원래 파일은 그대로 둠. fileSrc = 원래 파일 id */
+function ctNameHit(name){   // 파일 이름의 사업자번호·상호로 거래처 찾기 (딱 한 곳일 때만)
+  const t = String(name||'').replace(/\.[a-z0-9]{2,5}$/i,'').replace(/^\d{8}_\d{6}_/,'');
+  const no = (t.match(/(?<!\d)\d{3}-?\d{2}-?\d{5}(?!\d)/) || [''])[0], byNo = no && ctMatch({bizNo:no}); if(byNo) return byNo;
+  const seg = t.split('_').filter(x => !/^사업자등록증$/.test(x.trim())).flatMap(x => [x, ...x.split('-')]);
+  const hit = new Set(); seg.flatMap(nameToks).forEach(n => { const id = ctMatch({name:n}); if(id) hit.add(id); });
+  return hit.size===1 ? [...hit][0] : '';
+}
+function ctFound(){
+  const used = new Set([db.company, ...db.clients].flatMap(c => [c.fileId, c.fileSrc]).filter(Boolean).concat(String(db.company.certSkip||'').split(','), CT.q.map(q => q.src))), seen = new Set();
+  return (CT.drive||[]).map(d => Object.assign({hit: ctNameHit(d.name)}, d)).filter(d => { if(used.has(d.id)) return false; if(!d.hit) return true;
+    if(ctRec(d.hit).fileUrl || seen.has(d.hit) || CT.q.some(q => q.id===d.hit)) return false; seen.add(d.hit); return true; });   // 이미 등록증이 있는 거래처의 다른 사본, 같은 거래처의 옛 사본은 뺌
+}
+async function ctFind(auto){
+  if(CT.finding) return; CT.finding = true; CT.asked = true; if(!auto) toast('드라이브에서 찾는 중…');
+  try{ CT.drive = await call('app_cert_files'); render(); if(!auto && !ctFound().length) toast('새로 불러올 등록증이 없어요'); }
+  catch(e){ if(!auto) toast('드라이브에서 찾지 못했어요: ' + (e.message==='NET' ? '인터넷 연결을 확인해 주세요' : e.message)); }
+  finally { CT.finding = false; }
+}
+async function ctPull(){
+  if(CT.pulling) return; CT.pulling = true; const L = ctFound(); let bad = 0; render();
+  try{ for(const d of L){
+    try{ const r = await call('app_cert_get', d.id), bin = Uint8Array.from(atob(r.data), c => c.charCodeAt(0));
+      CT.q.push({k:uid(), f:new File([bin], r.name, {type:r.mime}), st:'대기', got:null, id:'', src:d.id, hint:d.hit}); ctFiles([]); }
+    catch(e){ bad++; } } } finally { CT.pulling = false; }
+  render(); if(bad) toast(`${bad}장은 불러오지 못했어요`);
+}
+function ctSkip(k){ const q = CT.q.find(x => x.k===k); if(!q) return; db.company.certSkip = String(db.company.certSkip||'').split(',').filter(Boolean).concat(q.src).join(','); save(); ctDrop(k); }
+function ctFoundBar(){
+  const L = CT.pulling ? [] : ctFound(); if(CT.pulling) return '<div class="bar"><b>📥 드라이브에서 불러오는 중…</b></div>'; if(!L.length) return '';
+  return `<section class="panel"><h3>📥 드라이브에서 찾은 등록증 ${L.length}장 <small style="font-weight:400;color:#888">— 스케줄러 등에서 올렸고 아직 거래처에 연결되지 않은 파일</small></h3>
+    <p class="hint" style="margin:4px 0 8px">${L.slice(0,8).map(d => esc(d.name)).join('<br>')}${L.length>8?`<br>외 ${L.length-8}장`:''}</p><button class="btn pri" onclick="ctPull()">📥 ${L.length}장 불러오기</button></section>`;
 }
 function ctDrop(k){ CT.q = CT.q.filter(x => x.k!==k); render(); }
 /* 비어 있던 칸만 채움 */
@@ -3346,7 +3380,7 @@ async function ctSaveAll(){
       q.st = '저장 중'; render();
       if(q.id===CT_NEW){ const same = ctMatch(q.got); if(same) q.id = same;   // 같은 등록증이 앞에서 방금 등록된 경우
         else { const c = {id:uid(), ts:Date.now(), name:q.got.name.trim(), kind:'매출처(발주처)', ptype:'사업자', since:today(), memo:'사업자등록증으로 등록'}; ctFill(c, q.got); db.clients.push(c); save(); q.id = c.id; } }
-      let ok = false; try{ ok = await ctAttach(q.id, q.f); }catch(e){ toast('저장 실패: '+e.message); }
+      let ok = false; try{ ok = await ctAttach(q.id, q.f, q.src); }catch(e){ toast('저장 실패: '+e.message); }
       if(ok){ const c = q.id!==CT_CO && ctRec(q.id); if(c){ ctFill(c, q.got||{}); save(); } n++; CT.q = CT.q.filter(x => x!==q); } else q.st = '확인';
     }
   } finally { CT.saving = false; }
@@ -3366,11 +3400,12 @@ function ctQueue(){
   const ready = CT.q.filter(q => q.st==='확인' && q.id).length;
   return `<section class="panel"><h3>올릴 파일 ${CT.q.length}장</h3>${tbl([{l:'파일',f:q => esc(q.f.name)},{l:'읽은 상호',f:q => esc((q.got||{}).name||'')},{l:'읽은 사업자번호',f:q => esc((q.got||{}).bizNo||'')},{l:'대표자',f:q => esc((q.got||{}).ceo||'')},
     {l:'저장할 거래처',f:q => q.st==='확인' ? `<input list="ctList" class="ctsel" value="${esc(lab(q))}" placeholder="거래처 이름으로 찾기" onfocus="this.select()" onchange="ctType('${q.k}',this)">` : ''},
-    {l:'상태',f:note},{l:'',a:1,f:q => q.st==='확인'||q.st==='대기' ? `<button class="btn sm" onclick="ctDrop('${q.k}')">빼기</button>` : ''}], CT.q)}
+    {l:'상태',f:note},{l:'',a:1,f:q => q.st==='확인'||q.st==='대기' ? `<button class="btn sm" onclick="ctDrop('${q.k}')">빼기</button>${q.src?`<button class="btn sm red" title="이 파일은 앞으로 찾지 않아요 (파일은 드라이브에 그대로)" onclick="ctSkip('${q.k}')">다시 안 보기</button>`:''}` : ''}], CT.q)}
     <datalist id="ctList">${[...Object.values(CT_T), ...names.map(x => x[1])].map(b => `<option value="${esc(b)}">`).join('')}</datalist>
     <div class="bar" style="margin-top:10px"><button class="btn pri big" onclick="ctSaveAll()"${ready && !CT.saving?'':' disabled'}>💾 ${ready}장 저장</button><span class="hint" style="margin:0">거래처의 비어 있던 칸(대표자·주소·업태 등)만 함께 채워요. 이미 적힌 내용은 바꾸지 않아요.</span></div></section>`;
 }
 function vCerts(){
+  if(!CT.asked && syncState==='ok') ctFind(true);
   const last = {}; db.invoices.forEach(i => { if(i.client && (i.date||'') > (last[i.client]||'')) last[i.client] = i.date; });
   const all = db.clients.filter(c => c.fileUrl || cType(c)==='사업자'), have = all.filter(c => c.fileUrl).length;
   const rows = all.filter(c => (CT.f==='있음' ? c.fileUrl : CT.f==='없음' ? !c.fileUrl : true) && matchQ(F.q, c.name, c.bizno, bizD(c.bizno), c.ceo, c.alias))
@@ -3381,9 +3416,9 @@ function vCerts(){
   return `<div class="scanbox" id="ctBox" onclick="$('#ctFile').click()" ondragover="event.preventDefault();this.classList.add('drag')" ondragleave="this.classList.remove('drag')" ondrop="event.preventDefault();this.classList.remove('drag');ctFiles(event.dataTransfer.files)">
     <b>📎 사업자등록증 사진·PDF 올리기 (여러 장 가능)</b><br><span style="color:#555;font-size:13px">눌러서 파일 고르기 · 끌어다 놓기 · 캡처 후 Ctrl+V — 사업자번호를 읽어 맞는 거래처를 찾아 드려요</span></div>
   <input type="file" id="ctFile" accept="image/*,.pdf,.heic" multiple style="display:none" onchange="ctFiles([...this.files]);this.value=''">
-  ${ctQueue()}
+  ${ctFoundBar()}${ctQueue()}
   <div class="bar"><b>🏠 우리 회사 (${esc(co.name||'')})</b>${acts(CT_CO, co)}${co.fileAt?`<span class="hint" style="margin:0">올린 날 ${esc(co.fileAt)}</span>`:''}</div>
-  <div class="bar">${b('', '전체 '+all.length)}${b('없음', '등록증 없음 '+(all.length-have))}${b('있음', '등록증 있음 '+have)}${searchBox('거래처명, 사업자번호, 대표자')}<span class="grow"></span><a class="btn" href="${CT_DIR}" target="_blank" rel="noopener">📁 드라이브 폴더 열기</a></div>
+  <div class="bar">${b('', '전체 '+all.length)}${b('없음', '등록증 없음 '+(all.length-have))}${b('있음', '등록증 있음 '+have)}${searchBox('거래처명, 사업자번호, 대표자')}<span class="grow"></span><button class="btn" onclick="ctFind()">🔎 드라이브에서 찾기</button><a class="btn" href="${CT_DIR}" target="_blank" rel="noopener">📁 드라이브 폴더 열기</a></div>
   ${tbl([{l:'거래처',f:c => `<a class="link" onclick="clientDetail('${c.id}')">${esc(c.name)}</a>`},{l:'구분',f:c => esc(kShort(c.kind))},{l:'사업자번호',f:c => esc(c.bizno||'')},{l:'대표자',f:c => esc(c.ceo||'')},{l:'최근 거래일',f:c => esc(last[c.id]||'')},
     {l:'사업자등록증',f:c => c.fileUrl ? `<span class="tag t-green">✓ 있음</span>${c.fileAt?` <small>${esc(c.fileAt)}</small>`:''}` : '<span class="tag t-gray">없음</span>'},{l:'',a:1,f:c => acts(c.id, c)}], rows, '조건에 맞는 거래처가 없어요.')}
   <p class="hint">개인 고객은 빼고 보여 드려요. 파일은 구글 드라이브 '월드네트웍스 업무관리 자료 / 사업자등록증' 폴더에 '사업자등록증_상호_사업자번호' 이름으로 저장돼요 (공유 안 됨).</p>`;
@@ -4207,7 +4242,7 @@ function mergeClient(from, to){
   Object.keys(db).forEach(k => { if(Array.isArray(db[k])) db[k].forEach(r => { if(r && r.client===from.id) r.client = to.id; }); });
   ['bizno','ceo','tel','email','addr','btype','bizItem','manager','since','ptype'].forEach(f => { if(from[f] && !to[f]) to[f] = from[f]; });
   if(from.acct && !to.acct) ['bank','acct','acctName'].forEach(f => { to[f] = from[f] || ''; });   // 계좌는 은행·번호·예금주를 한 묶음으로 옮김
-  if(from.fileUrl && !to.fileUrl) ['fileUrl','fileId','fileAt'].forEach(f => { to[f] = from[f] || ''; });
+  if(from.fileUrl && !to.fileUrl) ['fileUrl','fileId','fileAt','fileSrc'].forEach(f => { to[f] = from[f] || ''; });
   if(from.memo && from.memo!==to.memo && !/자동 (등록|추가)/.test(from.memo)) to.memo = [to.memo, from.memo].filter(Boolean).join(' / ');
   db.clients = db.clients.filter(c => c!==from);
 }

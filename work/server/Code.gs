@@ -861,6 +861,30 @@ function app_file_upload_to(dataUrl, path, name) {
 }
 
 /* =====================================================================
+   드라이브에 이미 있는 사업자등록증 찾기 (스케줄러 첨부, 예전 거래처관리 폴더) — 읽기만 함
+   업무관리의 사업자등록증 폴더에 있는 것은 이미 정리된 것이라 뺌
+   ===================================================================== */
+API_FNS.push('app_cert_files', 'app_cert_get');
+function cert_ok_(f) { return /사업자등록증/.test(f.getName()) && /^(image\/|application\/pdf)/.test(f.getMimeType()); }
+function app_cert_files() {
+  const own = {}, root = DriveApp.getRootFolder().getFoldersByName('월드네트웍스 업무관리 자료');
+  if (root.hasNext()) { const d = root.next().getFoldersByName('사업자등록증'); if (d.hasNext()) { const it = d.next().getFiles(); while (it.hasNext()) own[it.next().getId()] = 1; } }
+  const out = [], it = DriveApp.searchFiles("title contains '사업자등록증' and trashed = false and 'me' in owners and mimeType != 'application/vnd.google-apps.folder'");
+  while (it.hasNext() && out.length < 300) {
+    const f = it.next(); if (own[f.getId()] || !cert_ok_(f)) continue;
+    out.push({ id: f.getId(), name: f.getName(), size: f.getSize(), at: Utilities.formatDate(f.getDateCreated(), 'Asia/Seoul', 'yyyy-MM-dd HH:mm') });
+  }
+  return out.sort(function (a, b) { return a.at < b.at ? 1 : -1; });
+}
+function app_cert_get(id) {
+  const f = DriveApp.getFileById(String(id || ''));
+  if (!cert_ok_(f)) throw new Error('사업자등록증 파일이 아니에요.');
+  if (f.getSize() > 15 * 1024 * 1024) throw new Error('파일이 너무 커요 (15MB까지).');
+  const b = f.getBlob();
+  return { name: f.getName(), mime: f.getMimeType(), data: Utilities.base64Encode(b.getBytes()) };
+}
+
+/* =====================================================================
    자동 백업 — 매일 새벽 6시, 업무관리 DB 시트를 통째로 복사
    (내 드라이브 / 월드네트웍스 업무관리 자료 / BACK UP, 지우지 않고 모두 보관)
    ===================================================================== */
