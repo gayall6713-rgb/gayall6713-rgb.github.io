@@ -248,6 +248,12 @@ html.prt main{max-width:none;padding:0}
 html.prt main th{position:static!important;box-shadow:none!important;background:none!important;color:#111!important;border-bottom:2px solid #555}
 html.prt main tr{break-inside:avoid}
 html.prt-p :is(.two,.side){grid-template-columns:1fr!important}
+html.prt .prtwrap th{white-space:normal;line-height:1.3;vertical-align:bottom;word-break:keep-all}
+html.prt .prtwrap tfoot{display:table-row-group}
+html.prt main:has(.prtwrap) h2.title,html.prt #toast{display:none}
+html.prt main:has(.prtwrap) .printhead :is(h2,p){margin:0 0 6px}
+.prtpct{display:inline-flex;align-items:center;gap:5px;font-weight:700}
+.bar .prtpct input{width:76px;text-align:right}
 </style>
 </head>
 <body>
@@ -1068,12 +1074,34 @@ function printFit(){
   const need = w => { m.style.width = w + 'px'; return m.scrollWidth; };
   h.classList.add('prt', 'prt-p');
   const wide = need(P) > P + 1; h.classList.remove('prt-p');
+  const z = document.getElementById('prtPct') ? prtPct() / 100 : 1, W = wide ? L : P;   // 비율 칸이 있는 화면은 고른 비율로
+  const fit = Math.min(z, W / need(Math.floor(W / z)));   // 크게 골라도 종이 너비는 넘지 않게
+  if(fit < 0.999 || fit > 1.001) m.style.zoom = fit;
   if(wide){
-    const w = need(L);
     const st = document.createElement('style'); st.id = 'prtPage'; st.textContent = '@page{size:A4 landscape;margin:10mm}'; document.head.appendChild(st);
-    if(w > L) m.style.zoom = L / w;
   }
   m.style.width = '';
+}
+/* 인쇄 비율(%) 칸 + 인쇄 버튼 — 비율은 이 PC에 기억 */
+const PRT_KEY = 'wnPrtPct';
+function prtPct(){ let v = 0; try{ v = parseInt(localStorage.getItem(PRT_KEY)); }catch(e){} return v >= 50 && v <= 200 ? v : 100; }
+function prtMax(){   // 종이 너비에 꽉 차는 가장 큰 비율
+  const m = document.getElementById('main'), h = document.documentElement, P = 710, L = 1040;
+  h.classList.add('prt', 'prt-p'); m.style.width = P + 'px'; const W = m.scrollWidth > P + 1 ? L : P;
+  h.classList.remove('prt-p'); m.style.width = '100px'; const w = m.scrollWidth;
+  h.classList.remove('prt'); m.style.width = '';
+  return Math.max(50, Math.min(200, Math.floor(W / w * 100)));
+}
+function prtSet(v){
+  v = Math.round(Number(v)) || 100; const mx = prtMax();
+  if(v > mx){ v = mx; toast(`종이 너비에 꽉 차는 ${mx}%까지 키울 수 있어요`); }
+  if(v < 50){ v = 50; toast('50%까지 줄일 수 있어요'); }
+  try{ localStorage.setItem(PRT_KEY, v); }catch(e){}
+  const i = document.getElementById('prtPct'); if(i) i.value = v;
+}
+function prtBar(){
+  return `<span class="prtpct">인쇄 비율 <button class="btn" title="작게" onclick="prtSet(prtPct()-5)">−</button><input type="number" id="prtPct" min="50" max="200" step="5" value="${prtPct()}" onchange="prtSet(this.value)" title="100%가 기본 크기예요">%<button class="btn" title="크게" onclick="prtSet(prtPct()+5)">＋</button></span>
+    <button class="btn" onclick="window.print()">🖨️ 인쇄</button>`;
 }
 function printFitOff(){
   const m = document.getElementById('main'), st = document.getElementById('prtPage');
@@ -2126,13 +2154,14 @@ function vAcct(){
     const years = [...new Set([String(new Date().getFullYear()), ...db.invoices.map(i => (i.date||'').slice(0,4)), ...db.receipts.map(r => (r.date||'').slice(0,4))].filter(Boolean))].sort().reverse();
     const rows = monthRows(F.year);
     body = `<div class="bar"><b style="font-size:18px">연도</b>
-      <select id="y_m" onchange="setF('year',this)">${years.map(y => `<option${y===F.year?' selected':''}>${y}</option>`).join('')}</select></div>
-    ${tbl([
+      <select id="y_m" onchange="setF('year',this)">${years.map(y => `<option${y===F.year?' selected':''}>${y}</option>`).join('')}</select><span class="grow"></span>${prtBar()}</div>
+    <div class="printhead"><h2>월별 합계 — ${esc(F.year)}년</h2><p>${esc(db.company.name||'')}</p></div>
+    <div class="prtwrap">${tbl([
       {l:'월',f:r => r.m+'월'},{l:'매출 공급가',n:1,f:r => won(r.ss)},{l:'매출 세액',n:1,f:r => won(r.sv)},
       {l:'매입 공급가',n:1,f:r => won(r.bs)},{l:'매입 세액',n:1,f:r => won(r.bv)},
       {l:'현금 지출',n:1,f:r => won(r.cx)},{l:'현금 수입',n:1,f:r => won(r.ci)},
       {l:'차액 (매출−매입−현금지출+현금수입)',n:1,f:r => wonc(r.diff)},{l:'납부할 부가세 (참고)',n:1,f:r => wonc(r.sv-r.bv)}
-    ], rows, '', ['합계',...['ss','sv','bs','bv','cx','ci'].map(k => won(sumBy(rows,k))), wonc(sumBy(rows,'diff')), wonc(sumBy(rows,r => r.sv-r.bv))])}
+    ], rows, '', ['합계',...['ss','sv','bs','bv','cx','ci'].map(k => won(sumBy(rows,k))), wonc(sumBy(rows,'diff')), wonc(sumBy(rows,r => r.sv-r.bv))])}</div>
     <p class="hint">공급가 기준 합계예요. 현금영수증 금액은 부가세 포함 금액 그대로 더했어요. 부가세 칸은 세금계산서만 기준으로 한 참고용 숫자라 실제 신고 금액과 다를 수 있어요.</p>`;
   }
   if(sub.acct==='vat') body = vatView();
