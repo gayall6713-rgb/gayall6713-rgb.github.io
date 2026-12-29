@@ -24,7 +24,7 @@
     ▣ M6-2 자동 파이프라인 (도면 여러 장 → 일람표 → 견적, 도면 추가·삭제)
     ▣ M6-3 동별 골조표 (세대 구성 · 동별 수량 · 개구부 골조 치수)
     ▣ M7 CSV / JSON 백업·복원
-    ▣ M8 Google Apps Script 연동 (선택)
+    ▣ M8 업무관리 연결 (견적 저장 · 거래처/현장 불러오기), Google Apps Script 연동 (선택)
     ▣ M9 UI 렌더링 · 이벤트 · 출력(A4/A3)
   ============================================================================
 -->
@@ -115,6 +115,14 @@ canvas.prev{width:100%;height:440px;border:1px solid var(--line);border-radius:6
 .muted{color:var(--sub)}
 .right{text-align:right}
 .hide{display:none!important}
+header.top .save{cursor:pointer}
+#wnPick{position:fixed;inset:0;z-index:300;background:rgba(15,25,45,.45);display:flex;align-items:flex-start;justify-content:center;padding:60px 16px}
+#wnPick .card{width:min(860px,100%);max-height:calc(100vh - 120px);display:flex;flex-direction:column}
+#wnPick .tblwrap{max-height:none;min-height:120px}
+#wnQ{border:1px solid var(--line);border-radius:4px;padding:8px 10px;font-size:15px;margin-bottom:8px}
+#wnPick tr[data-pick]{cursor:pointer}
+#wnPick tr[data-pick] td{padding:7px 8px;white-space:normal}
+#wnPick tr[data-pick]:hover td,#wnPick tr[data-pick]:focus td{background:var(--pri2)}
 /* ---------- 제목 드롭다운 필터 ---------- */
 .fth{display:inline-flex;align-items:center;gap:2px;white-space:nowrap}
 .fbtn{border:1px solid #9fb3cc;background:#fff;color:var(--pri);cursor:pointer;font-size:10px;line-height:1;padding:2px 4px;border-radius:3px;margin-left:3px;box-shadow:0 1px 0 rgba(0,0,0,.05)}
@@ -395,10 +403,11 @@ const IDB = {
       rq.onsuccess = () => res(rq.result); rq.onerror = () => res(undefined);
     });
   },
-  set(key, val) {
+  set(key, val, more) {
     return new Promise(res => {
       if (!this.db) return res(false);
-      const tx = this.db.transaction('kv', 'readwrite'); tx.objectStore('kv').put(val, key);
+      const tx = this.db.transaction('kv', 'readwrite'), st = tx.objectStore('kv'); st.put(val, key);
+      Object.entries(more || {}).forEach(([k, v]) => st.put(v, k));
       tx.oncomplete = () => res(true); tx.onerror = () => res(false);
     });
   }
@@ -470,6 +479,7 @@ function newQuote(seq) {
 }
 async function initState() {
   await IDB.open();
+  const wn = await IDB.get('wn'); if (wn) { WN.base = wn.base; WN.clients = wn.clients || []; WN.sites = wn.sites || []; }
   let st = await IDB.get('state');
   if (!st) { try { st = JSON.parse(localStorage.getItem('changho_state') || 'null'); } catch (e) { st = null; } }
   if (!st || !st.materials) {
@@ -499,15 +509,15 @@ async function initState() {
   }
   if (!S.quotes.find(q => q.id === S.currentQuoteId)) S.currentQuoteId = S.quotes[0].id;
 }
-async function persistNow() {
+async function persistNow(fromSync) {
   S.savedAt = nowStr();
-  const okI = await IDB.set('state', S);
-  let okL = !okI;   // 업무 포털에서는 업무관리와 저장 공간(localStorage)을 같이 써서, IndexedDB 저장이 안 될 때만 씀
-  if (!okI) try { localStorage.setItem('changho_state', JSON.stringify(S)); } catch (e) { okL = false; }
-  const el = $('#saveState');
-  if (el) el.textContent = (okI || okL) ? `저장됨 ${S.savedAt.split(' ').slice(-1)[0]} (${okI ? 'IndexedDB' : ''}${okI && okL ? '+' : ''}${okL ? 'localStorage' : ''})` : '⚠ 저장 실패';
+  const okI = await IDB.set('state', S, {wn: WN.keep()});
+  let okL = false;   // 업무 포털에서는 업무관리와 저장 공간(localStorage)을 같이 써서, IndexedDB 저장이 안 될 때만 씀
+  if (!okI) try { localStorage.setItem('changho_state', JSON.stringify(S)); okL = true; } catch (e) {}
+  WN.localBad = !okI && !okL;
+  WN.ui(); if (fromSync !== true) wnSoon();
 }
-const persist = debounce(persistNow, 350);
+const persist = debounce(() => persistNow(), 350);
 const curQ = () => S.quotes.find(q => q.id === S.currentQuoteId);
 const matBy = code => S.materials.find(m => m.code === code);
 const tplBy = id => S.templates.find(t => t.id === id);
@@ -1783,14 +1793,14 @@ async function importJSON() {
   try {
     const st = JSON.parse(await f.text());
     if (!st.materials || !st.quotes) throw new Error('백업 형식이 아닙니다');
-    if (!confirm(`백업(${st.savedAt || st.created || ''})으로 전체 데이터를 교체할까요? 현재 데이터는 덮어써집니다.`)) return;
-    S = st; S.settings = Object.assign(defaultSettings(), S.settings); addLog('시스템', 'DB', 'JSON 복원', '', f.name);
+    if (!confirm(WN.base ? `백업(${st.savedAt || st.created || ''})을 불러올까요?\n단가·템플릿·설정과 같은 견적은 백업 내용으로 바뀌고, 백업에 없는 견적은 그대로 남아요. 업무관리 DB에도 저장돼요.` : `백업(${st.savedAt || st.created || ''})으로 전체 데이터를 교체할까요? 현재 데이터는 덮어써집니다.`)) return;
+    wnAdopt(st); addLog('시스템', 'DB', 'JSON 복원', '', f.name);
     await persistNow(); renderAll(); toast('복원 완료');
   } catch (e) { alert('복원 실패: ' + e.message); }
 }
 
 /* ==========================================================================
-   ▣ M8 Google Apps Script 웹앱 연동 (선택) — 서버 코드는 상단 #gasServerCode
+   ▣ M8-2 Google Apps Script 웹앱 연동 (선택) — 서버 코드는 상단 #gasServerCode
    ========================================================================== */
 const GAS = {
   async push() {
@@ -1806,7 +1816,7 @@ const GAS = {
       const j = await (await fetch(S.settings.gasUrl)).json();
       if (!j.ok) return toast(j.msg || '데이터 없음');
       if (!confirm('Google 드라이브의 데이터로 교체할까요?')) return;
-      const url = S.settings.gasUrl; S = j.state; S.settings.gasUrl = url; await persistNow(); renderAll(); toast('불러오기 완료');
+      const url = S.settings.gasUrl; wnAdopt(j.state); S.settings.gasUrl = url; await persistNow(); renderAll(); toast('불러오기 완료');
     } catch (e) { toast('GAS 연결 실패: ' + e.message); }
   }
 };
@@ -1978,6 +1988,7 @@ function applyBind(el, final) {
       addLog(scope, o.code || o.no || o.name || o.loc || field, field, old, el.type === 'checkbox' ? el.checked : el.value);
     }
     el._old = el.type === 'checkbox' ? el.checked : el.value;
+    if (kind === 'quote' && (field === 'site' || field === 'client')) wnTyped(o, field);
     persist();
     if (kind === 'quote' && (field === 'no' || field === 'site')) renderHeader();
     // ▶ 자동 반영: 후보·도면 수정 → 일람표·견적 재생성 / 일람표·골조표 수정 → 견적 재계산
@@ -2039,7 +2050,7 @@ function renderTab() {
   ({dash: renderDash, quote: renderQuote, draw: renderDraw, sched: renderSched, frame: renderFrame, report: renderReport, db: renderDb, backup: renderBackup})[UI.tab]();
   refreshOutputs();
 }
-function renderAll() { renderHeader(); renderTab(); }
+function renderAll() { wnLists(); renderHeader(); renderTab(); }
 $('#tabs').addEventListener('click', e => { const b = e.target.closest('button[data-tab]'); if (b) showTab(b.dataset.tab); });
 $('#quoteSel').addEventListener('change', e => { S.currentQuoteId = e.target.value; SESSION.review = []; persist(); renderAll(); });
 $('#btnNewQuote').addEventListener('click', () => {
@@ -2077,7 +2088,7 @@ function renderDash() {
 ACT.newQuote = () => $('#btnNewQuote').click();
 ACT.openQuote = id => { S.currentQuoteId = id; persist(); renderHeader(); showTab('quote'); };
 ACT.dupQuote = id => { const s = S.quotes.find(x => x.id === id), q = clone(s); q.id = uid(); q.no = newQuote(S.seq++).no; q.status = '작성중'; q.date = today(); q.items.forEach(i => i.id = uid()); q.schedule.rows.forEach(r => r.id = uid()); S.quotes.push(q); addLog('견적:' + q.no, q.no, '복제', s.no, q.no); persist(); renderAll(); };
-ACT.delQuote = id => { if (S.quotes.length < 2) return toast('마지막 견적은 삭제할 수 없습니다.'); const q = S.quotes.find(x => x.id === id); if (!confirm(`${q.no} 견적을 삭제할까요?`)) return; S.quotes = S.quotes.filter(x => x.id !== id); if (S.currentQuoteId === id) S.currentQuoteId = S.quotes[0].id; addLog('견적:' + q.no, q.no, '삭제', q.site, ''); persist(); renderAll(); };
+ACT.delQuote = id => { if (S.quotes.length < 2) return toast('마지막 견적은 삭제할 수 없습니다.'); const q = S.quotes.find(x => x.id === id); if (!confirm(`${q.no} 견적을 삭제할까요?${WN.base ? '\n업무관리 DB에서도 지워져요.' : ''}`)) return; S.quotes = S.quotes.filter(x => x.id !== id); if (S.currentQuoteId === id) S.currentQuoteId = S.quotes[0].id; addLog('견적:' + q.no, q.no, '삭제', q.site, ''); persist(); renderAll(); };
 ACT.goto = t => showTab(t);
 ACT.gotoLogs = () => { UI.db = 'log'; showTab('db'); };
 
@@ -2123,8 +2134,9 @@ function renderQuote() {
   $('#v-quote').innerHTML = `
   <div class="card"><h2>견적 마스터</h2><div class="row">
     <div class="fld"><label>견적번호</label>${inp('quote||no', q.no)}</div>
-    <div class="fld" style="min-width:260px"><label>현장명</label>${inp('quote||site', q.site)}</div>
-    <div class="fld"><label>발주처</label>${inp('quote||client', q.client)}</div>
+    <div class="fld" style="min-width:260px"><label>현장명</label>${inp('quote||site', q.site, {list: 'wnSiteList'})}</div>
+    <div class="fld"><label>발주처</label>${inp('quote||client', q.client, {list: 'wnClientList'})}</div>
+    <button class="btn pri" data-act="wnPick">🔍 업무관리에서 고르기</button>
     <div class="fld"><label>작성일</label>${inp('quote||date', q.date, {type: 'date'})}</div>
     <div class="fld"><label>상태</label>${sel('quote||status', q.status, STATUS)}</div>
     <div class="fld"><label>담당자</label>${inp('quote||manager', q.manager)}</div>
@@ -2132,7 +2144,7 @@ function renderQuote() {
     <div class="fld w80"><label>간접비(%)</label>${inp('rate||indirect', q.rates?.indirect, {n: 1, ph: dR.indirect})}</div>
     <div class="fld w80"><label>이윤(%)</label>${inp('rate||profit', q.rates?.profit, {n: 1, ph: dR.profit})}</div>
     <div class="fld w80"><label>부가세(%)</label>${inp('rate||vat', q.rates?.vat, {n: 1, ph: dR.vat})}</div>
-  </div><div class="note" style="margin-top:6px">요율을 비워두면 [백업·설정]의 기본 요율이 적용됩니다. 단가·수량·요율을 바꾸면 금액이 즉시 재계산되어 저장됩니다.</div></div>
+  </div><div class="note" id="wnLink" style="margin-top:6px">${esc(wnLinkText(q))}</div><div class="note">요율을 비워두면 [백업·설정]의 기본 요율이 적용됩니다. 단가·수량·요율을 바꾸면 금액이 즉시 재계산되어 저장됩니다.</div></div>
   <div class="card"><h2>견적 상세 내역 <span class="badge">${q.items.length}행</span>${fActive('item') ? `<span class="badge">표시 ${fapply('item', q.items).length}행</span>` : ''}${fBar('item')}
      ${e + w ? `<span class="sev e">오류 ${e}</span><span class="sev w">경고 ${w}</span><button class="btn sm" data-act="goto" data-id="draw">검토 결과 보기</button>` : '<span class="sev c">데이터 결함 없음</span>'}
      <span class="sp"></span>
@@ -2604,7 +2616,7 @@ function renderBackup() {
   <div class="grid2">
    <div class="card"><h2>백업 · 복원</h2>
     <div class="row"><button class="btn pri" data-act="jsonOut">⬇ 전체 JSON 백업</button><button class="btn" data-act="jsonIn">⬆ JSON 복원</button></div>
-    <div class="note" style="margin:8px 0">데이터 크기 ${fmt(size / 1024)} KB · 저장 위치: 이 브라우저의 IndexedDB(기본) + localStorage(미러). 브라우저 데이터 삭제 시 함께 지워지므로 정기적으로 JSON 백업을 받아 두세요.</div>
+    <div class="note" style="margin:8px 0">데이터 크기 ${fmt(size / 1024)} KB · 이 PC에도 사본이 남아서 인터넷이 끊겨도 계속 쓸 수 있어요. 예전 파일에서 쓰던 견적은 그 파일에서 JSON 백업을 받아 여기서 복원하면 옮겨져요.</div>
     <table class="t"><thead><tr><th>표</th><th>CSV 내보내기</th><th>CSV 가져오기</th></tr></thead><tbody>
     ${Object.entries(CSV_TABLES).map(([k, T]) => `<tr><td>${T.label}</td><td><button class="btn sm" data-act="csvOut" data-id="${k}">내보내기</button></td><td>${['logs', 'review'].includes(k) ? '' : `<button class="btn sm" data-act="csvIn" data-id="${k}">가져오기</button>`}</td></tr>`).join('')}</tbody></table>
     <div class="row" style="margin-top:10px"><button class="btn red" data-act="resetDb">DB 초기화(기본값 재생성)</button></div></div>
@@ -2625,7 +2637,9 @@ function renderBackup() {
     <div class="fld" style="margin-top:8px"><label>견적 제외 기호 (철제·목재·ABS 문 등 — 후보에서 '포함' 해제로 표시)</label>${inp(b('excludePrefixes'), st.excludePrefixes)}</div>
     <div class="fld" style="margin-top:8px"><label>그 외 기본 템플릿</label>${sel(b('defaultTpl'), st.defaultTpl, S.templates.map(t => t.code))}</div>
     <div class="note" style="margin-top:6px">기호는 W1, W01, W-01을 모두 'W-01'로 통일해 비교합니다. 'D'처럼 짧은 접두어는 다른 문자와 혼동될 수 있으니 필요 없으면 지우세요.</div></div>
-   <div class="card"><h2>Google Apps Script 연동 (선택)</h2>
+   <div class="card"><h2>업무관리 연결</h2><div class="note" id="wnState">${WN.info()}</div>
+    <div class="row" style="margin-top:8px"><button class="btn" data-act="wnNow">지금 다시 맞추기</button>${WN.base ? '<button class="btn" data-act="wnOld">연결하기 전 자료 받기</button>' : ''}</div></div>
+   <div class="card ${st.gasUrl ? '' : 'hide'}"><h2>Google Apps Script 연동 (예전 방식)</h2>
     <div class="fld"><label>GAS 웹앱 URL (…/exec)</label>${inp(b('gasUrl'), st.gasUrl, {ph: 'https://script.google.com/macros/s/…/exec'})}</div>
     <div class="row" style="margin-top:8px"><button class="btn" data-act="gasPush">드라이브로 저장</button><button class="btn" data-act="gasPull">드라이브에서 불러오기</button><button class="btn" data-act="gasCopy">서버 코드 복사</button></div>
     <div class="note" style="margin-top:6px">서버 코드(Code.gs)를 Apps Script에 붙여넣고 웹앱으로 배포한 뒤 URL을 입력하세요. 전체 데이터는 내 드라이브 JSON 파일로, 자재단가·견적목록은 '창호견적_DB' 스프레드시트로 저장됩니다.</div></div>
@@ -2643,11 +2657,220 @@ ACT.resetDb = async () => {
 };
 
 /* ==========================================================================
+   ▣ M8 업무관리 연결 — 견적·단가·템플릿·설정을 업무관리 DB('견적_문서' 탭)에 저장, 거래처·현장 불러오기
+   - 로그인은 업무관리(/work/)에서 한 것을 같이 씀. 연결이 안 되면 지금처럼 이 PC에만 저장하고, 연결되면 올림
+   - WN.base = 마지막으로 DB와 맞춘 내용 {경로: {rev, json}} → 다른 것만 올리고, 다른 PC에서 고친 것만 받음
+   ========================================================================== */
+const WN = {
+  API: 'https://script.google.com/macros/s/AKfycbzRh7ENM11uZtZtvdEQDvAXGE4GPJROabNNk1UcQ4EpIbPd0RYN0Yt7hb3xTSbj0-MjLg/exec',
+  base: null, clients: [], sites: [], state: 'start', busy: false, again: false, pulled: 0, timer: null, late: false,
+  auth() { try { return JSON.parse(localStorage.getItem('wnWorkAuth') || 'null'); } catch (e) { return null; } },
+  async call(fn, ...args) {
+    const a = this.auth(); if (!a) throw new Error('LOGIN');
+    let j; try { const r = await fetch(this.API, {method: 'POST', body: JSON.stringify({password: a.pw, user: a.name, fn, args})}); if (!r.ok) throw 0; j = await r.json(); } catch (e) { throw new Error('NET'); }
+    if (!j.ok) throw new Error(['AUTH', 'NOPASS'].includes(j.error) ? 'LOGIN' : /허용되지/.test(j.error) ? 'OLD' : j.error);
+    return j.result;
+  },
+  keep() { return {base: this.base, clients: this.clients, sites: this.sites}; },
+  ui(st) {
+    if (st) this.state = st;
+    const el = $('#saveState'); if (!el) return;
+    const M = {start: '업무관리 DB 연결 중…', ok: '☁️ 업무관리 DB에 저장됨', dirty: '☁️ 저장 대기', saving: '☁️ 저장 중…', login: '⚠ 이 PC에만 저장 중 · 업무관리 로그인 필요',
+      off: '⚠ 인터넷 연결 안 됨 · 이 PC에 저장됨', old: '⚠ 이 PC에만 저장 중 · 서버 준비 전', err: '⚠ DB 저장 실패 · 이 PC에 저장됨 (눌러서 다시)'};
+    el.textContent = (M[this.state] || '') + (this.localBad ? ' · ⚠ 이 PC 저장 실패' : '');
+    const c = $('#wnState'); if (c) c.innerHTML = this.info();
+  },
+  info() {
+    if (this.state === 'login') return `업무관리에 로그인되어 있지 않아서 이 PC에만 저장하고 있어요. <a href="https://gayall6713-rgb.github.io/work/" target="_blank">업무관리 열기</a>에서 로그인하면 자동으로 이어져요.`;
+    return `${esc($('#saveState').textContent)}<br>견적·단가·템플릿·설정은 업무관리 DB의 '견적_문서' 탭에 저장되고, 업무관리와 함께 매일 새벽 6시에 백업돼요. 변경 이력과 올린 도면 파일은 이 PC에만 남아요.<br>불러온 거래처 ${fmt(this.clients.length)}곳 · 현장 ${fmt(this.sites.length)}곳`;
+  }
+};
+const wnBlank = q => !q.site && !q.client && !q.manager && !['items', 'extracted', 'drawings', 'blocks'].some(k => (q[k] || []).length) && !(((q.schedule || {}).rows) || []).length;
+/** 순서·id와 상관없이 내용이 같은지 */
+const wnCanon = v => Array.isArray(v) ? v.map(wnCanon) : v && typeof v === 'object' ? Object.fromEntries(Object.keys(v).sort().map(k => [k, wnCanon(v[k])])) : v;
+const wnSame = (a, b, noId) => { const f = x => { const c = wnCanon(x); if (noId && c && typeof c === 'object') delete c.id; return JSON.stringify(c); }; return f(a) === f(b); };
+function wnDocs() {
+  const d = {'meta/materials': S.materials, 'meta/templates': S.templates, 'meta/settings': S.settings};
+  S.quotes.forEach(q => { const p = 'quote/' + q.id; if (WN.base[p] || !wnBlank(q)) d[p] = q; });
+  return d;
+}
+function wnOps() {
+  const D = wnDocs(), ops = [];
+  Object.entries(D).forEach(([p, o]) => { const b = WN.base[p], json = JSON.stringify(o); if (!b || b.json !== json) ops.push({op: 'put', path: p, rev: b ? b.rev : '', json, title: p.startsWith('quote/') ? [o.no, o.site, o.client].filter(Boolean).join(' · ') : {'meta/materials': '자재단가', 'meta/templates': '창호 템플릿', 'meta/settings': '설정'}[p]}); });
+  Object.keys(WN.base).forEach(p => { if (p.startsWith('quote/') && WN.base[p].rev && !D[p]) ops.push({op: 'del', path: p, rev: WN.base[p].rev}); });
+  return ops;
+}
+/** 목록(단가·템플릿) 세 갈래 합치기: 한쪽만 고친 줄은 고친 쪽, 양쪽 다 고친 줄은 DB 쪽. 첫 연결 때는 기본값을 기준으로 코드끼리 맞춤 */
+function wnMergeList(local, base, server, first, used, lost) {
+  const key = o => first ? String(o.code || '').replace(/\s/g, '').toUpperCase() : o.id, map = a => new Map(a.map(o => [key(o), o]));
+  const L = map(local), B = map(base), V = map(server), out = [], ids = {};
+  server.forEach(s => { const l = L.get(key(s)), b = B.get(key(s));
+    if (!l) { if (first || !b || !wnSame(s, b, 1)) out.push(s); return; }
+    if (l.id !== s.id) ids[l.id] = s.id;
+    if (wnSame(l, s, 1) || (b && wnSame(l, b, 1))) out.push(s);
+    else if (b && wnSame(s, b, 1)) out.push(Object.assign({}, l, {id: s.id}));
+    else { out.push(s); lost.push(s.code); }
+  });
+  local.forEach(l => { if (V.has(key(l))) return; const b = B.get(key(l)); if (b && wnSame(l, b, 1) && !(first && used(l.id))) return; out.push(l); });
+  return {out, ids};
+}
+/** DB에서 받은 내용을 지금 화면 자료에 합침 */
+function wnMerge(r, first) {
+  const got = r.docs, lost = [], notes = [];
+  if (Object.keys(WN.base).length && !Object.keys(r.list).length) WN.base = {};   // DB 탭이 통째로 비었으면 지워진 것으로 보지 않고 다시 올림
+  Object.keys(got).forEach(p => { const b = WN.base[p]; if (b && b.pend && b.pend.rev === got[p].rev) b.json = b.pend.json; });   // 저장은 됐는데 응답을 못 받은 경우
+  const baseOf = p => WN.base[p] && WN.base[p].json ? JSON.parse(WN.base[p].json) : null;
+  const text = first ? JSON.stringify(S.quotes) : '', used = id => text.includes('"' + id + '"');
+  let ids = {};
+  [['materials', defaultMaterials], ['templates', defaultTemplates]].forEach(([k, def]) => { const g = got['meta/' + k]; if (!g) return;
+    const b = baseOf('meta/' + k), m = wnMergeList(S[k], b || def(), clone(g.body), !b, used, lost); S[k] = m.out; if (k === 'templates') ids = m.ids; });
+  const gs = got['meta/settings'];
+  if (gs) { const b = baseOf('meta/settings') || defaultSettings(), v = gs.body, o = {};
+    new Set([...Object.keys(v), ...Object.keys(S.settings)]).forEach(k => { const mine = !wnSame(S.settings[k] ?? null, b[k] ?? null) && wnSame(v[k] ?? null, b[k] ?? null); o[k] = mine ? S.settings[k] : v[k] ?? S.settings[k]; });
+    S.settings = Object.assign(defaultSettings(), clone(o)); }
+  if (Object.keys(ids).length) S.quotes = JSON.parse(Object.entries(ids).reduce((t, [a, b]) => t.split('"' + a + '"').join('"' + b + '"'), JSON.stringify(S.quotes)));   // 견적이 가리키는 템플릿을 DB 쪽 것으로
+  if (first && Object.keys(r.list).some(p => p.startsWith('quote/'))) S.quotes = S.quotes.filter(q => !wnBlank(q));   // 처음 열 때 자동으로 생긴 빈 견적은 치움
+  Object.keys(got).filter(p => p.startsWith('quote/')).forEach(p => {
+    const d = clone(got[p].body), l = S.quotes.find(q => 'quote/' + q.id === p), b = WN.base[p];
+    if (b && b.json && wnSame(JSON.parse(b.json), d)) return;   // DB 내용은 내가 마지막에 올린 그대로 → 이 PC에서 고친(지운) 것이 최신
+    if (!l) { S.quotes.push(d); return; }
+    if (!wnSame(l, d) && !(b && b.json === JSON.stringify(l))) { const c = clone(l); c.id = uid(); c.no = l.no + ' (이 PC에서 고친 것)'; S.quotes.push(c); notes.push(`${l.no}을(를) 다른 곳에서도 고쳐서, 이 PC에서 고친 것은 따로 남겼어요.`); }
+    Object.keys(l).forEach(k => delete l[k]); Object.assign(l, d);   // 도면을 읽는 중일 수 있어 같은 객체에 채움
+  });
+  Object.keys(WN.base).forEach(p => { if (p in r.list) return; const b = WN.base[p]; if (!b.rev) return; delete WN.base[p]; if (p.startsWith('quote/')) S.quotes = S.quotes.filter(q => 'quote/' + q.id !== p || JSON.stringify(q) !== b.json); });   // 다른 PC에서 지운 견적
+  Object.keys(got).forEach(p => { WN.base[p] = {rev: got[p].rev, json: JSON.stringify(got[p].body)}; });
+  S.quotes.forEach(fixQuote);
+  S.seq = Math.max(S.seq || 1, ...S.quotes.map(q => { const m = String(q.no).match(/^Q-\d{4}-(\d+)/); return m ? +m[1] + 1 : 1; }));
+  if (!S.quotes.length) S.quotes.push(newQuote(S.seq++));
+  if (!curQ()) S.currentQuoteId = S.quotes[0].id;
+  if (lost.length) { addLog('업무관리 연결', '단가·템플릿', '양쪽이 달라 DB 값 사용', '', lost.join(', ')); notes.push(`단가·템플릿 ${lost.length}건이 DB와 달라서 DB 값을 썼어요: ${lost.slice(0, 5).join(', ')}${lost.length > 5 ? ' …' : ''}`); }
+  notes.forEach(t => toast(t, 9000));
+}
+const fixQuote = q => { q.schedule = q.schedule || {title: '', basis: '', rows: []}; ['items', 'extracted', 'drawings', 'blocks'].forEach(k => q[k] = q[k] || []); ['frames', 'candEdits'].forEach(k => q[k] = q[k] || {}); };
+const wnTyping = () => { const a = document.activeElement; return !!(a && a.dataset && a.dataset.b && a.type !== 'checkbox'); };
+async function wnSync(pull) {
+  if (!S) return;
+  if (WN.busy) { WN.again = WN.again || (pull ? 'pull' : 'push'); return; }
+  WN.busy = true; clearTimeout(WN.timer);
+  try {
+    if (!WN.auth()) throw new Error('LOGIN');
+    for (let turn = 0; turn < 4; turn++) {
+      if (pull || !WN.pulled || !WN.base) {
+        WN.ui(WN.pulled ? 'saving' : 'start');
+        const known = {}; Object.entries(WN.base || {}).forEach(([p, b]) => { if (b.rev) known[p] = b.rev; });
+        const r = await WN.call('app_est_load', known), first = !WN.base;
+        WN.clients = r.clients || []; WN.sites = r.sites || [];
+        const changed = Object.keys(r.docs).length || Object.entries(WN.base || {}).some(([p, b]) => b.rev && !(p in r.list));
+        if (first) { await IDB.set('before-connect', clone(S)); WN.base = {}; }   // 연결하기 전 자료를 따로 보관 (백업·설정에서 받을 수 있음)
+        if (first || changed) wnMerge(r, first);
+        WN.pulled = Date.now(); await persistNow(true);
+        if (wnTyping()) { WN.late = true; wnLists(); } else renderAll();
+      }
+      pull = false;
+      const ops = wnOps(); if (!ops.length) break;
+      WN.ui('saving');
+      for (let i = 0; i < ops.length;) {
+        const part = []; let size = 0;
+        while (i < ops.length && (!part.length || size + (ops[i].json || '').length < 3e6)) { size += (ops[i].json || '').length; part.push(ops[i++]); }
+        part.forEach(o => { o.next = Date.now().toString(36) + '-' + uid(); if (o.op === 'put') WN.base[o.path] = Object.assign({rev: '', json: ''}, WN.base[o.path], {pend: {rev: o.next, json: o.json}}); });
+        await persistNow(true);
+        const r = await WN.call('app_est_batch', part.map(o => o.op === 'del' ? {op: 'del', path: o.path, rev: o.rev} : {op: 'put', path: o.path, rev: o.rev, next: o.next, title: o.title, body: JSON.parse(o.json)}));
+        part.forEach(o => { if (!r.saved.includes(o.path)) return; if (o.op === 'del') delete WN.base[o.path]; else WN.base[o.path] = {rev: o.next, json: o.json}; });
+        if (r.conflict.length) pull = true;
+      }
+      await persistNow(true);
+      if (!pull) break;
+    }
+    WN.ui(wnOps().length ? 'dirty' : 'ok');
+  } catch (e) {
+    const k = {LOGIN: 'login', NET: 'off', OLD: 'old'}[e.message] || 'err'; WN.ui(k);
+    if (k === 'err') { console.error(e); toast('업무관리 DB에 저장하지 못했어요: ' + e.message, 6000); }
+  }
+  WN.busy = false;
+  if (WN.again) { const a = WN.again; WN.again = false; wnSync(a === 'pull'); }
+  else if (WN.state === 'dirty') wnSoon();
+  else if (WN.state === 'off' || WN.state === 'err') { clearTimeout(WN.timer); WN.timer = setTimeout(() => wnSync(), 60000); }
+}
+/** 고친 뒤 잠깐 기다렸다가 한 번에 올림 */
+function wnSoon() { if (['login', 'old'].includes(WN.state)) return; if (WN.state === 'ok') WN.ui('dirty'); clearTimeout(WN.timer); WN.timer = setTimeout(() => wnSync(), 2500); }
+window.addEventListener('focus', () => { if (WN.pulled && Date.now() - WN.pulled < 60000 && !['login', 'old'].includes(WN.state)) return; if (!wnTyping()) wnSync(true); });
+window.addEventListener('online', () => wnSync());
+window.addEventListener('storage', e => { if (e.key === 'wnWorkAuth' && e.newValue) wnSync(true); });
+document.addEventListener('visibilitychange', () => { if (document.hidden && WN.state === 'dirty') wnSync(); });
+document.addEventListener('focusout', () => setTimeout(() => { if (WN.late && !wnTyping()) { WN.late = false; renderAll(); } }, 0));
+
+/** JSON 복원·드라이브 불러오기: 연결된 상태에서는 백업에 없는 견적을 지우지 않고 합침 */
+function wnAdopt(st) {
+  st.settings = Object.assign(defaultSettings(), st.settings);
+  if (WN.base) {
+    const byCode = k => new Map(S[k].map(o => [String(o.code).replace(/\s/g, '').toUpperCase(), o]));
+    let txt = JSON.stringify(st.quotes);
+    ['materials', 'templates'].forEach(k => { const have = byCode(k), seen = new Set(); st[k] = (st[k] || []).map(o => { const c = String(o.code).replace(/\s/g, '').toUpperCase(), h = have.get(c); if (!h || seen.has(h.id)) return o; seen.add(h.id); if (k === 'templates' && h.id !== o.id) txt = txt.split('"' + o.id + '"').join('"' + h.id + '"'); return Object.assign({}, o, {id: h.id}); }).concat(S[k].filter(h => !seen.has(h.id))); });
+    st.quotes = JSON.parse(txt); const ids = new Set(st.quotes.map(q => q.id));
+    st.quotes = st.quotes.concat(S.quotes.filter(q => !ids.has(q.id) && !wnBlank(q)));
+    st.seq = Math.max(st.seq || 1, S.seq || 1);
+  }
+  S = st; S.logs = S.logs || []; S.quotes.forEach(fixQuote);
+  if (!S.quotes.length) S.quotes.push(newQuote(S.seq = (S.seq || 1) + 1));
+  if (!curQ()) S.currentQuoteId = S.quotes[0].id;
+}
+
+/* ---------- 거래처·현장 고르기 ---------- */
+const wnNm = v => String(v || '').replace(/\(주\)|㈜|주식회사|\s/g, '');
+const wnClient = id => WN.clients.find(c => c.id === id);
+function wnLists() {
+  let d = $('#wnLists'); if (!d) { d = document.createElement('div'); d.id = 'wnLists'; document.body.appendChild(d); }
+  const L = (id, a, sub) => `<datalist id="${id}">${a.map(o => `<option value="${esc(o.name)}">${esc(sub(o))}</option>`).join('')}</datalist>`;
+  d.innerHTML = L('wnSiteList', WN.sites, s => [(wnClient(s.client) || {}).name, s.addr].filter(Boolean).join(' · ')) + L('wnClientList', WN.clients, c => c.kind || '');
+}
+function wnLinkText(q) {
+  const s = q.siteId && WN.sites.find(x => x.id === q.siteId), c = q.clientId && wnClient(q.clientId);
+  if (!s && !c) return WN.clients.length || WN.sites.length ? '현장명이나 발주처 칸에 직접 적어도 되고, [업무관리에서 고르기]로 골라도 돼요.' : '업무관리와 연결되면 등록된 거래처와 현장을 골라 넣을 수 있어요.';
+  return '🔗 업무관리와 연결됨 — ' + [s && `현장: ${s.name}${s.addr && s.addr !== s.name ? ' (' + s.addr + ')' : ''}`, c && `발주처: ${c.name}${c.tel ? ' (' + c.tel + ')' : ''}`].filter(Boolean).join(' / ');
+}
+function wnSetSite(q, s) { q.site = s.name; q.siteId = s.id; const c = wnClient(s.client); if (c) { q.client = c.name; q.clientId = c.id; } }
+/** 직접 적은 이름이 업무관리에 하나만 있으면 이어 줌 */
+function wnTyped(q, field) {
+  const one = a => { const h = a.filter(o => wnNm(o.name) === wnNm(q[field])); return wnNm(q[field]) && h.length === 1 ? h[0] : null; };
+  if (field === 'site') { const s = one(WN.sites), c = s && wnClient(s.client); q.siteId = s ? s.id : ''; if (c && !q.client) { q.client = c.name; q.clientId = c.id; } }
+  else { const c = one(WN.clients); q.clientId = c ? c.id : ''; }
+  const e = $('[data-b="quote||client"]'), t = $('#wnLink'); if (e && e !== document.activeElement) e.value = q.client || ''; if (t) t.textContent = wnLinkText(q);
+}
+ACT.wnPick = tab => {
+  if (!WN.pulled && !WN.clients.length && !WN.sites.length) { wnSync(true); return toast(WN.state === 'login' ? '업무관리에 먼저 로그인해 주세요.' : '업무관리에서 거래처·현장을 불러오는 중이에요. 잠시 뒤 다시 눌러 주세요.'); }
+  const box = document.createElement('div'); box.id = 'wnPick'; let kind = tab || 'site';
+  box.innerHTML = `<div class="card"><h2>업무관리에서 고르기 <span class="sp"></span><button class="btn sm" data-x="close">닫기</button></h2>
+    <div class="subtabs"><button data-x="site">현장</button><button data-x="client">거래처</button></div><input id="wnQ" placeholder="이름, 주소로 찾기"><div class="tblwrap"></div></div>`;
+  const draw = () => {
+    $$('.subtabs button', box).forEach(b => b.classList.toggle('on', b.dataset.x === kind));
+    const t = $('#wnQ', box).value.trim().toLowerCase().split(/\s+/), hit = (...v) => t.every(x => v.join(' ').toLowerCase().includes(x));
+    const rows = kind === 'site' ? WN.sites.map(s => ({o: s, c: [s.name, (wnClient(s.client) || {}).name || '', s.addr || '', s.status || '']})) : WN.clients.map(c => ({o: c, c: [c.name, c.kind || '', c.addr || '', c.tel || '']}));
+    const f = rows.filter(r => hit(...r.c)).sort((a, b) => a.o.name.localeCompare(b.o.name, 'ko', {numeric: true}));
+    $('.tblwrap', box).innerHTML = `<table class="t"><thead><tr>${(kind === 'site' ? ['현장명', '발주처', '주소', '상태'] : ['상호', '구분', '주소', '연락처']).map(h => `<th>${h}</th>`).join('')}</tr></thead><tbody>
+      ${f.slice(0, 300).map(r => `<tr data-pick="${esc(r.o.id)}" tabindex="0">${r.c.map((v, i) => `<td>${i ? esc(v) : '<b>' + esc(v) + '</b>'}</td>`).join('')}</tr>`).join('') || '<tr><td colspan="4" class="c muted" style="padding:20px">찾는 이름이 없어요. 업무관리에 먼저 등록하거나 칸에 직접 적어 주세요.</td></tr>'}</tbody></table>${f.length > 300 ? `<div class="note" style="padding:6px">${fmt(f.length)}곳 중 300곳만 보여요. 이름을 더 적어 주세요.</div>` : ''}`;
+  };
+  const close = () => { box.remove(); document.removeEventListener('keydown', key); }, key = e => { if (e.key === 'Escape') close(); if (e.key === 'Enter' && e.target.dataset && e.target.dataset.pick) e.target.click(); };
+  box.addEventListener('click', e => {
+    if (e.target === box) return close();
+    const x = e.target.closest('[data-x]'); if (x) { if (x.dataset.x === 'close') return close(); kind = x.dataset.x; draw(); return; }
+    const p = e.target.closest('[data-pick]'); if (!p) return;
+    const q = curQ(), old = [q.site, q.client].join(' / ');
+    if (kind === 'site') wnSetSite(q, WN.sites.find(s => s.id === p.dataset.pick)); else { const c = wnClient(p.dataset.pick); q.client = c.name; q.clientId = c.id; }
+    addLog('견적:' + q.no, q.no, '업무관리에서 고름', old, [q.site, q.client].join(' / ')); persist(); close(); renderAll();
+  });
+  box.addEventListener('input', draw); document.addEventListener('keydown', key);
+  document.body.appendChild(box); draw(); $('#wnQ', box).focus();
+};
+ACT.wnNow = () => wnSync(true);
+ACT.wnOld = async () => { const o = await IDB.get('before-connect'); if (!o) return toast('보관된 자료가 없어요.'); download(`창호견적_연결전자료_${today()}.json`, JSON.stringify(o, null, 1), 'application/json'); };
+
+/* ==========================================================================
    부팅
    ========================================================================== */
 (async function boot() {
   await initState();
-  renderAll();
+  renderAll(); WN.ui('start'); wnSync(true);
+  $('#saveState').addEventListener('click', () => { if (WN.state === 'login') window.open('https://gayall6713-rgb.github.io/work/', '_blank'); else wnSync(true); });
   const libs = [['pdf.js', !!window.pdfjsLib], ['ExcelJS', !!window.ExcelJS], ['dxf-parser', !!window.DxfParser]].filter(x => !x[1]).map(x => x[0]);
   if (libs.length) toast(`내장 라이브러리 로드 실패: ${libs.join(', ')} — 브라우저를 최신 크롬/엣지로 열어 주세요.`, 7000);
 })();
