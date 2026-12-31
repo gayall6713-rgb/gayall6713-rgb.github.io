@@ -294,7 +294,7 @@ function imp2_run() {
 /* ── DB 읽고 쓰기 ── */
 function imp2_loadDb_(ss) {
   const D = { dirty: {} };
-  ['vouchers', 'invoices', 'freight', 'clients', 'cardRules', 'deductions', 'accounts'].forEach(function (k) {
+  ['vouchers', 'invoices', 'freight', 'clients', 'cardRules', 'deductions', 'accounts', 'wallets'].forEach(function (k) {
     const sh = ss.getSheetByName(ERP_TABS[k]); D[k] = sh ? erp_readTab_(sh) : [];
   });
   D.ts = D.vouchers.reduce(function (m, v) { return Math.max(m, Number(v.ts) || 0); }, 0);
@@ -379,7 +379,25 @@ function imp2_bank_(D, rows) {
     added++;
   }
   if (added) D.dirty.vouchers = 1;
+  imp2_bankReal_(D, bank, rows, hi, c);
   return { added: added, dup: dup, memo: bank };
+}
+/* 통장 파일의 마지막 거래 뒤 잔액을 통장 목록에 적어 둠 (realBal 실제 잔액, realAt 그 거래 일시) — 홈 '은행별 현재 잔액'. 더 예전 파일이면 그대로 둠 */
+function imp2_bankReal_(D, bank, rows, hi, c) {
+  const h = rows[hi], cb = imp2_col_(h, ['거래후잔액', '잔액']), ct = imp2_col_(h, ['거래시간']), w = (D.wallets || []).filter(function (x) { return x.name === bank; })[0];
+  if (cb < 0 || !w) return;
+  const L = [];
+  for (let i = hi + 1; i < rows.length; i++) {
+    const r = rows[i], d = imp2_date_(r[c.date]); if (!d || String(r[cb] == null ? '' : r[cb]).trim() === '') continue;
+    const tv = ct >= 0 ? r[ct] : r[c.date];
+    const t = tv instanceof Date ? Utilities.formatDate(tv, 'Asia/Seoul', 'HH:mm:ss') : ((String(tv || '').match(/\d{1,2}:\d{2}(:\d{2})?/) || [''])[0]);
+    L.push({ at: (d + ' ' + (t.length === 4 || t.length === 7 ? '0' + t : t)).trim(), bal: imp2_num_(r[cb]) });
+  }
+  if (!L.length) return;
+  const a = L[0], z = L[L.length - 1], last = a.at >= z.at ? a : z;   // 은행 파일은 최근 거래가 위 (반대 순서도 처리)
+  if (String(w.realAt || '') > last.at) return;
+  if (w.realAt === last.at && Number(w.realBal) === last.bal) return;
+  w.realBal = last.bal; w.realAt = last.at; D.dirty.wallets = 1;
 }
 function imp2_bankName_(rows, hi) {
   const h = rows[hi].map(imp2_h_).join('|');
