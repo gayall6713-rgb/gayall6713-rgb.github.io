@@ -2137,7 +2137,7 @@ function vAcct(){
     rows.length?['합계','','','','지출 '+won(sumBy(rows.filter(r => (r.kind||'').startsWith('지출')),'amount'))+' / 수입 '+won(sumBy(rows.filter(r => (r.kind||'').startsWith('수입')),'amount')),'','']:null)}`;
   } else if(sub.acct==='hometax'){
     body = `<p class="hint" style="margin:6px 0 10px">스케줄러에서 내려받은 현금영수증 발급목록을 홈택스 일괄발급 업로드 양식으로 바꿔요. (스케줄러는 그대로, 이 화면에서만 변환) <a href="cashreceipt.html" target="_blank" rel="noopener">새 창으로 열기</a></p>
-    <iframe id="crFrame" src="cashreceipt.html?v=1" style="width:100%;height:calc(100vh - 230px);min-height:640px;border:1px solid #c7d2e3;background:#fff"></iframe>`;
+    <iframe id="crFrame" src="cashreceipt.html?v=2" style="width:100%;height:calc(100vh - 230px);min-height:640px;border:1px solid #c7d2e3;background:#fff"></iframe>`;
   } else if(sub.acct==='ar'){
     const group = kind => db.clients.map(c => {
       const inv = db.invoices.filter(i => i.client===c.id && i.kind===kind && invBal(i)>0);
