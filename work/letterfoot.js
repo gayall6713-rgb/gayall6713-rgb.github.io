@@ -15,7 +15,7 @@
       + `<div><div style="font-size:${px(21)};font-weight:700;color:${c.name}">${INFO.name}</div>`
       + `<div style="font-size:${px(10.5)};color:${c.text}">${LINE.join(`<span style="color:${c.bar};margin:0 ${px(9)}">|</span>`)}</div></div></div>`;
   }
-  const CELL = 'border:0;padding:0;background:none;font-weight:inherit;color:inherit;text-align:left;vertical-align:top;height:auto;white-space:normal';
+  const CELL = 'border:0;padding:0 1px;background:none;font-weight:inherit;color:inherit;text-align:left;vertical-align:top;height:auto;white-space:normal';
   function page(h, o){
     return `<style>.wnpage-fix{margin-top:18px}@media print{.wnpage-fix{position:fixed;left:0;right:0;bottom:0;margin:0}.wnpage-gap{height:15mm}}</style>`
       + `<table class="wnpage" style="width:100%;border:0;margin:0;border-collapse:collapse;font-size:inherit;table-layout:fixed"><tbody><tr><td style="${CELL}">${h}</td></tr></tbody>`
