@@ -71,6 +71,7 @@ td input[type=checkbox]{width:18px;height:18px}
   <ul class="foot">
     <li>상태가 <b>대기</b>인 건만 처음에 체크돼요. 이미 발급한 건은 체크를 풀어 주세요.</li>
     <li>홈택스 방식: 부가세 = 총액 × 10 ÷ 110 (원 미만 버림), 공급가액 = 총액 − 부가세 (홈택스 양식의 '부가가치세 계산식' 시트와 같은 식). 스케줄러 값과 다르면 부가세 밑에 작게 표시돼요.</li>
+    <li>메모에는 <b>고객명/현장 주소</b>가 같이 들어가요 (예: 홍길동/부평대로 100, 101호). 칸에서 바로 고칠 수 있어요.</li>
     <li>발급 번호 칸에 번호가 여러 개 있으면 첫 번호를 넣고 노란색으로 알려 드려요. 필요하면 칸에서 바로 고치세요.</li>
     <li>내려받기를 누르면 PC와 함께 <b>구글 드라이브 › 월드네트웍스 업무관리 자료 › 현금영수증 일괄발급 › 그날 날짜 폴더(예: 20261218)</b>에도 자동 저장돼요. 날짜 폴더가 없으면 알아서 만들어요. 파일 이름: 현금영수증_일괄발급_날짜_시각_건수.xlsx (업무관리에 로그인돼 있어야 해요)</li>
     <li>내려받은 파일은 홈택스 › 현금영수증 › 일괄발급에서 <b>[파일검증]</b> 후 <b>[일괄발급]</b> 하세요. 양식의 다른 시트는 그대로 들어 있어요.</li>
@@ -92,7 +93,7 @@ var Core = (function(){
     var hi=aoa.findIndex(r=>r&&r.some(c=>String(c||'').replace(/\s/g,'')==='발급번호'));
     if(hi<0) throw new Error('"발급 번호" 열을 찾지 못했어요. 스케줄러에서 내려받은 발급목록 파일인지 확인해 주세요.');
     var h=aoa[hi];
-    var C={date:findCol(h,['입금일']),name:findCol(h,['고객명']),no:findCol(h,['발급번호']),use:findCol(h,['용도']),kind:findCol(h,['구분']),amt:findCol(h,['금액','총거래금액','총액']),sup:findCol(h,['공급가액']),vat:findCol(h,['부가세','부가가치세']),st:findCol(h,['상태'])};
+    var C={date:findCol(h,['입금일']),name:findCol(h,['고객명']),no:findCol(h,['발급번호']),use:findCol(h,['용도']),kind:findCol(h,['구분']),amt:findCol(h,['금액','총거래금액','총액']),sup:findCol(h,['공급가액']),vat:findCol(h,['부가세','부가가치세']),st:findCol(h,['상태']),addr:findCol(h,['현장 주소','주소'])};
     if(C.amt<0) throw new Error('"금액" 열을 찾지 못했어요.');
     var out=[];
     for(var r=hi+1;r<aoa.length;r++){
@@ -103,10 +104,10 @@ var Core = (function(){
       var rawNo=String(g(C.no)).trim(); var nums=extractNums(rawNo);
       var useTxt=String(g(C.use)); var use = /지출|사업자|1/.test(useTxt)?'1':'0';
       var st=String(g(C.st)).trim();
-      var name=String(g(C.name)).trim(), kind=String(g(C.kind)).trim();
+      var name=String(g(C.name)).trim(), kind=String(g(C.kind)).trim(), addr=String(g(C.addr)).replace(/\s+/g,' ').trim();
       out.push({id:'r'+r, on: !(/완료|발급됨|취소/.test(st)), date:first, name:name, kind:kind, status:st,
         rawNo:rawNo, multi: nums.length>1, no: nums[0]||rawNo.replace(/[^\d]/g,''), use:use,
-        total:total, supply0:num(g(C.sup)), vat0:num(g(C.vat)), memo:[name,kind].filter(Boolean).join(' ')});
+        total:total, supply0:num(g(C.sup)), vat0:num(g(C.vat)), addr:addr, memo:[name,addr].filter(Boolean).join('/')});
     }
     return out;
   }
@@ -119,6 +120,7 @@ var Core = (function(){
     if(no==='0100001234'&&row.use!=='0') e.push('자진발급(010-000-1234)은 용도 0(소득공제)만 가능해요');
     if(/^\d{10}$/.test(no)&&!/^0/.test(no)&&row.use!=='1') e.push('사업자번호로 보여요 — 용도를 1(지출증빙)로 바꿔 주세요');
     if(row.multi) w.push('원래 칸에 번호가 여러 개 있어 첫 번호를 넣었어요. 맞는지 확인하세요');
+    if(!row.addr && String(row.memo||'').indexOf('/')<0) w.push('현장 주소가 없어 메모에 고객명만 넣었어요');
     if(!(row.total>=1&&row.total<=990000000)) e.push('총거래금액은 1원 ~ 9억9천만원이어야 해요');
     if(row.total!==Math.round(row.total)) e.push('금액에 소수점이 있어요');
     var c=vat(row.total,mode,row);
@@ -172,7 +174,7 @@ function render(){
       '<td><select data-f="use" aria-label="용도"><option value="0" '+(r.use==='0'?'selected':'')+'>0 소득공제</option><option value="1" '+(r.use==='1'?'selected':'')+'>1 지출증빙</option></select></td>'+
       '<td><input type="text" inputmode="numeric" data-f="no" value="'+esc(r.no)+'" aria-label="발급수단번호">'+(r.multi?'<span class="orig">원래: '+esc(r.rawNo)+'</span>':'')+'</td>'+
       '<td class="n">'+fmt(r.total)+'</td><td class="n">'+fmt(k.calc.supply)+'</td><td class="n">'+fmt(k.calc.vat)+diff+'</td>'+
-      '<td><input type="text" data-f="memo" value="'+esc(r.memo)+'" aria-label="메모"></td>'+
+      '<td><input type="text" data-f="memo" style="min-width:22em" value="'+esc(r.memo)+'" aria-label="메모"></td>'+
       '<td class="chk">'+(r.on?chk:'<span class="orig">제외</span>')+'</td></tr>';
   }).join('');
   $('sCnt').textContent=cnt; $('sSum').textContent=fmt(sum)+'원'; $('sErr').textContent=bad;
