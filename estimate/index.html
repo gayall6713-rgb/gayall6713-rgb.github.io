@@ -158,7 +158,7 @@ table.sch td.typecell{background:#f3f6fb;font-weight:700;text-align:center;writi
 .doc.wide{max-width:none}
 #printArea{display:none}
 @media print{
-  body{background:#fff}
+  html,body{background:#fff}
   header.top,nav.tabs,main,#toast{display:none!important}
   #printArea{display:block!important}
   #printArea .doc{border:0;margin:0;padding:0;max-width:none;page-break-after:always}
@@ -169,6 +169,8 @@ table.sch td.typecell{background:#f3f6fb;font-weight:700;text-align:center;writi
 }
 </style>
 <style id="pageStyle">@page{size:A4 portrait;margin:12mm}</style>
+<!-- 양식 하단 회사 정보. 파일만 따로 열어 이 스크립트가 없으면 회사 정보 없이 나옴 -->
+<script src="../work/letterfoot.js?v=1"></script>
 </head>
 <body>
 <header class="top">
@@ -2566,10 +2568,10 @@ function renderReport() {
   const q = curQ(), [lab, fn, size] = REPORTS[UI.rep];
   $('#v-report').innerHTML = `<div class="card"><div class="subtabs">${Object.entries(REPORTS).map(([k, v]) => `<button class="${k === UI.rep ? 'on' : ''}" data-act="rep" data-id="${k}">${v[0]}</button>`).join('')}
     <span style="flex:1"></span><button class="btn" data-act="printAll">전체 출력(견적서+내역서+산출서)</button><button class="btn pri" data-act="printRep" data-id="${UI.rep}">🖨 인쇄 / PDF 저장 (${size.replace(' portrait', ' 세로').replace(' landscape', ' 가로')})</button></div>
-    <div class="note">인쇄 대화상자에서 '대상: PDF로 저장'을 선택하면 PDF 파일로 저장됩니다.</div></div>${fn(q)}`;
+    <div class="note">인쇄 대화상자에서 '대상: PDF로 저장'을 선택하면 PDF 파일로 저장됩니다.</div></div>${fn(q)}${window.WNFOOT ? WNFOOT.html({style: 'margin:4px 0 18px'}) : ''}`;
 }
 ACT.rep = k => { UI.rep = k; renderReport(); };
-function printDocs(html, size) { $('#printArea').innerHTML = html; $('#pageStyle').textContent = `@page{size:${size};margin:10mm}`; setTimeout(() => window.print(), 50); }
+function printDocs(html, size) { $('#printArea').innerHTML = window.WNFOOT ? WNFOOT.page(html) : html; $('#pageStyle').textContent = `@page{size:${size};margin:10mm}`; setTimeout(() => window.print(), 50); }
 ACT.printRep = k => { const [, fn, size] = REPORTS[k]; printDocs(fn(curQ()), size); };
 ACT.printAll = () => { const q = curQ(); printDocs(docSummary(q) + docDetail(q) + docQuantity(q), 'A4 landscape'); };
 window.addEventListener('afterprint', () => { $('#printArea').innerHTML = ''; });
