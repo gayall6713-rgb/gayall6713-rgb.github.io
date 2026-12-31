@@ -109,7 +109,7 @@ legend{padding:0 6px;font-weight:600;font-size:13px}
 /* 명세서 (항상 밝은 종이) */
 .slip-wrap{background:#e9ecf0;border-radius:var(--radius);padding:18px;overflow-x:auto}
 .slip{--p-ink:#141b24;--p-muted:#5b6573;--p-line:#c9cfd8;--p-head:#eef2f7;--p-accent:#1f4e8c;--p-seal:#b93a2b;
-  width:794px;min-height:1000px;margin:0 auto;background:#fff;color:var(--p-ink);padding:46px 50px;font-family:var(--font);font-size:13px;line-height:1.5}
+  width:794px;min-height:1123px;box-sizing:border-box;display:flex;flex-direction:column;margin:0 auto;background:#fff;color:var(--p-ink);padding:46px 50px 34px;font-family:var(--font);font-size:13px;line-height:1.5}
 .slip h2{text-align:center;font-size:24px;letter-spacing:.35em;margin:0 0 4px;font-weight:700}
 .slip .sub{text-align:center;color:var(--p-muted);margin-bottom:20px}
 .slip table{width:100%;border-collapse:collapse}
@@ -145,6 +145,7 @@ legend{padding:0 6px;font-weight:600;font-size:13px}
 .exf tr:has(+ .tot) td{border-bottom:2px solid var(--n)} .exf .tot td{background:var(--tot)} .exf .tot .a{color:var(--n);font-weight:700}
 .exf .bd td.note{color:var(--mu);white-space:normal;line-height:1.3;word-break:keep-all;overflow-wrap:anywhere} .exf .dn{font-size:11.5px;line-height:1.25;white-space:normal;padding:0 4px;color:var(--n);font-weight:600}
 .exf .foot2{height:238px;padding:0;vertical-align:top} .exf .foot2 .req{text-align:center;margin-top:46px} .exf .foot2 .ent{text-align:center;font-weight:700;font-size:16px;margin-top:132px} .exf .ent .on{color:var(--n)}
+.exw{width:794px;margin:0 auto;background:#fff} .exw .wnfoot{padding:12px 0 8px} .exw.hasft .foot2{height:172px} .exw.hasft .foot2 .req{margin-top:32px} .exw.hasft .foot2 .ent{margin-top:80px}
 .exf .o{color:#b93a2b;font-weight:700} .exf .ck{display:inline-block;vertical-align:-3px;margin:-6px -5px -4px -3px;height:22px} .exf .ck svg{display:block}
 .exf.mono{--n:#141b24;--ln:#141b24;--hd:#fff;--tot:#fff;--mu:#141b24;font-family:"Malgun Gothic","IBM Plex Sans KR",sans-serif}
 .exf.mono .hd th{background:#fff;color:#141b24;font-weight:400;border-color:#141b24}
@@ -234,6 +235,7 @@ legend{padding:0 6px;font-weight:600;font-size:13px}
 <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <script src="tel.js"></script>
+<script src="letterfoot.js?v=1"></script>
 <script src="taxpdf.js?v=1"></script>
 <script>
 "use strict";
@@ -842,6 +844,8 @@ function armDanger(btn, fn){
 }
 
 /* ---------- 급여명세서 ---------- */
+/* 양식 하단의 회사 정보 (letterfoot.js) */
+const coFoot = o => window.WNFOOT ? window.WNFOOT.html(o) : "";
 function slipHTML(ym, row, r){
   const S = state.settings, doc = state.payroll[ym], e = row.emp, c = S.company;
   const pays = r.lines, deds = r.ded.filter(d => d.amt || !d.extra);
@@ -864,7 +868,7 @@ function slipHTML(ym, row, r){
     <table class="calc"><tbody>${r.notes.map(t => `<tr><td>${esc(t)}</td></tr>`).join("")}
     ${r.taxFree ? `<tr><td>비과세: ${r.lines.filter(l => l.tf).map(l => `${esc(l.name)} ${won(l.tf)}원`).join(", ")} (과세급여 ${won(r.taxable)}원)</td></tr>` : ""}
     ${row.memo ? `<tr><td>비고: ${esc(row.memo)}</td></tr>` : ""}</tbody></table>
-    <div class="foot">이번 달도 수고 많으셨습니다.<div class="co">${esc(c.name || "회사명")}${c.ceo ? ` · 대표 ${esc(c.ceo)}` : ""}</div>${c.address ? `<div>${esc(c.address)}</div>` : ""}${c.bizNo || c.phone ? `<div>${c.bizNo ? `사업자등록번호 ${esc(c.bizNo)}` : ""}${c.bizNo && c.phone ? " · " : ""}${c.phone ? `전화 ${esc(c.phone)}` : ""}</div>` : ""}</div>
+    <div class="foot">이번 달도 수고 많으셨습니다.<div class="co">${esc(c.name || "회사명")}${c.ceo ? ` · 대표 ${esc(c.ceo)}` : ""}</div>${c.address && !window.WNFOOT ? `<div>${esc(c.address)}</div>` : ""}${c.bizNo || c.phone ? `<div>${c.bizNo ? `사업자등록번호 ${esc(c.bizNo)}` : ""}${c.bizNo && c.phone && !window.WNFOOT ? " · " : ""}${c.phone && !window.WNFOOT ? `전화 ${esc(c.phone)}` : ""}</div>` : ""}</div>${coFoot({style: "margin-top:auto;padding-top:18px"})}
   </div>`;
 }
 function slipSheetHTML(ym){
@@ -881,7 +885,7 @@ function slipSheetHTML(ym){
     <div class="top"><div><b>급여명세서</b><div class="sub">${monthLabel(ym)}분 · 지급일 ${esc(doc.payDate || "")} · 전 직원 ${n}명</div></div><div class="sub" style="text-align:right">${esc(c.name || "")}</div></div>
     <div class="sum"><div><span>인원</span><b>${n}명</b></div><div><span>지급 합계</span><b>${won(tot("gross"))}</b></div><div><span>공제 합계</span><b>${won(tot("dedTotal"))}</b></div><div class="net"><span>실지급 합계</span><b>${won(tot("net"))}</b></div></div>
     <div class="cards" style="grid-template-columns:repeat(${cols},1fr)">${rows.map(card).join("") || `<div class="muted">이 달 급여대장에 직원이 없어요.</div>`}</div>
-    <div class="ft">위와 같이 ${monthLabel(ym)}분 급여를 지급합니다.<b>${esc(c.name || "")}${c.ceo ? ` 대표이사 ${esc(c.ceo)}` : ""}</b></div>
+    <div class="ft">위와 같이 ${monthLabel(ym)}분 급여를 지급합니다.<b>${esc(c.name || "")}${c.ceo ? ` 대표이사 ${esc(c.ceo)}` : ""}</b></div>${coFoot()}
   </div>`;
 }
 async function canvasToPage(pdf, el, first){
@@ -1639,6 +1643,7 @@ function outPaperHTML(ym, D, rows, page, pages){
     ${page === 1 ? `<div class="sum"><div><span>인원</span><b>${D.people.length}명 · ${T.n}건</b></div><div><span>지급총액 (세전)</span><b>${won(T.gross)}</b></div><div><span>원천세</span><b>${won(T.tax + T.local)}</b></div><div class="net"><span>실지급액</span><b>${won(T.net)}</b></div></div>` : ""}
     ${rows.map(g => g.kind === "people" ? `<div><b>${g.title}</b><table class="osp" style="margin-top:6px"><thead><tr><th>실제 일한 분</th><th>신고 명의</th><th>주민번호</th><th>건수</th>${mh}</tr></thead><tbody>${g.rows.map(p => `<tr><td>${esc(p.who)}</td><td>${esc(outName(p))}</td><td>${esc(outMask(p.rrn) || "없음")}</td><td class="a">${p.n}</td>${td(p)}</tr>`).join("")}${g.last ? `<tr class="t"><td colspan="3">합계</td><td class="a">${T.n}</td>${td(T)}</tr>` : ""}</tbody></table></div>`
       : `<div><b>${g.title}</b><table class="osp" style="margin-top:6px"><thead><tr><th>지급일</th><th>실제 일한 분</th><th>일한 내용 · 현장</th>${mh}</tr></thead><tbody>${g.rows.map(p => `<tr><td style="white-space:nowrap">${esc(p.date)}</td><td>${esc(p.who)}</td><td>${esc(outWork(p))}</td>${td(p)}</tr>`).join("")}${g.last ? `<tr class="t"><td colspan="3">합계</td>${td(T)}</tr>` : ""}</tbody></table></div>`).join("")}
+    ${coFoot({style: "margin-top:auto"})}
   </div>`;
 }
 /* 한 쪽에 24줄까지: 인력별 합계 다음에 지급 내역을 이어서 나눠 담음 */
@@ -1863,11 +1868,13 @@ function expDoc(key){
 function expLines(D){ return D.autoRows.filter(r => !r.off).concat(D.items.filter(i => num(i.amount) || (i.desc || "").trim())); }
 /* 붓으로 그은 모양의 체크 표시 (색은 fill — 저장 파일에서는 검정으로 바꿈) */
 const CHECK_SVG = `<span class="ck"><svg width="22" height="22" viewBox="0 0 24 24" fill="#d3222a" aria-hidden="true"><path d="M2 13C3.5 11.5 5.2 11.4 6.4 12.6 7.4 13.6 8.1 15.2 8.7 17 11.5 10 16 4.5 22.6 1.2 16.8 6.8 12.6 13.5 10.1 22.2 9.8 23.1 8 23.1 7.6 22.2 6.2 18.6 4.6 15.4 2 13Z"/></svg></span>`;   // 여백은 바깥 span에 (svg에 주면 PDF에서 자리가 밀림)
+/* 회사 정보는 월드네트웍스 결의서에만 (다른 회사를 고르면 넣지 않음) */
+const expFootOn = D => !!window.WNFOOT && /월드\s*네트웍스/.test(D.entity || "");
 /* live: 화면 미리보기 — 첨부사항·회사를 눌러 고를 수 있음 (저장 파일에는 쓰지 않음) */
-function expPaperHTML(D, live){
+function expPaperHTML(D, live, bw){
   const lines = expLines(D), total = lines.reduce((a, l) => a + num(l.amount), 0), ap = D.approvers.filter(Boolean);
   const blank = Math.max(0, 12 - lines.length);
-  return `<div class="exf">
+  return `<div class="exw${expFootOn(D) ? " hasft" : ""}"><div class="exf">
     <table class="hd"><tr><td class="tt" rowspan="2"><b>지출결의서</b><span>${esc(D.entity)} · ${monthLabel(D.ym)}</span></td>${ap.map(a => `<th>${esc(a)}</th>`).join("")}</tr><tr>${ap.map(() => `<td class="sg"></td>`).join("")}</tr></table>
     <table class="bd">
       <colgroup><col style="width:10.5%"><col style="width:10%"><col style="width:9.9%"><col style="width:9.9%"><col style="width:9.9%"><col style="width:9.9%"><col style="width:9.9%"><col style="width:9.9%"><col style="width:9.9%"><col style="width:10.2%"></colgroup>
@@ -1882,7 +1889,7 @@ function expPaperHTML(D, live){
       <tr class="tot"><td colspan="4" class="c b">합 계</td><td colspan="2" class="a big">${won(total)}</td><td colspan="4" class="c note">${lines.length ? `처리 ${lines.filter(l => l.done).length} / ${lines.length}건` : ""}</td></tr>
       <tr><td colspan="10" class="c b">첨부사항 : ${ATTACH.map(a => { const on = D.attach.includes(a), t = `${a}( ${on ? CHECK_SVG : "&nbsp;&nbsp;"} )`; return live ? `<span class="pick" role="checkbox" tabindex="0" aria-checked="${on}" aria-label="첨부사항 ${a}" title="누르면 표시하거나 지워요" data-attach="${a}">${t}</span>` : t; }).join("&nbsp;&nbsp;")}</td></tr>
       <tr><td colspan="10" class="foot2"><div class="req">위 금액을 청구하오니 결재 바랍니다.</div><div class="ent">${D.entities.map(e => { const on = e === D.entity, t = `<span class="${on ? "on" : ""}">${esc(e)}</span>( ${on ? CHECK_SVG : "&nbsp;&nbsp;&nbsp;"} )`; return live ? `<span class="pick" role="radio" tabindex="0" aria-checked="${on}" aria-label="회사 ${esc(e)}" title="누르면 이 회사로 바꿔요" data-entity="${esc(e)}">${t}</span>` : t; }).join(" &nbsp;/&nbsp; ")}</div></td></tr>
-    </table></div>`;
+    </table></div>${expFootOn(D) ? coFoot({bw}) : ""}</div>`;
 }
 function expNewBar(){
   return `<div class="toolbar" style="align-items:center"><b>새 지출결의서</b>${EXP_CATS.map(c => `<button type="button" data-expnew="${c}">＋ ${c}</button>`).join("")}${SOLO ? `<button type="button" data-exppay>＋ 급여</button>` : ""}<button type="button" data-expnew="">＋ 직접 입력</button><span class="muted small">필요할 때마다 몇 건이든 따로 만들 수 있어요</span></div>`;
@@ -2020,7 +2027,7 @@ function bindExpense(){
 const expFileBase = D => D.free ? `지출결의서_${D.payDate}_${(D.title || D.cat || "기타").replace(/[\\/:*?"<>|]/g, " ").trim()}` : `지출결의서_${D.key}_급여`;
 async function expPdfBlob(ym){
   if (!window.html2canvas || !window.jspdf) throw new Error("PDF 도구를 불러오지 못했어요");
-  const stage = $("#pdfStage"), D = expDoc(ym); stage.innerHTML = expPaperHTML(D); stage.firstElementChild.classList.add("bw"); stage.querySelectorAll(".ck svg").forEach(c => c.setAttribute("fill", "#111"));
+  const stage = $("#pdfStage"), D = expDoc(ym); stage.innerHTML = expPaperHTML(D, false, true); stage.querySelector(".exf").classList.add("bw"); stage.querySelectorAll(".ck svg").forEach(c => c.setAttribute("fill", "#111"));
   const pdf = new window.jspdf.jsPDF({unit: "mm", format: "a4"}); await canvasToPage(pdf, stage.firstElementChild, true);
   if (D.withSlips){ stage.innerHTML = slipSheetHTML(ym); await canvasToPage(pdf, stage.firstElementChild, false); }
   stage.innerHTML = ""; return pdf.output("blob");
@@ -2053,6 +2060,12 @@ async function expXlsxBlob(ym){
   put(rT + 1, 1, N, `첨부사항 : ${ATTACH.map(a => `${a}( ${D.attach.includes(a) ? "✓" : "  "} )`).join("  ")}`, {b: 1});
   put(rT + 2, 1, N, `위 금액을 청구하오니 결재 바랍니다.\n\n\n${D.entities.map(e => `${e}( ${e === D.entity ? "✓" : "  "} )`).join("  /  ")}`, {b: 1});
   [6, 7, 8, rT, rT + 1].forEach(r => { ws.getRow(r).height = 26; }); ws.getRow(5).height = 24; ws.getRow(rT + 2).height = 120;
+  if (expFootOn(D)){   // 맨 아래 회사 정보 (그림)
+    const f = window.WNFOOT.png({bw: 1}), W = k => ws.getColumn(k).width * 7 + 5; let all = 0; for (let k = 1; k <= N; k++) all += W(k);
+    let x = Math.max(0, (all - f.w) / 2), k = 1; while (k < N && x >= W(k)) x -= W(k++);
+    ws.mergeCells(rT + 3, 1, rT + 3, N); ws.getRow(rT + 2).height = 96; ws.getRow(rT + 3).height = 48;
+    ws.addImage(wb.addImage({base64: f.url, extension: "png"}), {tl: {col: k - 1 + x / W(k), row: rT + 2.2}, ext: {width: f.w, height: f.h}, editAs: "oneCell"});
+  }
   return new Blob([await wb.xlsx.writeBuffer()], {type: EXP_FMT.xlsx.mime});
 }
 const EXP_FMT = {pdf: {label: "PDF", mime: "application/pdf", make: expPdfBlob}, xlsx: {label: "엑셀", mime: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", make: expXlsxBlob}};
@@ -2069,7 +2082,7 @@ async function expDriveSave(ym){
   expPending = {ym, o: readExpForm(ym)}; expSaveNow();
   const D = expDoc(ym); if (!expLines(D).length){ toast("지출 항목을 먼저 적어 주세요"); return; }
   if (state.mode !== "srv"){ toast("업무관리 서버에 연결된 뒤 드라이브에 저장할 수 있어요"); return; }
-  const paper = expPaperHTML(D), hashOf = k => expHash(paper + "양식3" + (k === "pdf" && D.withSlips ? slipSheetHTML(ym) : ""))   /* 종이 모양을 바꾸면 양식 번호를 올림 */, old = expRaw(ym).drive || {};
+  const paper = expPaperHTML(D), hashOf = k => expHash(paper + "양식4" + (k === "pdf" && D.withSlips ? slipSheetHTML(ym) : ""))   /* 종이 모양을 바꾸면 양식 번호를 올림 */, old = expRaw(ym).drive || {};
   const todo = expFmts().map(k => ({k, hash: hashOf(k)})).filter(x => !(old[x.k] && old[x.k].hash === x.hash));
   if (!todo.length){ toast("이미 드라이브에 저장된 내용과 같아요"); return; }
   busy(true); const done = [];

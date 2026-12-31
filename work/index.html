@@ -6,6 +6,7 @@
 <title>월드네트웍스 업무관리</title>
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
 <script src="tel.js"></script>
+<script src="letterfoot.js?v=1"></script>
 <script src="ocr.js"></script>
 <script src="taxpdf.js?v=1"></script>
 <style>
@@ -1834,11 +1835,11 @@ function printOrder(id){
   const w = window.open('', '_blank');
   if(!w){ toast('팝업이 막혀 있어요. 브라우저에서 팝업을 허용해 주세요'); return; }
   w.document.write(`<!DOCTYPE html><html lang="ko"><head><meta charset="UTF-8"><title>발주서 ${esc(o.no)}</title>
-  <style>body{font-family:"Malgun Gothic",sans-serif;padding:36px;color:#111}h1{text-align:center;letter-spacing:12px;font-size:30px;margin:0 0 24px}
+  <style>@page{size:A4;margin:8mm}body{font-family:"Malgun Gothic",sans-serif;padding:36px;color:#111}h1{text-align:center;letter-spacing:12px;font-size:30px;margin:0 0 24px}
   table{border-collapse:collapse;width:100%;font-size:14px}th,td{border:1px solid #333;padding:8px}th{background:#eee}.r{text-align:right}
   .top{display:flex;justify-content:space-between;margin-bottom:18px;font-size:15px;line-height:1.8}.sum{margin-top:14px;font-size:16px;text-align:right;font-weight:bold}
   .sign{margin-top:40px;text-align:right;font-size:16px}</style></head><body>
-  <h1>발 주 서</h1>
+  ${wnPage(`<h1>발 주 서</h1>
   <div class="top"><div><b>수신:</b> ${esc(c.name||'')} 귀하<br><b>연락처:</b> ${esc(c.tel||'')}<br><b>현장:</b> ${esc(sName(o.site))}</div>
   <div><b>발주번호:</b> ${esc(o.no)}<br><b>발주일:</b> ${esc(o.date)}<br><b>납기일:</b> ${esc(o.due||'협의')}</div></div>
   <table><thead><tr><th>No</th><th>품명</th><th>규격</th><th>단위</th><th>수량</th><th>단가</th><th>금액</th></tr></thead><tbody>
@@ -1846,7 +1847,7 @@ function printOrder(id){
   </tbody></table>
   <div class="sum">공급가 ${won(s)}원 + 부가세 ${won(v)}원 = 합계 ${won(s+v)}원</div>
   ${o.memo?`<p><b>비고:</b> ${esc(o.memo)}</p>`:''}
-  <div class="sign">(주)월드네트웍스 &nbsp; (인)</div>
+  <div class="sign">(주)월드네트웍스 &nbsp; (인)</div>`)}
   <script>window.onload=()=>window.print()<\/script></body></html>`);
   w.document.close();
   if(o.status==='작성'){ o.status='발주완료'; save(); render(); }
@@ -2672,7 +2673,7 @@ function wkPrint(){
     .sum b{font-size:17px}.red{color:#c62828}h2{font-size:14px;margin:14px 0 6px}
     table{width:100%;border-collapse:collapse;font-size:12px}th{background:#3d5a80;color:#fff;padding:5px;text-align:left}td{padding:4px 5px;border-bottom:1px solid #e3e6ea}
     td.r,th.r{text-align:right}tr.no td{background:#fdecea;color:#b71c1c}tfoot td{font-weight:700;background:#e8eef7}.warn{color:#b71c1c;font-size:12px;margin-top:10px}</style></head><body>
-    <h1>외주인력별 지급 현황 (사업소득 3.3%·2.2%)</h1><div class="sub">${esc(db.company.name||'(주)월드네트웍스')} · 기간 ${esc(per)} · 기준일 ${today()}</div>
+    ${wnPage(`<h1>외주인력별 지급 현황 (사업소득 3.3%·2.2%)</h1><div class="sub">${esc(db.company.name||'(주)월드네트웍스')} · 기간 ${esc(per)} · 기준일 ${today()}</div>
     <div class="info"><div>실제 일한 분 <b>${esc(name)}</b></div><div>하는 일·연락처 <b>${esc(w ? [w.job, w.tel].filter(Boolean).join(' · ') || '-' : '-')}</b></div>
       <div>3.3% 신고 명의 <b>${esc(w ? (w.rname && normNm(w.rname)!==normNm(w.name) ? `${w.rname}${w.rrel?` (${w.rrel})`:''}` : '본인') : '-')}</b></div><div>입금 계좌 <b>${esc(w && w.bank || '-')}</b></div></div>
     <div class="sum"><div><small>지급총액 (세전)</small><b>${won(S.gross)}원</b></div><div><small>원천세 (소득세 + 지방세)</small><b class="red">${won(S.tax)}원</b></div><div><small>통장 지급 합계 (외주비)</small><b>${won(S.bout - S.bin)}원</b></div><div><small>사업소득세 신고</small><b>${esc(S.st)}</b></div></div>
@@ -2684,7 +2685,7 @@ function wkPrint(){
     <table><thead><tr><th>날짜</th><th>계정과목</th><th>거래처(통장 표기)</th><th class="r">입금</th><th class="r">지급</th><th>은행</th><th>비고</th></tr></thead><tbody>
     ${S.all.map(({v,k}) => tr([v.date, v.account||'', v.bankName||v.cname||cName(v.client), v.type==='입금'?N(v.amount):'', v.type==='출금'?N(v.amount):'', v.wallet||'', WK_KIND[k]], k==='todo'?'no':'')).join('')}
     </tbody><tfoot>${tr(['외주비 합계','','',S.bin||'',S.bout||'','','사업소득 신고 대상'])}${S.oin || S.oout ? tr(['그 외 합계','','',S.oin||'',S.oout||'','','사업소득 신고 대상 아님']) : ''}</tfoot></table>
-    ${rows.some(wkDiff) ? '<p class="warn">⚠ 빨간 줄은 실제로 일한 분과 3.3% 신고 명의가 다른 건이에요. 세무사와 상의가 필요해요.</p>' : ''}
+    ${rows.some(wkDiff) ? '<p class="warn">⚠ 빨간 줄은 실제로 일한 분과 3.3% 신고 명의가 다른 건이에요. 세무사와 상의가 필요해요.</p>' : ''}`)}
     <script>window.onload=()=>{document.title='외주인력_${esc(name).replace(/'/g,'')}_${today()}';window.print()}<\/script></body></html>`;
   const win = window.open('', '_blank'); if(!win){ toast('팝업이 막혀 있어요. 브라우저에서 팝업을 허용해 주세요'); return; }
   win.document.write(html); win.document.close();
@@ -3977,11 +3978,11 @@ function vCardBuy(){
 }
 function vExpense(){
   return `<h2 class="title">지출결의서 <span class="hint" style="margin:0 0 0 14px;font-weight:400">외주비 · 자재비 · 경비 · 급여 등 필요할 때마다 작성 · 저장하면 구글 드라이브에 파일로 보관 — <a href="payroll.html?solo=expense#expense" target="_blank" rel="noopener">새 창으로 열기</a></span></h2>
-  <iframe id="expFrame" src="payroll.html?v=12&solo=expense#expense" style="width:100%;height:calc(100vh - 190px);min-height:640px;border:1px solid #c7d2e3;background:#fff"></iframe>`;
+  <iframe id="expFrame" src="payroll.html?v=13&solo=expense#expense" style="width:100%;height:calc(100vh - 190px);min-height:640px;border:1px solid #c7d2e3;background:#fff"></iframe>`;
 }
 function vPayroll(){
   return `<h2 class="title">급여관리 대장 <span class="hint" style="margin:0 0 0 14px;font-weight:400">일정 · 급여대장(세무사 PDF 넣기) · 급여명세서 · 외주인력 · 지출결의서 · 4대보험 · 직원 · 연차 · 퇴직금 — <a href="payroll.html" target="_blank" rel="noopener">새 창으로 열기</a></span></h2>
-  <iframe id="payFrame" src="payroll.html?v=12" style="width:100%;height:calc(100vh - 190px);min-height:640px;border:1px solid #c7d2e3;background:#fff"></iframe>`;
+  <iframe id="payFrame" src="payroll.html?v=13" style="width:100%;height:calc(100vh - 190px);min-height:640px;border:1px solid #c7d2e3;background:#fff"></iframe>`;
 }
 function vCards(){
   return `<h2 class="title">카드매출 관리 <span class="hint" style="margin:0 0 0 14px;font-weight:400">가맹점 카드매출 · 여신금융협회 엑셀 가져오기 · 입금 대조 · 월별·부가세</span></h2>
@@ -4659,7 +4660,7 @@ function lookPrint(){
     .sum b{font-size:17px}.red{color:#c62828}h2{font-size:14px;margin:14px 0 6px}
     table{width:100%;border-collapse:collapse;font-size:12px}th{background:#3d5a80;color:#fff;padding:5px;text-align:left}td{padding:4px 5px;border-bottom:1px solid #e3e6ea}
     td.r,th.r{text-align:right}tr.no td{background:#fdecea;color:#b71c1c}tfoot td{font-weight:700;background:#e8eef7}</style></head><body>
-    <h1>거래처별 발급·${w} 현황</h1><div class="sub">${esc(db.company.name||'(주)월드네트웍스')} · 기준일 ${today()}</div>
+    ${wnPage(`<h1>거래처별 발급·${w} 현황</h1><div class="sub">${esc(db.company.name||'(주)월드네트웍스')} · 기준일 ${today()}</div>
     <div class="info"><div>거래처 <b>${esc(c.name)}</b></div><div>구분 <b>${side==='매출'?'매출처':'매입처'}</b></div><div>사업자번호·연락처 <b>${esc(c.bizno||c.tel||'-')}</b></div><div>대표자 <b>${esc(c.ceo||'-')}</b></div></div>
     <div class="sum"><div><small>발행 합계</small><b>${won(d.billed)}원</b></div><div><small>입금·지급 합계</small><b>${won(d.paid)}원</b></div><div><small>잔액 (미수·미지급)</small><b class="${d.bal>0?'red':''}">${won(d.bal)}원</b></div><div><small>상태</small><b>${d.st}</b></div></div>
     <h2>■ 세금계산서·영수증 발급 내역 (${d.invs.length}건)</h2>
@@ -4669,7 +4670,7 @@ function lookPrint(){
     <h2>■ 통장 입금·지급 내역 (${d.vs.length}건)</h2>
     <table><thead><tr><th>날짜</th><th>계정과목</th><th>거래처(통장 표기)</th><th class="r">입금</th><th class="r">지급</th><th>은행</th><th>비고</th></tr></thead><tbody>
     ${d.vs.map(v => tr([v.date, v.account||'', v.bankName||v.cname||cName(v.client), v.type==='입금'?N(v.amount):'', v.type==='출금'?N(v.amount):'', v.wallet||'', v.memo||''])).join('')}
-    </tbody><tfoot>${tr(['합계','','',sumBy(d.vs.filter(v=>v.type==='입금'),'amount'),sumBy(d.vs.filter(v=>v.type==='출금'),'amount'),'',''])}</tfoot></table>
+    </tbody><tfoot>${tr(['합계','','',sumBy(d.vs.filter(v=>v.type==='입금'),'amount'),sumBy(d.vs.filter(v=>v.type==='출금'),'amount'),'',''])}</tfoot></table>`)}
     <script>window.onload=()=>{document.title='거래처현황_${esc(c.name).replace(/'/g,'')}_${today()}';window.print()}<\/script></body></html>`;
   const win = window.open('', '_blank'); if(!win){ toast('팝업이 막혀 있어요. 브라우저에서 팝업을 허용해 주세요'); return; }
   win.document.write(html); win.document.close();
@@ -4840,6 +4841,8 @@ function stmtToInvoice(id){
   const inv = {id:uid(), ts:Date.now(), kind:'매출', date:t.date, client:t.client, site:t.site||'', desc:((t.lines[0]||{}).name||'') + (t.lines.length>1?` 외 ${t.lines.length-1}건`:''), supply:s, vat:v, paid:'', pdate:'', memo:'거래명세표 '+t.no};
   db.invoices.push(inv); t.invoice = inv.id; save(); render(); toast('세금계산서 목록에 등록했어요');
 }
+/* 양식 하단의 회사 정보 (letterfoot.js) — wnPage는 새 창 인쇄물의 모든 쪽 맨 아래에 넣음 */
+const wnFoot = o => window.WNFOOT ? WNFOOT.html(o) : '', wnPage = h => window.WNFOOT ? WNFOOT.page(h) : h;
 function printStmt(id){
   const t = find('statements',id); if(!t) return;
   const c = find('clients',t.client) || {}, co = db.company, {s,v} = stSum(t);
@@ -4857,7 +4860,7 @@ function printStmt(id){
     ${t.lines.map(l => `<tr><td>${md(t.date)}</td><td>${esc(l.name)}</td><td>${esc(l.spec)}</td><td>${esc(l.unit)}</td><td class="r">${l.qty?won(l.qty):''}</td><td class="r">${l.price?won(l.price):''}</td><td class="r">${won(l.supply)}</td><td class="r">${won(l.vat)}</td></tr>`).join('')}
     ${Array.from({length:Math.max(0,8-t.lines.length)},() => '<tr><td>&nbsp;</td><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr>').join('')}
     </tbody><tfoot><tr><th colspan="6">합 계</th><td class="r">${won(s)}</td><td class="r">${won(v)}</td></tr></tfoot></table>
-    <div class="ft">${t.memo?`비고: ${esc(t.memo)}`:''}<span>인수자 : ____________________ (인)</span></div></div>`;
+    <div class="ft">${t.memo?`비고: ${esc(t.memo)}`:''}<span>인수자 : ____________________ (인)</span></div>${wnFoot({size:.86, style:'margin-top:10px'})}</div>`;
   const w = window.open('', '_blank'); if(!w){ toast('팝업이 막혀 있어요. 브라우저에서 팝업을 허용해 주세요'); return; }
   w.document.write(`<!DOCTYPE html><html lang="ko"><head><meta charset="UTF-8"><title>거래명세표 ${esc(t.no)}</title><style>
     body{font-family:"Malgun Gothic",sans-serif;margin:0;padding:18px;color:#111}
